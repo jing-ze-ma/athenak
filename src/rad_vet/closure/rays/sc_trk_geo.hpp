@@ -64,7 +64,7 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // every base below its own p: a moved base makes lines longer or shorter, draws none anew, and shifts light only by the few lines
 // between the two bases
 // edge: the shells where a family of tangents starts (Edges), for all shells up to the next one's: tangent 2/3 up its first shell
-struct Starts { std::vector<int> edge; int hang = 0; };
+struct Starts { std::vector<int> edge; int hang = 0; double wm = 0; };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
 // a line left cell (i, j, k) by no face of it: stop, its directions and lengths would be wrong from here on
@@ -293,8 +293,11 @@ void BandPaths(const M_ &M, Set &S) {
       if (S.sg[s].i != i) { i = S.sg[s].i; const double a = M.rf[i]*M.rf[i], b = M.rf[i+1]*M.rf[i+1];
         x = 2*((f(b - l.y0) - f(b - l.y1)) - (f(a - l.y0) - f(a - l.y1)))/(3*(l.y1 - l.y0)*(g(b - l.y) - g(a - l.y))); }
       S.wl[s] *= x; } } }
+// The families that start in shell i: one, more where the shell is so thick that one would leave the lines further apart than their
+// angle.  A cell sees a family w = d ln r wide under sqrt(2 w) from its horizon: w <= wm = ang^2/2, whatever the mesh
+inline int Bands(const std::vector<double> &rf, int i, double wm) { return wm > 0 ? std::max(1, (int)ceil(log(rf[i+1]/rf[i])/wm - 1e-9)) : 1; }
 // The lines, one set (p, psi, the place in the cell) for every column of the surface.
-// nc strata in p^2 and npsi azimuths of lines from the base; a family of lines tangent to each shell of g.edge, nta/2 azimuths
+// nc strata in p^2 and npsi azimuths of lines from the base; a family (Bands) of lines tangent to each shell of g.edge, nta/2 azimuths
 // (each line runs both ways).  Mirrored offsets in pairs: no net sideways bias.  The azimuths turn inside their strata from
 // family to family (v, then 1 - v, both mirrors in each family): a cell sees the light near its horizon along several families,
 // whose azimuths would else all be the same few
@@ -304,9 +307,11 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nta, int nthr, const 
   if (npsi < 4 || npsi%4 || nta < 4 || nta%4 || nc < 1) { std::fprintf(stderr, "ray_trk: ray_trk_nc >= 1, ray_trk_npsi and _nta multiples of 4\n"); std::exit(1); }
   auto fr = [](double x) { return x - floor(x); };
   // the families' shells, from the base up; their numbers count from the top down: the same ones for every base
-  std::vector<int> fs, fn;
-  for (int i = M.n1 - 1; i >= 0; --i) if (i == 0 || std::find(g_.edge.begin(), g_.edge.end(), i) != g_.edge.end()) { fn.push_back(fs.size()); fs.push_back(i); }
-  std::reverse(fs.begin(), fs.end()); std::reverse(fn.begin(), fn.end());
+  std::vector<int> fs, fn; std::vector<double> ya;   // (ya: p^2 where a family begins; it ends where the next one does)
+  for (int i = M.n1 - 1; i >= 0; --i) if (i == 0 || std::find(g_.edge.begin(), g_.edge.end(), i) != g_.edge.end()) {
+    const int nb = Bands(M.rf, i, g_.wm); const double a = M.rf[i]*M.rf[i], b = M.rf[i+1]*M.rf[i+1];
+    for (int t = nb - 1; t >= 0; --t) { fn.push_back(fs.size()); fs.push_back(i); ya.push_back(t > 0 ? a + t*(b - a)/nb : a); } }
+  std::reverse(fs.begin(), fs.end()); std::reverse(fn.begin(), fn.end()); std::reverse(ya.begin(), ya.end()); ya.push_back(R*R);
   const int nt = fs.size(), ncol = M.Cols(), npt = nta/2, Nc = nc*npsi*ncol, Nt = nt*npt*ncol;
   // a stratum's width in p^2 where the lines hang on a face above the base (Starts::hang), and p^2/rc^2 of its line: the middle,
   // else where the line's path in the first shell is the stratum's mean one
@@ -317,10 +322,10 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nta, int nthr, const 
     auto Q = [&](double y) { return pow(r1*r1 - y, 1.5) - pow(std::max(0.0, rc*rc - y), 1.5); }; const double cm = 2*(Q(ya) - Q(yb))/(3*(yb - ya)); double lo = ya, hi = yb;
     for (int t = 0; t < 80; ++t) { const double y = 0.5*(lo + hi); (sqrt(r1*r1 - y) - sqrt(std::max(0.0, rc*rc - y)) < cm ? lo : hi) = y; } return 0.5*(lo + hi)/(rc*rc); };
   auto turn = [&](int f) { const double v = fr(0.5 + 0.6180339887498949*(f/2)); return (f & 1) ? 1 - v : v; };
-  // a family's p^2 (2/3 up its shell) and width in p^2, over R^2 - rc^2: from its shell to the next family's
+  // a family's p^2 (2/3 up its first shell, or its part of it) and width in p^2, over R^2 - rc^2: from its shell to the next family's
   std::vector<double> yp(nt), wp(nt);
-  for (int k = 0; k < nt; ++k) { const int i0 = fs[k], i1 = k + 1 < nt ? fs[k+1] : M.n1; const double y = M.rf[i0]*M.rf[i0] + 2.0/3*(M.rf[i0+1]*M.rf[i0+1] - M.rf[i0]*M.rf[i0]);
-    yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = (M.rf[i1]*M.rf[i1] - M.rf[i0]*M.rf[i0])/(R*R - rc*rc); }
+  for (int k = 0; k < nt; ++k) { const double b = std::min(ya[k+1], M.rf[fs[k]+1]*M.rf[fs[k]+1]), y = ya[k] + 2.0/3*(b - ya[k]);
+    yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = (ya[k+1] - ya[k])/(R*R - rc*rc); }
   std::vector<Line> S(Nc + Nt);
   Each(nthr, me, nr, Nc + Nt, [&](int l, std::vector<Raw> &a, std::vector<Raw> &b) { Line &ln = S[l]; const int core = l < Nc, q0 = core ? l : l - Nc; double wst = 1;
       const int fam = q0/ncol, np = core ? npsi : npt, a0 = fam/np, q = fam%np; int j, k0; M.Col(q0%ncol, j, k0);   // (a0: the stratum in p, or the family)
@@ -347,7 +352,7 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nta, int nthr, const 
         if (March(M, r0, at, i, j, k0, v, a, w) || a.back().i != 0) { std::fprintf(stderr, "ray_trk: a core line misses the base\n"); std::exit(1); }
         const Raw &e = a.back(); M.Slot(0, e.j, e.k, e.a, c, z); M.Cell(0, c, j, k0); at = M.Place(0, j, k0, e.xi[4], e.xi[5]); i = 0; for (int q = 0; q < 3; ++q) u[q] = -w[q]; }
       ln.y = p2;   // (the lines [y0, y1) in p^2 it stands for: BandPaths)
-      if (!core) { const int e = a0 + 1 < nt ? fs[a0+1] : M.n1; ln.y0 = M.rf[fs[a0]]*M.rf[fs[a0]]; ln.y1 = M.rf[e]*M.rf[e]; }
+      if (!core) { ln.y0 = ya[a0]; ln.y1 = ya[a0+1]; }
       else if (g_.hang > 0) { const double w = width(a0, qf); ln.y0 = p2 - 0.5*w; ln.y1 = p2 + 0.5*w; }
       else { ln.y0 = rc*rc*(a0 + (double)qf/h)/nc; ln.y1 = std::min(rc*rc*(a0 + (qf + 1.0)/h)/nc, rc*rc); }
       ln.r = core ? rc : p; ln.c0[0] = i; ln.c0[1] = j; ln.c0[2] = k0; for (int q = 0; q < 3; ++q) ln.u[q] = u[q];
