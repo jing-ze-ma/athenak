@@ -125,16 +125,24 @@ struct HrRow {
   // a reflecting face along c (FaceSource's F = 0): the cell F target as CellVector's
   // mean of its faces, the wall side 0 and the other face's energy flux; not c E g of a
   // lagged g.  Every geometry (sp, the slab, the cubed sphere's radial axis)
+  // ray_trk: a cell at an open x1 end likewise, where no x.bkff takes the mean in every
+  // cell (a slab): its outward half range is that of the light out through the face
+  // (EndOut), H+ at the face beside H- at the centre, too little by .3 of the cell's depth
   KOKKOS_INLINE_FUNCTION
   bool WallTarget(const int c, const int m, const int k, const int j, const int i,
                   Real &tg) const {
-    if (!x.rfl || c >= x.nf) return false;
+    const bool end = x.trk && !x.bkff && c == 0 && (i == x.is || i == x.ie);
+    if (!(x.rfl || end) || c >= x.nf) return false;
     const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
     const bool rl = p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
                     FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
     const bool rh = p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
                     FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
-    if (!(rl || rh)) return false;
+    const int p0 = end ? FaceBc(x, m, 0) : VET_IBC_PERIODIC;
+    const int p1 = end ? FaceBc(x, m, 1) : VET_IBC_PERIODIC;
+    const bool ol = i == x.is && p0 != VET_IBC_PERIODIC && IsOpenFace(x, m, 0);
+    const bool oh = i == x.ie && p1 != VET_IBC_PERIODIC && IsOpenFace(x, m, 1);
+    if (!(rl || rh || ol || oh)) return false;
     tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
          FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
     return true;
