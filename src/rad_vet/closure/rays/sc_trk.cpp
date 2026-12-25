@@ -2277,6 +2277,8 @@ struct TrkSharer {
   void Get(const int64_t t, const TrkPos &p, const A &at, Real (&s)[TRK_NW]) const {
     const TrkHolds c0 = at(t);
     Real wm[TRK_NW], sm[TRK_NW], gm[TRK_NW];   // of delta, delta (S - s E), delta s
+    Real en[TRK_NW], cl[TRK_NW];   // (a cell's own E; e^-delta/delta, 0: none there)
+    Real rm[TRK_NW], dm[TRK_NW];   // of delta E; the largest delta
     auto cell = [&](const TrkPos &x) {return at(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
     // the cell of shell ii in the column of x (a place of shell p.i)
     auto column = [&](const TrkPos &x, const int ii) {
@@ -2335,6 +2337,7 @@ struct TrkSharer {
           const int e = 9*a + 3*b + c, i_ = p.i + a - 1;
           const int ii = !per ? i_ : ((i_ < 0) ? n1 - 1 : ((i_ == n1) ? 0 : i_));
           w[e] = s[e] = wm[e] = sm[e] = gm[e] = 0.0;
+          en[e] = cl[e] = rm[e] = dm[e] = 0.0;
           if (!on || ii < 0 || ii >= n1) {continue;}
           const TrkHolds y = column(x, ii);
           w[e] = TrkNodeW(y.chi, 0.5*hr(ii));
@@ -2343,6 +2346,10 @@ struct TrkSharer {
             wm[e] = 1.0/w[e];
             gm[e] = wm[e]*y.g;
             sm[e] = wm[e]*(y.o - c0.o) - gm[e]*(y.s - c0.s);
+            en[e] = y.s - c0.s;
+            cl[e] = w[e]*Kokkos::exp(-wm[e]);
+            rm[e] = wm[e]*en[e];
+            dm[e] = wm[e];
           }
         }
       }
@@ -2357,8 +2364,25 @@ struct TrkSharer {
           wm[e] += wm[o];
           sm[e] += sm[o];
           gm[e] += gm[o];
+          rm[e] += rm[o];
+          dm[e] = Kokkos::fmax(dm[e], dm[o]);
         }
       }
+    }
+    // Light that only crosses a clear cell does not fall on an opaque one beside it: what a cell
+    // is brighter than the gas at the place (E there by the depths themselves) counts there as
+    // far as the cell is opaque, 1 - e^-delta, where any at the place is.  One value for all
+    // cells there
+    for (int e = 0; go && e < TRK_NW; ++e) {
+      const Real r = rm[e]/wm[e], g = -Kokkos::expm1(-dm[e]);
+      const int a = e/9, b = (e/3) % 3, c = e % 3;
+      Real o = 0.0;
+      for (int z = 0; z < 8; ++z) {   // (its cells: along each axis the side's and the middle's)
+        if (((z & 4) && a == 1) || ((z & 2) && b == 1) || ((z & 1) && c == 1)) {continue;}
+        const int n = 9*((z & 4) ? 1 : a) + 3*((z & 2) ? 1 : b) + ((z & 1) ? 1 : c);
+        o += Kokkos::fmax(en[n] - r, 0.0)*cl[n];
+      }
+      s[e] -= g*o;
     }
     for (int e = 0; e < TRK_NW; ++e) {s[e] /= w[e];}
     for (int e = 0; go && e < 9 && n1 > 1; ++e) {
