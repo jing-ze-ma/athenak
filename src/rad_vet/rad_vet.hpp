@@ -766,6 +766,7 @@ class RadiationVet {
   bool cln_steady = false;      // steady_init = steady: radiation relaxed before step 1
   int cln_steady_n = 50;        // steady_n: most pre-solve passes
   Real cln_steady_dtfac = 1.0e6, cln_steady_tol = 1.0e-11;  // the step factor, steady_tol
+  Real cln_steady_fl = 0.0;     // the step factor at which the last equilibrium round settled
   std::vector<DvceArray5D<Real>> cln_mg;          // coarse levels of the multigrid
   std::vector<std::array<int, 3>> cln_mgn;        //   and their cells along x1..x3
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
