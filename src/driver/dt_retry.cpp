@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -143,6 +145,21 @@ template <class T> void Assign(T &a, const T &b) {
 }
 template <class T> struct Holder {T x;};
 
+// the arrays of a checkpointed struct that may lie in the mem_arena
+template <class T, class = void> struct IsRag : std::false_type {};
+template <class T>
+struct IsRag<T, std::void_t<decltype(std::declval<T>().d.data()),
+                            decltype(std::declval<T>().oos.data())>> : std::true_type {};
+template <class T> void ArenaHandles(const T &x, std::vector<const void *> *h) {
+  if constexpr (std::is_same_v<T, fluid::DualEnergy>) {
+    h->push_back(x.pre.data());
+  } else if constexpr (std::is_same_v<T, std::vector<DvceArray5D<Real>>>) {
+    for (auto &a : x) {h->push_back(a.data());}
+  } else if constexpr (IsRag<T>::value) {
+    h->push_back(x.d.data());
+  }
+}
+
 template <class T>
 struct ValEntry : public Entry {
   T *p;
@@ -157,6 +174,7 @@ struct ValEntry : public Entry {
     Assign(*p, c.x);
     if constexpr (std::is_same_v<T, fluid::DualEnergy>) {p->pre = Present(c.x.pre, told);}
   }
+  void Handles(std::vector<const void *> *h) const override {ArenaHandles(*p, h);}
   void Moved(const void *a) override {
     if constexpr (std::is_same_v<T, fluid::DualEnergy>) {
       if (a == &p->pre && c.x.pre.data() != nullptr) {
@@ -303,6 +321,7 @@ struct ViewEntry : public Entry {
            sizeof(typename T::non_const_value_type);
   }
   bool OnHost() const override {return have && onhost;}
+  void Handles(std::vector<const void *> *h) const override {h->push_back(p->data());}
   void Moved(const void *a) override {
     if (a == p && orig.data() != nullptr) {
       orig = *p;
@@ -395,6 +414,30 @@ struct DualEntry : public Entry {
   std::size_t Bytes() const override {return d.Bytes() + h.Bytes();}
   bool OnHost() const override {return d.OnHost();}
 };
+
+// each array of the checkpoint that lies in the mem_arena lies, once put back, at the place
+// it had there: moved with the arena, and once (two arrays over each other spoil the step
+// without a word).  Places: at the checkpoint; else: after a put-back
+void ArenaPlaces(const std::vector<std::unique_ptr<Entry>> &ent, const char *lo,
+                 const char *hi, const bool save) {
+  static std::vector<const void *> h;
+  for (auto &e : ent) {
+    h.clear();
+    e->Handles(&h);
+    if (save) {e->at.assign(h.size(), -1);}
+    for (std::size_t q = 0; q < h.size(); ++q) {
+      const char *d = static_cast<const char *>(h[q]);
+      if (save) {
+        if (d != nullptr && d >= lo && d < hi) {e->at[q] = d - lo;}
+      } else if (q < e->at.size() && e->at[q] >= 0 && d != lo + e->at[q]) {
+        std::cout << "### FATAL ERROR: <time> dt_retry: " << e->name << " (" << q
+                  << ") put back at byte " << (d - lo) << " of the mem_arena, not at "
+                  << e->at[q] << " as at the checkpoint" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
+  }
+}
 
 // the cycle checkpoint's members (DtRetry::Save), for ArenaMoved
 std::vector<std::unique_ptr<Entry>> *g_ckpt = nullptr;
@@ -676,6 +719,8 @@ void DtRetry::Save(Mesh *pm) {
   pm->pmb_pack->pradvet->DtRetryQuiesce();
   pm->pmb_pack->pradvet->MemArenaSeal();   // no rebind after a checkpoint
   arena_ = pm->pmb_pack->pradvet->MemArenaRange();
+  ArenaRange(pm->pmb_pack->pradvet, arena_);
+  ArenaPlaces(ent_, g_arena_lo, g_arena_hi, true);
   for (auto &e : ent_) {e->Save();}
   Kokkos::fence();
   tsave_ += t.seconds();
@@ -795,6 +840,7 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   hostpump::Finish();
   ArenaRange(vet, arena_);
   for (auto &e : ent_) {e->Restore();}
+  ArenaPlaces(ent_, g_arena_lo, g_arena_hi, false);
   Kokkos::fence();
   vet->DtRetryAfterRestore();
   // (vkick_be_retry bookkeeping); set after the put-back, which

@@ -69,6 +69,10 @@ struct Entry {
   virtual void PoisonPrepare(bool whole) {(void) whole;}   // audit: before the put-back
   virtual void Poison() {}                 // audit: NaN where the attempt wrote
   virtual void Moved(const void *a) {(void) a;}   // ArenaMoved
+  // the member's arrays that may lie in the mem_arena, and their places in it at the
+  // checkpoint (-1: outside), for DtRetry's test of the put-back
+  virtual void Handles(std::vector<const void *> *h) const {(void) h;}
+  std::vector<std::ptrdiff_t> at;
 };
 
 // the attempt has moved the scratch View at address a into the mem_arena (its old
