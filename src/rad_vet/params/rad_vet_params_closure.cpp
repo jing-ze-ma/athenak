@@ -50,19 +50,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
   vgd_tds2 = true;
-  // rays_td_old (read only when named, device): host: the lag of the lines' old light,
-  // two sets of it in the stage-2 build, in host memory (TrkLagBack); the cells' states
-  // stay on the device
-  if (pin->DoesParameterExist("rad_vet", "rays_td_old")) {
-    const std::string to = pin->GetString("rad_vet", "rays_td_old");
-    if (to != "host" && to != "device") {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/rays_td_old = " << to << ": name host or device"
-        << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    trk_lagh = (to == "host");
-  }
   // rays_td_init = static (default, equilibrium starts: stars, prod): I^0 the first
   // build's steady sweep; local (time-evolving tests: switched-on sources, pulses):
   // I^0_d = the cell's E, isotropic. A restart file with I^n starts from it (TrkTdInit).

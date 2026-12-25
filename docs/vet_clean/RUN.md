@@ -41,7 +41,7 @@ The layers, the attached cells, the damping and the start are explained in
 scheme on 3-D spherical polar (126 local directions, [RAY_JIANG.md](RAY_JIANG.md)), start with
 `star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, switch
 `face_in` and `ray_slope` on ([SCHEME.md](SCHEME.md), section 2),
-and keep their state on the GPU (`rays_td_old = device`, `time/dt_retry_host = false`). The launch
+and keep their state on the GPU (`time/dt_retry_host = false`). The launch
 build has `-D Athena_VET_RAY_FLOAT=ON`. All four write packed restart files. t9l62 also writes its snapshots packed and, except density and
 internal energy, rounded to 14 bits (below).
 
@@ -170,12 +170,11 @@ floors there rather than the radiation keys.
 ## 6. GPU memory on spherical-polar wedges
 
 The stored ray intensities are most of the memory ([SCHEME.md](SCHEME.md), sections 5 and 6). If
-a star does not fit, in this order (1 and 2 change no bit of the result):
+a star does not fit, in this order (1 changes no bit of the result):
 
 1. `time/dt_retry_host = true`: the checkpoint for a retried step in the host's memory;
-2. `rad_vet/rays_td_old = host`: the older of the two kept ray sets in the host's memory;
-3. more GPUs with smaller lateral MeshBlocks (`layout_tile` with them: a round-off change);
-4. a build with `-D Athena_VET_RAY_FLOAT=ON`, chosen at the start of the run.
+2. more GPUs with smaller lateral MeshBlocks (`layout_tile` with them: a round-off change);
+3. a build with `-D Athena_VET_RAY_FLOAT=ON`, chosen at the start of the run.
 
 If an A100 run with `vet_gd` on a spherical-polar wedge stops with an out-of-memory error
 (often at a ray-cut change, `vet_vgdgb_keep`), name

@@ -1122,11 +1122,11 @@ reached before starts from its source function.
 | array | size per cell | where |
 |---|---|---|
 | $I^n$ | one number per direction (126 in the decks) | GPU |
-| $I^{n-1}$ | the same | `rays_td_old = device` (default): GPU, and a third array for $I_*$ during the sweep; `host`: $I_*$ overwrites $I^{n-1}$ on the GPU and a copy in the host's memory serves a retry |
+| $I^{n-1}$ | the same | GPU |
 | ray moments of three times | a few tens of numbers per time | GPU |
 | checkpoint for a retried step | the gas and radiation state, not the intensities | `time/dt_retry_host = false` (default): GPU; `true`: host |
 
-Both host keys give the same bits. They move memory off the GPU at the price of copies, which run in
+`time/dt_retry_host` changes no bit. It moves memory off the GPU at the price of copies, which run in
 pieces behind the kernels. The four production decks keep everything on the GPU: with the 5-byte
 rays (section 6)
 they fit, and t9l62 is 2 % faster that way.
@@ -1137,7 +1137,8 @@ with its counters. A restarted run therefore takes the same single sweep in its 
 continues bit for bit (`restart_sp`, `restart_cs`). The intensities are most of the file.
 
 **Keys.** None for the one build (the form described here; `closure_builds` and `closure_one`
-were removed); `rays_td_init`; `rays_td_old`; `ray_cut_*`. The production decks name only `rays_td_old`.
+were removed); `rays_td_init`; `ray_cut_*`. The production decks name `rays_td_old = device`, which is accepted
+and does nothing.
 
 **Tests.** `order_time`, `order_time_mixed`, `order_time_mid` and `order_steady` (order in
 time, section 2), `restart_*`, `dt_retry`, `rot_restart` (a turning set), `ray_foot_cut` (a moving

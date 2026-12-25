@@ -3280,7 +3280,6 @@ void RadiationVet::TrkMove(const int i0) {
   const int j0 = trk->i0;
   trk = nullptr;
   trk_lags.clear();   // (they lie on the old lines)
-  TrkLagDrop();
   TrkSetup(i0);
   if (global_variable::my_rank == 0 && cln_verbose > 0) {
     std::printf("CLEAN ray TD re-make cycle %d base %d -> %d (cut %d): new lines\n",
@@ -3299,12 +3298,14 @@ RayArr5D RadiationVet::TrkMake(const char *n) const {
 DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   const TrkPts &P = trk->pt;
   const size_t n = P.up.empty() ? 0 : 4*static_cast<size_t>(P.Up(trk->ic))*trk->nh;
-  std::vector<TrkLagOf> k;   // (in use elsewhere too)
+  std::vector<TrkLagOf> k;
   DvceArray1D<float> o;
   if (!x.is_allocated()) {return o;}
   for (auto &p : trk_lags) {
     const bool own = SameLight(p.first, x);
-    if (!own && p.first.use_count() < 2) {   // (its memory, if it is the right size)
+    // (of a light no build reads any more: its memory, if it is the right size)
+    if (!own && !SameLight(p.first, vgd_tds) && !SameLight(p.first, vgd_tdp) &&
+        !SameLight(p.first, vgd_tdo)) {
       if (make && p.second.size() == n) {o = p.second;}
       continue;
     }
@@ -3332,95 +3333,25 @@ DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   return o;
 }
 
-// room for n numbers (a page-locked allocation is slow: some to spare for a moved cut)
-template <typename H>
-static void TrkLagKeep(H &h, const size_t n) {
-  if (h.v.size() < n) {
-    h.v = decltype(h.v)();
-    h.v = decltype(h.v)(Kokkos::view_alloc("trk_lagm", Kokkos::WithoutInitializing), n + n/16);
-  }
-  h.n = n;
-}
-
-// the host copy of the lag of the light of time t; make: a place for it, not I^{n-1}'s
-RadiationVet::TrkLagHost *RadiationVet::TrkLagSlot(const Real t, const bool make) {
-  for (TrkLagHost &h : trk_lagm) {
-    if (h.ok && h.t == t && h.m == trk->pt.m) {return &h;}
-  }
-  if (!make) {return nullptr;}
-  TrkLagHost &h = trk_lagm[0];
-  return (h.ok && h.t == vgd_tdot && vgd_tdook) ? &trk_lagm[1] : &h;
-}
-
-// a step tried again: the lag of I^{n-1}, which the attempt wrote over, from the host.  (In
-// these three I^n is vgd_tdp: ClosureIterate swaps it with x for the build)
-void RadiationVet::TrkLagBack() {
-  if (!vgd_tdo.is_allocated() || TrkLag(vgd_tdo, false).size() > 0) {return;}
-  const TrkLagHost *h = TrkLagSlot(vgd_tdot, false);
-  if (h == nullptr || h->n == 0) {return;}
-  std::vector<TrkLagOf> k;
-  DvceArray1D<float> o;
-  for (auto &p : trk_lags) {   // (into the attempt's)
-    if (SameLight(p.first, vgd_tdp)) {
-      k.push_back(p);
-    } else if (p.second.size() == h->n) {
-      o = p.second;
-    }
-  }
-  trk_lags = k;
-  if (o.size() == 0) {
-    o = DvceArray1D<float>(Kokkos::view_alloc("trk_lag", Kokkos::WithoutInitializing), h->n);
-  }
-  Kokkos::deep_copy(o, Kokkos::subview(h->v, std::make_pair(size_t{0}, h->n)));
-  trk_lags.push_back({vgd_tdo, o, h->cut, h->m});
-}
-
-// the lag of I^{n-1} as that of the light being made (trk_cur), in its size; on the host first,
-// if the last build did not send it (a restart, other points)
+// the lag of x, the stage 1 light (vgd_tds in a stage 2 build, the only one that reads it), as
+// that of the light being made (trk_cur): written over it, a stretch once it is walked.  None
+// if there is none of this size (a settled light; the ray cut has moved)
 DvceArray1D<float> RadiationVet::TrkLagOver() {
   const TrkPts &P = trk->pt;
   const size_t n = 4*static_cast<size_t>(P.Up(trk->ic))*trk->nh;
   std::vector<TrkLagOf> k;
-  TrkLagOf x = {};
+  DvceArray1D<float> o;
   for (auto &p : trk_lags) {
-    if (SameLight(p.first, vgd_tdo)) {x = p;}
-    if (SameLight(p.first, vgd_tdp)) {k.push_back(p);}
+    if (SameLight(p.first, vgd_tds) && p.m == P.m && p.second.size() == n) {o = p.second;}
   }
+  if (o.size() == 0) {return o;}
+  for (auto &p : trk_lags) {
+    if (SameLight(p.first, trk_cur) || SameLight(p.first, vgd_tds)) {continue;}
+    k.push_back(p);
+  }
+  k.push_back({trk_cur, o, trk->ic, P.m});
   trk_lags = k;
-  auto o = x.second;
-  x.second = DvceArray1D<float>();
-  TrkLagHost *h = TrkLagSlot(vgd_tdot, false);
-  if (h == nullptr) {
-    const bool b = (trk_lagm[0].ok && trk_lagm[0].t == pmy_pack->pmesh->time);
-    h = &trk_lagm[b ? 1 : 0];
-    TrkLagKeep(*h, o.size());
-    h->t = vgd_tdot; h->cut = x.cut; h->m = P.m; h->ok = true;
-    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(h->v, std::make_pair(size_t{0}, h->n)),
-                      o);
-  }
-  if (o.size() != n) {   // (the ray cut moved: more rows, of 0, or fewer)
-    Kokkos::fence();
-    o = DvceArray1D<float>();
-    o = DvceArray1D<float>("trk_lag", n);
-    const auto r = std::make_pair(size_t{0}, std::min(n, h->n));
-    Kokkos::deep_copy(Kokkos::subview(o, r), Kokkos::subview(h->v, r));
-  }
-  trk_lags.push_back({trk_cur, o, trk->ic, P.m});
   return o;
-}
-
-// the lag of I^n, the next step's I^{n-1}: queued for the host; the bytes before a batch
-size_t RadiationVet::TrkLagSend(const DvceArray1D<float> &e) {
-  const Real t = pmy_pack->pmesh->time;
-  if (e.size() > 0 && TrkLagSlot(t, false) == nullptr) {
-    TrkLagHost &h = *TrkLagSlot(t, true);
-    TrkLagKeep(h, e.size());
-    for (auto &p : trk_lags) {if (SameLight(p.first, vgd_tdp)) {h.cut = p.cut;}}
-    h.t = t; h.m = trk->pt.m; h.ok = true;
-    hostpump::late.Add(h.v.data(), e.data(), e.size()*sizeof(float));
-  }
-  TrkRanges(*trk);
-  return hostpump::late.Left()/std::max(trk->nb, 1) + 1;
 }
 
 // TrkPts::m for this step: stretches of ray_trk_hold c dt, down to the next power of 2^(1/4).
@@ -3438,7 +3369,6 @@ int RadiationVet::TrkHoldNow() const {
 void RadiationVet::TrkHoldTo(const int m) {
   TrkData &D = *trk;
   if (m == D.pt.m) {return;}
-  TrkLagDrop();
   const TrkPts P = D.pt;
   TrkHold(D, m);
   if (D.me == 0 && cln_verbose > 0) {
@@ -3535,7 +3465,6 @@ void RadiationVet::TrkRedo(const bool save) {
     return;
   }
   trk_lags.clear();
-  TrkLagDrop();
   if (TrkPhoto()) {TrkRungSet(trk_0[2]);}
   if (trk->i0 != trk_0[0] || trk->rung != trk_rung) {
     trk = nullptr;
@@ -3840,21 +3769,18 @@ void RadiationVet::TrkPass() {
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   // (a start with the light of the cells alone: its lag behind the static light is held)
   D.loc = trk_old != 0 && vgd_tdloc && vgd_tdf && !cln_insteady;
-  size_t part = 0;   // (to the host before a batch)
   if (trk_old != 0) {
     for (TrkData *p : {&D, D.mn.get()}) {
       if (p != nullptr) {p->la0 = p->la1 = p->lac = DvceArray1D<float>();}
     }
     const bool old = vgd_tdq != 0.0 && !vgd_tdf && !cln_insteady;
     const bool two = old && vgd_tdq > 0.0 && trk_s2;
-    if (two && trk_lagh) {TrkLagBack();}
     // (a shorter step at once, a longer one from two powers on and once it is accepted, TrkThin:
     // a step tried again finds the lags it began with)
     if (put && vgd_tdq > 0.0 && D.pt.m > TrkHoldNow()) {TrkHoldTo(TrkHoldNow());}
     // (mirrors: several passes read the past)
-    const bool host = trk_lagh && put && two && !D.mir[0] && !D.mir[1];
-    const bool over = host && SameLight(vgd_tds, vgd_tdo) && TrkLag(vgd_tdo, false).size() > 0;
-    if (over) {D.lac = TrkLagOver();}
+    if (put && two && !D.mir[0] && !D.mir[1]) {D.lac = TrkLagOver();}
+    const bool over = D.lac.size() > 0;
     D.la0 = old ? TrkLag(two ? vgd_tdp : vgd_tds, false) : DvceArray1D<float>();
     D.la1 = over ? D.lac : two ? TrkLag(vgd_tds, false) : D.la0;
     if (cln_verbose > 0 && D.me == 0) {
@@ -3864,7 +3790,6 @@ void RadiationVet::TrkPass() {
     }
     // (a settled start: no lag, no memory)
     if (put && !over && (vgd_tdq != 0.0 || D.loc)) {D.lac = TrkLag(trk_cur, true);}
-    if (host) {part = TrkLagSend(D.la0);}
     if (D.mn != nullptr) {
       TrkData &N = *D.mn;
       N.la0 = D.la0; N.la1 = D.la1; N.lac = D.lac;
@@ -3881,11 +3806,9 @@ void RadiationVet::TrkPass() {
   D.rst = TrkEarly(D);
   D.rdo = (D.rst > 0) ? D.ic : -1;
   TrkLeaves(D, top, [&](const int b) {
-    if (part > 0) {(void) hostpump::late.Send(part);}
     TrkWalkOn(D, dop, td, b, false);
     if (own.size() > 0) {TrkLayOwn(b, own);}
   });
-  if (part > 0) {hostpump::late.Finish();}
   if (cln_verbose > 0 && D.lac.size() > 0) {TrkLagTell(D, pmy_pack->pmesh->ncycle);}
   TrkPhase("ph:trk_reduce");
   TrkReduce(D);
