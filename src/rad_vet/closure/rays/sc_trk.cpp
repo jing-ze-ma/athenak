@@ -1077,9 +1077,9 @@ void RadiationVet::TrkSetup(int i0) {
       rg.fd = SQR(trk_ang)/8.0;
       // (TEST TRK_CKA: the whole ladder so many times coarser, the edge as its light asks)
       if (std::getenv("TRK_CKA") != nullptr) {rg.fd *= atof(std::getenv("TRK_CKA"));}
-      // the star's edge finer (trk::Edges; TEST TRK_DI: the largest change of light, 0: none)
+      // the star's edge finer (trk::Edges; TEST TRK_DI: the largest error of J, 0: none)
       trk_fd = rg.fd;
-      trk_dI = (std::getenv("TRK_DI") != nullptr) ? atof(std::getenv("TRK_DI")) : 0.25;
+      trk_dI = (std::getenv("TRK_DI") != nullptr) ? atof(std::getenv("TRK_DI")) : 0.0125;
       trk_rfa = rfa;
       if (box) {trk_dI = 0.0;}
       if (trk_dI > 0.0 && !trk_rimk) {TrkRimMove();}
@@ -3777,18 +3777,16 @@ void RadiationVet::TrkRimMove() {
     const int n = I.size() - 1;
     for (int i = 0; i <= n; ++i) {I[i] = x[std::min(n, std::max(0, i - fs))];}
   }
-  const Real m = trk_rimk ? trk::EdgeStep(I, trk_rim) : 1.0;
+  const Real m = trk_rimk ? trk::EdgeStep(rf, I, trk_rim) : 1.0;
   if (trk_rimk && m <= 2.0*trk_dI) {
     TrkRimTell();   // (a repeated step has its own back)
     return;
   }
-  // (TEST TRK_CK: the ladder in clear gas; 4: families the angle trk_ang apart where they turn)
-  static const char *ck_ = std::getenv("TRK_CK");
-  trk_rim = trk::Edges(rf, I, trk_fd, trk_dI, (ck_ != nullptr) ? atof(ck_) : 1.0);
+  trk_rim = trk::Edges(rf, I, trk_fd, trk_dI);
   trk_rimk = true;
   TrkRimTell();
   if (global_variable::my_rank == 0 && cln_verbose > 0) {
-    std::printf("CLEAN ray edge cycle %d (light over a family up to %.2f): starts%s\n",
+    std::printf("CLEAN ray edge cycle %d (J of a family wrong by up to %.4f): starts%s\n",
                 pmy_pack->pmesh->ncycle, m,
                 pin_trk_->GetString("rad_vet", "ray_trk_rim_now").c_str());
     std::printf("CLEAN ray edge light, shells with .02 to .98:");

@@ -328,15 +328,17 @@ void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me,
 // a family by the ladder R exp(-n fd) starts at shell i of the faces rf
 inline bool Step(const std::vector<double> &rf, double fd, int i) { auto l = [&](int k) { return (int)floor(log(rf.back()/rf[k])/fd + 1e-9); }; return l(i) > l(i+1); }
 // The light of a line depends on its p most at the star's edge, where the depth of the shells along it falls below 1: from 1 to 0
-// over a few shells.  Edges: the shells where a family starts: the ladder, and further ones so that this light, I (the mean one of the
-// lines tangent to each shell, RadiationVet::TrkEdgeLight), differs by no more than dI over a family.  In the clear gas above
-// (I < dI) the light has no edge left to follow and the ladder is ck times coarser, a part of the fine one.  EdgeStep: the largest
-// difference with those starts, e, over a family of more than one shell (one shell cannot be cut)
-inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double dI, double ck) {
-  std::vector<int> o; const int n = rf.size() - 1; for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && fabs(I[i] - I[e]) > dI) { o.push_back(i + 1); e = i + 1; } if (i == 0 || Step(rf, fd*(I[i] < dI ? ck : 1.0), i)) { o.push_back(i); e = i; } }
+// over some shells.  Where it turns, a family w = d ln r wide takes sqrt(2 w) of a cell's directions (mu from 0 to there), and its one
+// line gives them one light: J is wrong by their product with the change of light over the family, dJ = sqrt(2 w) dI (measured on an
+// uneven star: E .4 dJ too high).  Edges: the shells where a family starts: the ladder, and further ones so that dJ stays below q; I:
+// the mean light of the lines tangent to each shell, RadiationVet::TrkEdgeLight.  EdgeStep: the largest dJ of the starts e in a family
+// of more than one shell (one cannot be cut)
+inline double EdgeJ(const std::vector<double> &rf, const std::vector<double> &I, int i, int e) { return sqrt(2*log(rf[e]/rf[i]))*fabs(I[i] - I[e]); }
+inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double q) {
+  std::vector<int> o; const int n = rf.size() - 1; for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && EdgeJ(rf, I, i, e) > q) { o.push_back(i + 1); e = i + 1; } if (i == 0 || Step(rf, fd, i)) { o.push_back(i); e = i; } }
   std::reverse(o.begin(), o.end()); return o; }
-inline double EdgeStep(const std::vector<double> &I, const std::vector<int> &e) {
-  double m = 0; int o = I.size() - 1; for (size_t q = e.size(); q-- > 0; o = e[q]) if (o > e[q] + 1) m = std::max(m, fabs(I[e[q]] - I[o]));
+inline double EdgeStep(const std::vector<double> &rf, const std::vector<double> &I, const std::vector<int> &e) {
+  double m = 0; int o = I.size() - 1; for (size_t q = e.size(); q-- > 0; o = e[q]) if (o > e[q] + 1) m = std::max(m, EdgeJ(rf, I, e[q], o));
   return m; }
 // A line stands for the lines whose p^2 lies in [y0, y1).  In a shell only those with p below its outer radius are there, each on
 // a path of its own: the line's paths there are scaled to their mean, so that the lines' paths fill every shell's volume, from
