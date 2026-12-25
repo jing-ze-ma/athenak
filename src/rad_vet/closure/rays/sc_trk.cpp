@@ -5068,7 +5068,8 @@ void RadiationVet::TrkTdInit() {
   const int n3 = D.n3;
   const TrkCells ce = D.ce;
   const bool rf = HrTdFileFits();
-  if (pmy_pack->pmesh->ncycle > 0 && !rf && trk_old != 0 && D.me == 0) {
+  // (in a step ScSweepPost makes and names the steady light it starts from)
+  if (pmy_pack->pmesh->ncycle > 0 && !rf && trk_old != 0 && !(vgd_tdq > 0.0) && D.me == 0) {
     std::printf("<rad_vet> NOTE ray_trk: no stored light at this step's start: the restart file "
                 "has no I^n of these lines, they start from the restart state\n");
   }
