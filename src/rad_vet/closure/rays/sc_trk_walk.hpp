@@ -35,6 +35,21 @@ TrkReal TrkInv(const TrkReal x) {
 #endif
 }
 
+// the same index, which the compiler cannot know: what is read by it is read there and not held
+// in registers since an earlier read of the same place
+template <class T>
+KOKKOS_INLINE_FUNCTION
+T TrkAnew(const T i) {
+#if defined(__CUDA_ARCH__)
+  static_assert(sizeof(T) == 4);
+  T r;
+  asm volatile("mov.b32 %0, %1;" : "=r"(r) : "r"(i));
+  return r;
+#else
+  return i;
+#endif
+}
+
 KOKKOS_INLINE_FUNCTION
 float TrkInv(const float x) {
 #if defined(__CUDA_ARCH__)
@@ -64,42 +79,99 @@ float TrkSqrt(const float x) {
 // Between two cell centres light sees the depth phi (t_a + t_b), phi by
 // VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
 // from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.
-// Its depth is phi t, t = chi ds, phi by where it runs and nothing else: the opacity changes
-// from the cell's centre to a face, so an axis counts by the way's mean distance from the
-// centre along it, w_a = |xi_a| + |xm_a| (1 from the centre to the face, whatever the slant:
-// phi = phi_a, the depth between the two centres; 0 in the middle plane), several axes by
-//   phi = (1 + sum w_a max(phi_a - 1, 0))/(1 + sum w_a max(1/phi_a - 1, 0)).
+// Its depth is phi t, t = chi ds, phi by how far it runs towards each face and nothing else:
+//   phi = sum |u_a|/sum(|u_a|/phi_a),  u_a = xi_a - xm_a in half cells
+// (over a middle plane each side's part by its own face), between the smallest and the largest
+// phi_a; along one axis phi = phi_a, the depth between the two centres.  No S in it.
 // Opaque gas carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the
 // way by sum(dS_a/phi_a) a depth t: by d = phi sum(dS_a/phi_a) in the half, whatever its phi.
-// (phi by the axes' shares of S's change, sum|dS_a|/sum|dS_a/phi_a|, was 0/0 where S is level:
-// there a rounding of S chose the axis and with it the depth)  g: 1/phi_a, as the table holds
-// them
+// (By the axes' shares of S's change, sum|dS_a|/sum|dS_a/phi_a|, phi was 0/0 where S is level:
+// there a rounding of S chose the axis and with it the depth.  By the place in the cell,
+// |xi_a| + |xm_a|, neighbours with other slants got other depths: an uneven photosphere's E was
+// rough, its light 11 % more than by the shares)  g: 1/phi_a, as the table holds them; B: the
+// lower sum of either half, for TrkPastHalves
+
+// how far the way from x to y runs below (h 0) and above (h 1) the middle plane
 KOKKOS_INLINE_FUNCTION
-void TrkHalves(const float *g, const TrkReal *r0, const TrkReal *r1, const TrkReal *rm,
+float TrkSide(const float x, const float y, const int h) {
+  return h ? Kokkos::fabs(Kokkos::fmax(x, 0.0f) - Kokkos::fmax(y, 0.0f)) :
+             Kokkos::fabs(Kokkos::fmin(x, 0.0f) - Kokkos::fmin(y, 0.0f));
+}
+
+KOKKOS_INLINE_FUNCTION
+void TrkHalves(const float *g, const float *r0, const float *r1, const float *rm,
                const float *x0, const float *x1, const float *xm,
-               TrkReal &f0, TrkReal &f1, TrkReal &d0, TrkReal &d1) {
-  // (both at once: the middle's part is the same for the two, and one division serves both)
-  TrkReal u0 = 1.0, u1 = 1.0, v0 = 1.0, v1 = 1.0, s0 = 0.0, s1 = 0.0;
+               float *f, float *D, float *B) {
+  // (phi less 1 by what the lengths' sum is above b: 1 to the bit where every phi_a is)
+  float l0 = 0.0f, l1 = 0.0f, b0 = 0.0f, b1 = 0.0f, s0 = 0.0f, s1 = 0.0f;
   for (int d = 0; d < 3; ++d) {
-    const float u = g[2*d], v = g[2*d+1];
-    const float q = (xm[d] >= 0) ? v : u, p0 = (x0[d] >= 0) ? v : u, p1 = (x1[d] >= 0) ? v : u;
-    const TrkReal zm = rm[d]*static_cast<TrkReal>(q), e0 = p0, e1 = p1;
-    s0 += r0[d]*e0 - zm;   // (0 where nothing changes)
-    s1 += r1[d]*e1 - zm;
-    auto up = [](const float e) {return (e < 1.0f) ? TrkInv(e) - 1.0f : 0.0f;};
-    auto lo = [](const float e) {return (e > 1.0f) ? e - 1.0f : 0.0f;};
-    const float wm = Kokkos::fabs(xm[d]), w0 = Kokkos::fabs(x0[d]), w1 = Kokkos::fabs(x1[d]);
-    const float um = wm*up(q), vm = wm*lo(q);
-    u0 += Kokkos::fma(w0, up(p0), um);
-    u1 += Kokkos::fma(w1, up(p1), um);
-    v0 += Kokkos::fma(w0, lo(p0), vm);
-    v1 += Kokkos::fma(w1, lo(p1), vm);
+    const float u = g[2*d], v = g[2*d+1], qm = (xm[d] >= 0) ? v : u;
+    s0 += r0[d]*((x0[d] >= 0) ? v : u) - rm[d]*qm;   // (0 where S is level)
+    s1 += r1[d]*((x1[d] >= 0) ? v : u) - rm[d]*qm;
+    const float p = 1.0f - u, q = 1.0f - v;
+    const float a0 = TrkSide(x0[d], xm[d], 0), a1 = TrkSide(x0[d], xm[d], 1);
+    const float c0 = TrkSide(x1[d], xm[d], 0), c1 = TrkSide(x1[d], xm[d], 1);
+    l0 += Kokkos::fma(a0, p, a1*q);
+    l1 += Kokkos::fma(c0, p, c1*q);
+    b0 += Kokkos::fma(a0, u, a1*v);
+    b1 += Kokkos::fma(c0, u, c1*v);
   }
-  const TrkReal i = TrkInv(v0*v1);
-  f0 = u0*v1*i;
-  f1 = u1*v0*i;
-  d0 = f0*s0;
-  d1 = f1*s1;
+  f[0] = (b0 > 0.0f) ? 1.0f + l0*TrkInv(b0) : 1.0f;
+  f[1] = (b1 > 0.0f) ? 1.0f + l1*TrkInv(b1) : 1.0f;
+  D[0] = f[0]*s0;
+  D[1] = f[1]*s1;
+  B[0] = b0; B[1] = b1;
+}
+
+// what max(y, 0) is above max(y - dy, 0): dy itself where both are positive, so that a small
+// change keeps its digits
+KOKKOS_INLINE_FUNCTION
+float TrkPosWas(const float y, const float dy) {
+  const float v = y - dy;
+  return (y >= 0 && v >= 0) ? dy : Kokkos::fmax(y, 0.0f) - Kokkos::fmax(v, 0.0f);
+}
+
+// a crossing's two halves in the cell as it was at V: what S is above V's where they begin, meet
+// and end, and 1 - phi_V/phi, made of the changes alone, in floats (as differences of two such
+// sets in doubles they kept the walk at 2 warps' registers).  g, gv: 1/phi now and at V (n
+// apart); w: the shared values' changes since V (n apart); xs: S's own; x, a: the two ends and
+// S's parts there; xm, am: the middle's; S[0..3]: S at the ends and where it leaves the halves
+// at the middle (S less the half's change D); f, B: TrkHalves'
+KOKKOS_INLINE_FUNCTION
+void TrkPastHalves(const float *g, const float *gv, const float *w, const int n, const float xs,
+                   const float x[2][3], const float *xm, const float a[2][3], const float *am,
+                   const float *S, const float *D, const float *f, const float *B,
+                   float *dS, float *dM, float *c) {
+  using Kokkos::fma;
+  float dm[3], de[6], sm = 0.0f;
+  TrkNodeBy(w, n, xm[0], xm[1], xm[2], dm);
+  for (int d = 0; d < 3; ++d) {
+    de[2*d] = g[2*d] - gv[2*d*n];
+    de[2*d+1] = g[2*d+1] - gv[(2*d+1)*n];
+    const bool q = (xm[d] >= 0);   // (no index found at run time: it would need the stack)
+    sm += fma(dm[d], q ? g[2*d+1] : g[2*d], (am[d] - dm[d])*(q ? de[2*d+1] : de[2*d]));
+  }
+#if defined(__CUDA_ARCH__)
+#pragma unroll 1
+#endif
+  for (int h = 0; h < 2; ++h) {
+    const float z[3] = {h ? x[1][0] : x[0][0], h ? x[1][1] : x[0][1], h ? x[1][2] : x[0][2]};
+    const float r[3] = {h ? a[1][0] : a[0][0], h ? a[1][1] : a[0][1], h ? a[1][2] : a[0][2]};
+    float dr[3], s = -sm, b = 0.0f;   // (the sums' changes since V)
+    TrkNodeBy(w, n, z[0], z[1], z[2], dr);
+    for (int d = 0; d < 3; ++d) {
+      const bool q = (z[d] >= 0);
+      s += fma(dr[d], q ? g[2*d+1] : g[2*d], (r[d] - dr[d])*(q ? de[2*d+1] : de[2*d]));
+      b += fma(TrkSide(z[d], xm[d], 0), de[2*d], TrkSide(z[d], xm[d], 1)*de[2*d+1]);
+    }
+    const float F = h ? f[1] : f[0], bv = (h ? B[1] : B[0]) - b;   // (V's sum)
+    const float t = (bv > 0.0f) ? -b*TrkInv(bv) : 0.0f;
+    const float e = TrkPosWas(h ? S[1] : S[0], xs + dr[0] + dr[1] + dr[2]);
+    // (phi s less phi_V s_V)
+    const float y = fma(t, fma(-F, s, h ? D[1] : D[0]), F*s);
+    const float m = TrkPosWas(h ? S[3] : S[2], e - y);
+    if (h) {dS[1] = e; dM[1] = m; c[1] = t;} else {dS[0] = e; dM[0] = m; c[0] = t;}
+  }
 }
 
 // of a depth d: t = e^-d, p = (1 - t)/d and h = (1 - p)/d.  d < .1: the series of h alone
@@ -447,9 +519,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const int k = st_.To(a, g.dk);
       const unsigned c = static_cast<unsigned>(g.c)*n3 + k;
       const TrkOne x = co(c);
-      // (this way's direction and ends, picked once and not from every sum)
-      const float n[3] = {dir ? -g.n[0] : g.n[0], dir ? -g.n[1] : g.n[1],
-                          dir ? -g.n[2] : g.n[2]};
+      // (this way's ends, picked once and not from every sum)
       const float p[3] = {dir ? g.xi[3] : g.xi[0], dir ? g.xi[4] : g.xi[1],
                           dir ? g.xi[5] : g.xi[2]};
       const float q[3] = {dir ? g.xi[0] : g.xi[3], dir ? g.xi[1] : g.xi[4],
@@ -457,26 +527,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       Cr o;
       o.e = (dir ? g.e1 : g.e0) - eb;
       o.k = k;
-      o.chi = x.chi;
-      TrkReal cl = x.chi, ig = 1.0;
-      (void) ig;
-      o.xa = o.yi = 1.0;
       o.f1 = o.f2 = 1.0;
-      if constexpr (DOP) {
-        // (as the sums have it: a sum in single precision depends on the order of the axes)
-        const TrkReal b0 = x.b[0], b1 = x.b[1], b2 = x.b[2];
-        const TrkReal gm = 1 - Kokkos::fma(static_cast<TrkReal>(n[2]), b2,
-                               Kokkos::fma(static_cast<TrkReal>(n[1]), b1, n[0]*b0));
-        const TrkReal g2 = gm*gm, i2 = TrkInv(g2);
-        cl *= gm;
-        o.xa = i2*i2;
-        o.yi = g2*g2;
-        ig = i2*gm;
-      }
       o.l = 0.0f;
       o.j = 0;
       o.cv = o.xv = o.di = o.dt = o.dh = o.dg = o.c1 = o.c2 = {0.0f, 0.0f};
-      o.d = cl*g.len;
       // (no index found at run time: it would put the segment on the stack)
       auto at = [&](const float a0, const float a1, const float a2) {
         // (slopes and places are floats: their sum too, one change to double)
@@ -492,56 +546,85 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
                                               &wd(static_cast<int64_t>(g.c)*(6*n3) + k);
         const float f[6] = {v[0], v[n3], v[2*n3], v[3*n3], v[4*n3], v[5*n3]};
         const float r[3] = {0.5f*(p[0] + q[0]), 0.5f*(p[1] + q[1]), 0.5f*(p[2] + q[2])};
-        TrkReal a[3], b[3], m[3], s1, s2;
-        TrkNodeBy(w, n3, p[0], p[1], p[2], a);
-        TrkNodeBy(w, n3, q[0], q[1], q[2], b);
-        TrkNodeBy(w, n3, r[0], r[1], r[2], m);
-        TrkHalves(f, a, b, m, p, q, r, o.f1, o.f2, s1, s2);
+        // (the shared values are floats, what S changes from the cell's own: their sums too,
+        // one change to doubles each)
+        float af[2][3], mf[3], ff[2], D[2];
+        TrkNodeBy(w, n3, p[0], p[1], p[2], af[0]);
+        TrkNodeBy(w, n3, q[0], q[1], q[2], af[1]);
+        TrkNodeBy(w, n3, r[0], r[1], r[2], mf);
+        float fb[2];
+        TrkHalves(f, af[0], af[1], mf, p, q, r, ff, D, fb);
+        o.f1 = ff[0];
+        o.f2 = ff[1];
         // At its ends S is the shared one, whatever the halves do: the cell across has the
         // same there, or opaque gas would send the step.  What a half's own change of S is
         // short of the way's (two axes with depth factors of their own) lies in the middle,
         // where the halves meet: S jumps there, inside the cell
-        o.sin = Kokkos::fmax(x.s + (a[0] + a[1] + a[2]), TrkReal(0.0));
-        o.sout = Kokkos::fmax(x.s + (b[0] + b[1] + b[2]), TrkReal(0.0));
-        o.t1 = Kokkos::fmax(o.sin - s1, TrkReal(0.0));
-        o.t2 = Kokkos::fmax(o.sout - s2, TrkReal(0.0));
-        o.sm = TrkReal(0.5)*(o.t1 + o.t2);
-        o.vx = 0.25*(o.sin + o.sout) + 0.5*o.sm - x.s - sl;
+        o.sin = Kokkos::fmax(x.s + (af[0][0] + af[0][1] + af[0][2]), TrkReal(0.0));
+        o.sout = Kokkos::fmax(x.s + (af[1][0] + af[1][1] + af[1][2]), TrkReal(0.0));
+        o.t1 = Kokkos::fmax(o.sin - D[0], TrkReal(0.0));
+        o.t2 = Kokkos::fmax(o.sout - D[1], TrkReal(0.0));
+        o.vx = 0.25*(o.sin + o.sout) + 0.25*(o.t1 + o.t2) - x.s - sl;
         if constexpr (TD) {
-          // the same halves of the cell as it was at V: S - S_V where they begin, meet and end,
-          // and 1 - phi_V/phi
+          // the same halves of the cell as it was at the pasts, one past after the other (in a
+          // loop that stays one: written out, the compiler reads all their values first)
+          auto fl = [](const TrkReal v_) {return static_cast<float>(v_);};
           const TrkRate y = rt(c);
-          auto was = [&](const int l, const float zs, float &di, float &dh, float &dg, float &dt,
-                         float &c1, float &c2) {
-            const float *u = w + (l + 1)*TRK_NW*n3, *fv = v + 6*(l + 1)*n3;
-            const float fo[6] = {fv[0], fv[n3], fv[2*n3], fv[3*n3], fv[4*n3], fv[5*n3]};
-            TrkReal da[3], db[3], dm[3], g1, g2, u1, u2;
-            TrkNodeBy(u, n3, p[0], p[1], p[2], da);
-            TrkNodeBy(u, n3, q[0], q[1], q[2], db);
-            TrkNodeBy(u, n3, r[0], r[1], r[2], dm);
-            const TrkReal d0 = x.s*zs, sv = x.s - d0;   // (S_V)
-            for (int z = 0; z < 3; ++z) {
-              da[z] = a[z] - da[z]; db[z] = b[z] - db[z]; dm[z] = m[z] - dm[z];
+          const float xs = fl(x.s);
+          const float xf[2][3] = {{p[0], p[1], p[2]}, {q[0], q[1], q[2]}};
+          const float S[4] = {fl(o.sin), fl(o.sout), fl(o.sin - D[0]), fl(o.sout - D[1])};
+          const float *u = w + TRK_NW*n3, *fv = v + 6*n3;
+          float ys = y.a.s;
+#if defined(__CUDA_ARCH__)
+#pragma unroll 1
+#endif
+          for (int l = 0; l < (TWO ? 2 : 1); ++l) {
+            float dS[2], dM[2], e[2];
+            TrkPastHalves(f, fv, u, n3, xs*ys, xf, r, af, mf, S, D, ff, fb, dS, dM, e);
+            if (TWO) {
+              o.di.a = o.di.b; o.dh.a = o.dh.b; o.dg.a = o.dg.b; o.dt.a = o.dt.b;
+              o.c1.a = o.c1.b; o.c2.a = o.c2.b;
+              o.di.b = dS[0]; o.dh.b = dM[0]; o.dg.b = dM[1]; o.dt.b = dS[1];
+              o.c1.b = e[0]; o.c2.b = e[1];
+              ys = y.b.s;
+              u += TRK_NW*n3;
+              fv += 6*n3;
+            } else {
+              o.di.a = dS[0]; o.dh.a = dM[0]; o.dg.a = dM[1]; o.dt.a = dS[1];
+              o.c1.a = e[0]; o.c2.a = e[1];
             }
-            TrkHalves(fo, da, db, dm, p, q, r, g1, g2, u1, u2);
-            const TrkReal vi = Kokkos::fmax(sv + (da[0] + da[1] + da[2]), TrkReal(0.0));
-            const TrkReal vt = Kokkos::fmax(sv + (db[0] + db[1] + db[2]), TrkReal(0.0));
-            di = static_cast<float>(o.sin - vi);
-            dh = static_cast<float>(o.t1 - Kokkos::fmax(vi - u1, TrkReal(0.0)));
-            dg = static_cast<float>(o.t2 - Kokkos::fmax(vt - u2, TrkReal(0.0)));
-            dt = static_cast<float>(o.sout - vt);
-            c1 = static_cast<float>(1 - g1/o.f1);
-            c2 = static_cast<float>(1 - g2/o.f2);
-          };
-          was(0, y.a.s, o.di.a, o.dh.a, o.dg.a, o.dt.a, o.c1.a, o.c2.a);
-          if (TWO) {was(1, y.b.s, o.di.b, o.dh.b, o.dg.b, o.dt.b, o.c1.b, o.c2.b);}
+          }
         }
       } else {
         o.sin = at(p[0], p[1], p[2]);
         o.sout = at(q[0], q[1], q[2]);
       }
+      // (read only now: held through the pasts' halves these numbers would cost 20 registers)
+      const unsigned ca = TrkAnew(c);
+      const TrkSeg ga = sg(TrkAnew(s));
+      const TrkOne xa = co(ca);
+      const float n[3] = {dir ? -ga.n[0] : ga.n[0], dir ? -ga.n[1] : ga.n[1],
+                          dir ? -ga.n[2] : ga.n[2]};
+      (void) n;
+      o.chi = xa.chi;
+      TrkReal cl = xa.chi, ig = 1.0;
+      (void) ig;
+      o.xa = o.yi = 1.0;
+      if constexpr (DOP) {
+        // (as the sums have it: a sum in single precision depends on the order of the axes)
+        const TrkReal b0 = xa.b[0], b1 = xa.b[1], b2 = xa.b[2];
+        const TrkReal gm = 1 - Kokkos::fma(static_cast<TrkReal>(n[2]), b2,
+                               Kokkos::fma(static_cast<TrkReal>(n[1]), b1, n[0]*b0));
+        const TrkReal g2 = gm*gm, i2 = TrkInv(g2);
+        cl *= gm;
+        o.xa = i2*i2;
+        o.yi = g2*g2;
+        ig = i2*gm;
+      }
+      o.d = cl*ga.len;
+      if constexpr (GW >= TRK_WALL) {o.sm = TrkReal(0.5)*(o.t1 + o.t2);}
       if constexpr (TD) {
-        const TrkRate r = rt(c);
+        const TrkRate r = rt(ca);
         const float xs = static_cast<float>(x.s);
         auto dv = [&](const float a0, const float a1, const float a2) {
           return TrkTwo{Kokkos::fma(a2, r.a.g[2], Kokkos::fma(a1, r.a.g[1],
@@ -549,7 +632,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
                         Kokkos::fma(a2, r.b.g[2], Kokkos::fma(a1, r.b.g[1],
                                     Kokkos::fma(a0, r.b.g[0], xs*r.b.s)))};
         };
-        o.l = static_cast<float>(g.len);
+        o.l = static_cast<float>(ga.len);
         o.j = TrkLen(o.l, xu);
         o.cv = {r.a.c, r.b.c};
         if constexpr (DOP) {   // (1 - b.n of the past over the present one's: 1 + y)

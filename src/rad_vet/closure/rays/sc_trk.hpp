@@ -494,17 +494,18 @@ KOKKOS_INLINE_FUNCTION TrkReal TrkNodeSlope(const float *w, const int n, const i
 // apart, by axis: r[a] the part that the way from the cell's centre straight to the place gains
 // along axis a (trilinear S: of a product of two axes half each, of three a third); S - S_c is
 // their sum
+template <class T>
 KOKKOS_INLINE_FUNCTION
 void TrkNodeBy(const float *w, const int n, const float x, const float y, const float z,
-               TrkReal *r) {
+               T *r) {
   const int a = (x < 0) ? -9*n : 9*n, b = (y < 0) ? -3*n : 3*n, c = (z < 0) ? -n : n;
-  const TrkReal u = Kokkos::fmin(Kokkos::fabs(x), 1.0f), v = Kokkos::fmin(Kokkos::fabs(y), 1.0f),
+  const T u = Kokkos::fmin(Kokkos::fabs(x), 1.0f), v = Kokkos::fmin(Kokkos::fabs(y), 1.0f),
                 t = Kokkos::fmin(Kokkos::fabs(z), 1.0f);
   const float *m = w + 13*n;
-  const TrkReal o = m[0], ea = m[a] - o, eb = m[b] - o, ec = m[c] - o;
-  const TrkReal ab = m[a+b] - o - ea - eb, ac = m[a+c] - o - ea - ec, bc = m[b+c] - o - eb - ec;
-  const TrkReal q = u*v*t*(m[a+b+c] - o - ea - eb - ec - ab - ac - bc)*TrkReal(1.0/3.0);
-  const TrkReal fab = TrkReal(0.5)*u*v*ab, fac = TrkReal(0.5)*u*t*ac, fbc = TrkReal(0.5)*v*t*bc;
+  const T o = m[0], ea = m[a] - o, eb = m[b] - o, ec = m[c] - o;
+  const T ab = m[a+b] - o - ea - eb, ac = m[a+c] - o - ea - ec, bc = m[b+c] - o - eb - ec;
+  const T q = u*v*t*(m[a+b+c] - o - ea - eb - ec - ab - ac - bc)*T(1.0/3.0);
+  const T fab = T(0.5)*u*v*ab, fac = T(0.5)*u*t*ac, fbc = T(0.5)*v*t*bc;
   r[0] = u*ea + fab + fac + q;
   r[1] = v*eb + fab + fbc + q;
   r[2] = t*ec + fac + fbc + q;
