@@ -4418,6 +4418,7 @@ void RadiationVet::TrkClosure() {
   const bool kn = (D.mn != nullptr);
   auto kt = D.ks;
   auto ke = D.kt, kh = D.kb;   // (the mean star's own exits)
+  auto kc_ = kn ? D.mn->cs : D.cs;
   auto bu = D.bus[0], bis = D.biso;
   const Real a0 = D.end[0], a1 = D.end[1], b0 = D.end[2], b1 = D.end[3];
   const bool cub = (ce.g == TRK_CS);
@@ -4620,17 +4621,24 @@ void RadiationVet::TrkClosure() {
     // star's light, TrkCommon.  One share for all, the darkest pair's, fell from .04 to .004 in
     // the clear cells above a star, where next to no light comes back in, with any small change of
     // that: J 12 % off with the lines' own light right.  The error's J' part by the same shares:
-    // by one mean share a dark half range lost light that it does not have, K below 0)
+    // by one mean share a dark half range lost light that it does not have, K below 0.  The shares
+    // are of the light with J' off, as it stays in the moments: of the light before, a dark half
+    // range kept the difference of the two J', K below 0 by 1e-9 to 1e-6 J)
+    // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
+    // so that D's trace is 1 and the flux in thick gas is S's own difference)
+    const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
     Real sh_[3][2] = {}, ck[3] = {0.0, 0.0, 0.0}, b = 0.0;   // (up, down; K's part; J's share)
     const Real xh = kn ? static_cast<Real>(kt(TRK_X,c)) : 0.0;
+    const Real xe = kn ? ke(TRK_X,c)/static_cast<Real>(kc_(c).chi) : 0.0;   // (its lines' J')
     if (kn && TrkCommon(ut(TRK_J), ke(TRK_J,c)) > 0.0) {
       Real w = 0.0;
       for (int a = 0; a < 3; ++a) {
         const int p = TRK_KP + 4*a, z = (a == 0) ? TRK_KM : TRK_K + a - 1;
         const Real gp = ke(p,c), gm_ = (a == 0) ? ke(z,c) : ke(z,c) - gp;
         const Real kp = kt(p,c), km_ = (a == 0) ? kt(z,c) : kt(z,c) - kp;
-        sh_[a][0] = TrkCommon(ut(p), gp);
-        sh_[a][1] = fmax(TrkCommon((a == 0) ? ut(z) : ut(z) - ut(p), gm_), 0.0);
+        sh_[a][0] = fmax(TrkCommon(ut(p) - xj/6.0, gp - xe/6.0), 0.0);
+        sh_[a][1] = fmax(TrkCommon(((a == 0) ? ut(z) : ut(z) - ut(p)) - xj/6.0, gm_ - xe/6.0),
+                         0.0);
         ck[a] = sh_[a][0]*(kp - xh/6.0) + sh_[a][1]*(km_ - xh/6.0);
         b += sh_[a][0]*gp + sh_[a][1]*gm_;
         w += gp + gm_;
@@ -4647,9 +4655,6 @@ void RadiationVet::TrkClosure() {
       if (s >= TRK_KM && s < TRK_KM + 3) {f = sh_[0][1];}
       return f*(kt(s,c) - xh*TrkEven(s));
     };
-    // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
-    // so that D's trace is 1 and the flux in thick gas is S's own difference)
-    const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
     const Real ju = TrkUniform(ut, [&](const int s) {return iso(s,c);}, jm);
     auto mo = [&](const int s) {
       const Real y = ut(s) + ju*(TrkEven(s) - iso(s,c)) - xj*TrkEven(s);
