@@ -4513,6 +4513,15 @@ void RadiationVet::TrkPass() {
 //! they miss, 4 beta.(n/3 - K_1) S, the mean of the two cells beside the face, to slot CLF_GL
 //! for the face law, which takes the part emitted there (SbracketDir).  Of the closure alone:
 //! once per build and solve (trk_lvl).  false: gas at rest
+//! Each cell emits by its own beta, (10 (beta.n)^2 - 2 beta^2) S to second order, the same both
+//! ways: through half the directions Q S, Q = 5/8 beta_N^2 + 1/8 beta^2.  Between opaque cells
+//! of one S the face so had the flux (Q_l - Q_r) S, first order in the cells' size and without
+//! dt (rotating gas: 2 to 4 % of its light's radial flux, 18 % after a short step), where one
+//! beta at the face, as S is one there, has none
+//! And P v goes through the face with the gas's mass, as E v does there (FaceAdvect) and P v in
+//! the diffusion share (FaceCross): by the cells' mean beta.N plus the face's slip.  The
+//! cells' own beta.N is not 0 where the gas moves along the face: a cubed sphere's cell has its
+//! v about its centre's direction, its x1 face the area's mean normal
 
 bool RadiationVet::TrkFaceLevel() {
   if (!ScDop()) {return false;}
@@ -4530,6 +4539,9 @@ bool RadiationVet::TrkFaceLevel() {
   auto gn = cln_gn;
   const int n1 = D.n1, n3 = D.n3, ic = D.ic, sf = cs.extent_int(1) - CLN_NSF;
   const Real w4 = D.w/(4.0*M_PI);
+  const bool slp = cln_slip.size() > 0;
+  auto sl = cln_slip;
+  const Real cl = c_light;
   const bool per = D.per, cub = (ce.g == TRK_CS), flat = ce.flat;
   const TrkEdges eg = {ce, D.ar, n1, D.nct, D.mir[0] && !per, D.mir[1] && !per};
   const TrkSide si = {eg, D.iso, D.biso};
@@ -4572,13 +4584,20 @@ bool RadiationVet::TrkFaceLevel() {
         }
         for (int e = 0; e < 3; ++e) {N[e] /= sqrt(x2);}
       }
-      Real l = 0.0, r = 0.0;
+      Real l = 0.0, r = 0.0, nl = 0.0, nr = 0.0, bl = 0.0, br = 0.0;
       for (int e = 0; e < 3; ++e) {
-        l += cs(m,sf+2+e,c-dk,b-dj,a-di)*(N[e]/3.0 - K[e]);
-        r += cs(m,sf+2+e,c,b,a)*(N[e]/3.0 - K[e]);
+        const Real u = cs(m,sf+2+e,c-dk,b-dj,a-di), v = cs(m,sf+2+e,c,b,a);
+        l += u*(N[e]/3.0 - K[e]);
+        r += v*(N[e]/3.0 - K[e]);
+        nl += u*N[e];
+        nr += v*N[e];
+        bl += u*u;
+        br += v*v;
       }
-      y = 2.0*(l*fmax(cs(m,sf,c-dk,b-dj,a-di)*cs(m,CLN_JR,c-dk,b-dj,a-di), 0.0) +
-               r*fmax(cs(m,sf,c,b,a)*cs(m,CLN_JR,c,b,a), 0.0));
+      const Real Sl = fmax(cs(m,sf,c-dk,b-dj,a-di)*cs(m,CLN_JR,c-dk,b-dj,a-di), 0.0);
+      const Real Sr = fmax(cs(m,sf,c,b,a)*cs(m,CLN_JR,c,b,a), 0.0);
+      y = 2.0*(l*Sl + r*Sr) + 0.0625*(Sl + Sr)*(5.0*(nr*nr - nl*nl) + (br - bl));
+      if (slp) {y += sl(m,dir,c,b,a)/(3.0*cl)*0.5*(Sl + Sr);}
     });
   }
   LayerMatch(cln_fc1, CLF_GL);   // (a coarser cell's face: its sub-faces' mean)
