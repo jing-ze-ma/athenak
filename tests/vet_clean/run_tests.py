@@ -751,14 +751,15 @@ def t_ray_start(c):
     """tracks that start a step without a stored light: it must be the steady light of the
     present state.  Every run with dbg_poison = nan, which fills an old light no build has
     made; star_small on layer_spin's layers, 3 cycles + a restart to 6.  From a restart
-    written by today's rays (walk_*): poisoned against not (diff_poison), 1 rank against 4
+    written by a run with steady light, which holds none (walk_*): poisoned against not
+    (diff_poison), 1 rank against 4
     (diff_ranks), a forced retry of the first step against none (diff_retry).  From one
     written by the tracks: continued with the same lines (diff_same, no note, as the fresh
     start, diff_fresh; another ray_cut_pad keeps the file's lines, diff_pad), and with
-    another angle; from today's with another ray cut (finite: all runs).
+    another angle; from the steady run's with another ray cut (finite: all runs).
     notes: the runs whose number of notes is not what it should be.  dE_start: E after the
-    step that starts without light, today's restart, against the tracks' own run, relative
-    to the row's largest, for information."""
+    step that starts without light, the steady run's restart, against the run with stored
+    light, relative to the row's largest, for information."""
     o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
          'hydro/merge_lat_diag': None, 'hydro/merge_lat_one': None,
          'problem/star_ic_profile_seed_group': 'false',
@@ -767,9 +768,9 @@ def t_ray_start(c):
          'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
          'mesh/layout_tile_x1': 64, 'output2/dcycle': 1, 'output3/dcycle': 1,
          'rad_vet/verbose': 1, 'time/nlim': 6}
-    trk, nan = {'rad_vet/ray_trk': 'true'}, {'rad_vet/dbg_poison': 'nan'}
+    trk, nan = {'rad_vet/ray_trk_old': 3}, {'rad_vet/dbg_poison': 'nan'}
     wr = {'output9/file_type': 'rst', 'output9/dcycle': 3, 'time/nlim': 3}
-    w = star_run(c, 'walk', dict(o, **wr, **{'rad_vet/ray_trk': 'false'}), ranks=4)
+    w = star_run(c, 'walk', dict(o, **wr, **{'rad_vet/ray_trk_old': 0}), ranks=4)
     t = star_run(c, 'trk', dict(o, **wr, **trk), ranks=4)
     s0 = star_run(c, 'straight0', dict(o, **trk), ranks=4)
     s = star_run(c, 'straight', dict(o, **trk, **nan), ranks=4)
