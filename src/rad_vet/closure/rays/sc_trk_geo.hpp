@@ -59,7 +59,7 @@ inline Mesh::Pt Mesh::Place(int i, int j, int k, double x2, double x3) const { c
 struct Seg { short i, j; int dk; unsigned char xf, xb; float len, n[3], xi[6], fe[3], fx[3]; };   // j: the slot in shell i, dk: lane 0's lane there; n: in the cell centre's frame; fe, fx: in the frame of the face entered, left
           // xf, xb: face left through forward /
                                                                                        // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)
-struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][2], at[3], r, u[3]; int c0[3], to[2]; };   // s0: its first segment in the set's; id: its place in
+struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][2], at[3], r, u[3], y = 0, y0 = 0, y1 = 0; int c0[3], to[2]; };   // s0: its first segment in the set's; id: its place in
               // Build's order; e: shell, slot, lane of its first and last cell; wd = p dp dpsi domega (one direction); ue: the
               // direction of travel out of the start, the end (at that place); xe: the place in the cell's face there.
               // core: 1 from the base, 0 tangent; merged lines (Merge) start on a rung: 2 one of the disc's, 3 a tangent's.
@@ -84,7 +84,7 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // fam: one family of tangents for fam shells (the mesh's shells fam q .. on), tangent to the lowest; its weight fills their
 // volume together (at 2/3 of that shell's r^2 it fills it as much as the next), a cell's scale does the rest.  mix: the lock's lines of a stratum have a p and an azimuth of their own
 // (else lock starts of one direction).  Both leave one set for every column
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0; double um = 0, da = 0, dl = 0;
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0, band = 0; double fd = 0, um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -325,17 +325,34 @@ void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me,
       ln.push_back(q); }
     Each(nthr, n0 + me, nr, ln.size(), [&](int o, std::vector<Raw> &a, std::vector<Raw> &b) { Trace(M, ln[o], g, a, b); });
     all(ln, n0); for (size_t l = n0; l < ln.size(); ++l) ln[l].to[0] = ln[l].to[1] = -1; } }
+// A line stands for the lines whose p^2 lies in [y0, y1).  In a shell only those with p below its outer radius are there, each on
+// a path of its own: the line's paths there are scaled to their mean, so that the lines' paths fill every shell's volume, from
+// every direction's its own share, and the line's depth is the band's mean.  (Else the lowest family, level where it turns, took the
+// share of the lit directions above it: J of a star seen from outside 12 % low there, 10 % high under the next family)
+template <class M_>
+void BandPaths(const M_ &M, Set &S) {
+  auto f = [](double a) { return a > 0 ? a*sqrt(a) : 0.0; }; auto g = [](double a) { return a > 0 ? sqrt(a) : 0.0; };
+  for (const Line &l : S.ln) { if (!(l.y1 > l.y0)) continue;
+    int i = -1; double x = 1;
+    for (int64_t s = l.s0; s < l.s0 + l.ns; ++s) {
+      if (S.sg[s].i != i) { i = S.sg[s].i; const double a = M.rf[i]*M.rf[i], b = M.rf[i+1]*M.rf[i+1];
+        x = 2*((f(b - l.y0) - f(b - l.y1)) - (f(a - l.y0) - f(a - l.y1)))/(3*(l.y1 - l.y0)*(g(b - l.y) - g(a - l.y))); }
+      S.wl[s] *= x; } } }
 template <class M_>
 std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, const Rungs &g_, int me, int nr) {
   const double rc = M.rf[0], R = M.rf[M.n1], om = M.Om();
-  const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm ? fm - g_.base%fm : 0; const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
+  const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm > 0 ? fm - g_.base%fm : 0;
+  // (fam < 0: a family where the ladder R exp(-n fd), the same for any base, has a step, or at every shell where those are thicker)
+  std::vector<int> fs, fn; auto lad = [&](int i) { return (int)floor(log(R/M.rf[i])/g_.fd + 1e-9); };
+  for (int i = 0; fm < 0 && i < M.n1; ++i) if (i == 0 || lad(i) > lad(i+1)) { fs.push_back(i); fn.push_back(lad(i) + (lad(i) == lad(i+1))); }
+  const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm < 0 ? (int)fs.size() : fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = nc*npsi*ncol, Nt = nt*npt*ncol, nl = Nc + Nt;
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
   std::vector<Line> S(nl);
   if (npsi < 4 || npsi%4 || npt < 2 || npt%2 || lock < 1 || nc%lock) { std::fprintf(stderr, "ray_trk: npsi, nta multiples of 4, nc of lock\n"); std::exit(1); }
   std::vector<double> yp(nt), wp(nt);
   // the first no shells have a family of their own, two shells share one above (Rungs::own).  sh: a family's (lower) shell; num: its number on the mesh
-  auto sh = [&](int k) { return fm ? (k ? f1 + (k - 1)*fm : 0) : k < no ? k : no + 2*(k - no); }; auto num = [&](int k) { return fm ? (g_.base + sh(k))/fm : k < no ? g_.base + k : (g_.base + sh(k))/2; };
+  auto sh = [&](int k) { return fm < 0 ? fs[k] : fm ? (k ? f1 + (k - 1)*fm : 0) : k < no ? k : no + 2*(k - no); }; auto num = [&](int k) { return fm < 0 ? fn[k] : fm ? (g_.base + sh(k))/fm : k < no ? g_.base + k : (g_.base + sh(k))/2; };
   const double rh = M.rf[g_.hang], dy = rh*rh*lock/(nc*(npsi/4)); auto width = [&](int ag, int qf) { return std::max(0.0, std::min(dy, rc*rc - dy*(ag*(npsi/4) + qf))); };   // a stratum's in p^2
   auto corep = [&](int ag, int qf) { const int h = npsi/4; if (g_.hang > 0) return (dy*(ag*h + qf) + 0.5*width(ag, qf))/(rc*rc);
     const double ya = rc*rc*lock*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*lock*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
@@ -360,7 +377,7 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
         if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shell %d full of core and inner lines\n", k); std::exit(1); }
         for (int q = 0; q < nl4; ++q) { const double y = tanp(k, q); for (int i = k; i < N; ++i) V[i] -= w/nl4*ch(i, y); } wp[k] = w/(R*R - rc*rc); } }
     for (int k = 0; fm && k < nt; ++k) { const int i0 = sh(k), i1 = k + 1 < nt ? sh(k+1) : N; const double y = M.rf[i0]*M.rf[i0] + 2.0/3*(M.rf[i0+1]*M.rf[i0+1] - M.rf[i0]*M.rf[i0]); double v = 0, c = 0; for (int i = i0; i < i1; ++i) { v += V[i]; c += ch(i, y); }
-      const double w = v/c; if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shells %d on are full of core and inner lines\n", i0); std::exit(1); } for (int i = i0; i < N; ++i) V[i] -= w*ch(i, y); yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); }
+      const double w = g_.band ? M.rf[i1]*M.rf[i1] - M.rf[i0]*M.rf[i0] : v/c; if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shells %d on are full of core and inner lines\n", i0); std::exit(1); } for (int i = i0; i < N; ++i) V[i] -= w*ch(i, y); yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); }
     for (int k = fm ? nt : no; k < nt; ++k) { const int i = sh(k); const double y0 = M.rf[i]*M.rf[i], y1 = M.rf[i+1]*M.rf[i+1]; double y = 0.5*(y0 + y1);
       if (i + 1 < N) { double lo = y0, hi = y1; for (int t = 0; t < 100; ++t) { y = 0.5*(lo + hi); (ch(i+1, y)*V[i] < V[i+1]*ch(i, y) ? lo : hi) = y; } }
       const double w = V[i]/ch(i, y); for (int q = 0; q < N; ++q) V[q] -= w*ch(q, y);
@@ -401,6 +418,11 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
         const double v[3] = {-u[0], -u[1], -u[2]}; double w[3]; int c, z;
         if (March(M, r0, at, i, j, k0, v, a, w, g_, 1) || a.back().i != 0) { std::fprintf(stderr, "ray_trk: a core line misses the base\n"); std::exit(1); }
         const Raw &e = a.back(); M.Slot(0, e.j, e.k, e.a, c, z); M.Cell(0, c, j, k0); at = M.Place(0, j, k0, e.xi[4], e.xi[5]); i = 0; for (int q = 0; q < 3; ++q) u[q] = -w[q]; }
+      ln.y = p2; ln.y0 = ln.y1 = 0;
+      if (g_.band && fm) {   // (the lines [y0, y1) in p^2 it stands for: BandPaths)
+        if (!core) { const int e = a0 + 1 < nt ? sh(a0+1) : M.n1; ln.y0 = M.rf[sh(a0)]*M.rf[sh(a0)]; ln.y1 = M.rf[e]*M.rf[e]; }
+        else if (g_.hang > 0) { const double w = width(ag, qf)/(g_.mix ? lck : 1); ln.y0 = p2 - 0.5*w; ln.y1 = p2 + 0.5*w; }
+        else { ln.y0 = rc*rc*lck*(ag + (double)qf/h)/nc; ln.y1 = std::min(rc*rc*lck*(ag + (qf + 1.0)/h)/nc, rc*rc); } }
       ln.r = core ? rc : p; ln.c0[0] = i; ln.c0[1] = j; ln.c0[2] = k0; for (int q = 0; q < 3; ++q) ln.u[q] = u[q];
       const double *x = reinterpret_cast<const double *>(&at); for (size_t q = 0; q < sizeof(at)/sizeof(double); ++q) ln.at[q] = x[q];
       Trace(M, ln, g_, a, b); });

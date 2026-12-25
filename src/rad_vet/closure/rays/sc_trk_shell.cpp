@@ -31,6 +31,7 @@
 //!  called from: rays/sc_trk.cpp
 
 #include <algorithm>
+#include <cstdlib>
 #include <memory>
 #include <string>
 
@@ -175,6 +176,17 @@ void TrkShellLanes(TrkData &D, const bool dop) {
         g1 += q.chi*q.s*(s1 + c1 - s1*c1);
       }
     }
+    Real hm[3] = {};   // (1/chi now and at the two pasts: TrkShellStar)
+    for (int a = 0; a < n3; ++a) {
+      const int64_t l = static_cast<int64_t>(c)*n3 + a;
+      const Real x_ = Kokkos::fmax(static_cast<Real>(cs(l).chi), 1.0e-200);
+      hm[0] += 1.0/x_;
+      if (td) {
+        hm[1] += 1.0/(x_*(1.0 - rt(l).a.c));
+        hm[2] += 1.0/(x_*(1.0 - rt(l).b.c));
+      }
+    }
+    for (int e = 0; e < 3; ++e) {t(36+e,c) = hm[e];}
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
     t(18,c) = e0; t(19,c) = e1;
@@ -227,10 +239,15 @@ void TrkShellStar(TrkData &D, const bool dop) {
   auto me = M.eg;
   const int ne = D.nge;
   const TrkPlace pl = D.pl;
+  // The mean star lets through what the shells do: light goes where there is little gas, so
+  // the shell's 1/chi is the mean (the flux mean of thick gas; the mean chi of an uneven shell
+  // is its clumps').  TEST TRK_HM=0: the mean chi
+  const bool har = (std::getenv("TRK_HM") == nullptr || atoi(std::getenv("TRK_HM")) != 0);
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
     Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, d[4] = {};
+    Real hm[3] = {};
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
@@ -240,6 +257,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       u += v*t(14,c); u1 += v*t(15,c);
       e0 += v*t(18,c); e1 += v*t(19,c);
       for (int e = 0; e < 4; ++e) {d[e] += v*t(22+e,c);}
+      for (int e = 0; e < 3; ++e) {hm[e] += v*t(36+e,c);}
       w += v;
     }
     for (int q = 0; q < 3 && ldt; ++q) {   // (as TrkNodesOf takes them: rho, T)
@@ -252,7 +270,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       t(30+2*q,c0) = exp(b[0]/y_);
       t(31+2*q,c0) = exp(0.25*b[1]/y_);
     }
-    t(3,c0) = x/(w*n3);
+    t(3,c0) = har ? w*n3/hm[0] : x/(w*n3);
     t(4,c0) = y/x;
     t(5,c0) = z/(w*n3);
     t(16,c0) = u/(w*n3);
@@ -262,9 +280,9 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(24,c0) = d[0]/x;
     t(25,c0) = d[1]/x;
     // (1 - S_V/S of the mean emission over the mean opacity)
-    t(8,c0) = f/x;
+    t(8,c0) = (har && td) ? 1.0 - hm[0]/hm[1] : f/x;
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
-    t(12,c0) = f1/x;
+    t(12,c0) = (har && td) ? 1.0 - hm[0]/hm[2] : f1/x;
     t(13,c0) = (y > 0.0) ? (g1/y - f1/x)/(1.0 - f1/x) : 0.0;
     for (int e = 0; e < 2 && ne == 2; ++e) {   // (1 - E_V/E, dS/dE less its past one)
       const Real h = (e ? f1 : f)/x;

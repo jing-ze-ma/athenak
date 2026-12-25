@@ -905,6 +905,7 @@ void RadiationVet::TrkSetup(int i0) {
     trk_ref = false;
     i0 = trk->i0;
     ref = trk->mn;
+    ref->kt = trk->kt;   // (its first sum's memory)
     // (in this star's own units of a line's weight, made up for below)
     for (int e = 0; e < 2; ++e) {rhin[e] = trk->hin[e]*ref->w;}
     trk = nullptr;
@@ -1070,6 +1071,8 @@ void RadiationVet::TrkSetup(int i0) {
   } else if (std::getenv("TRK_ONE") != nullptr) {
     if (std::sscanf(std::getenv("TRK_ONE"), "%d,%d,%d,%d", one, one+1, one+2, one+3) != 4) {TrkFatal("TRK_ONE");}
     rg.fam = one[0]; rg.mix = 1;
+    rg.band = (std::getenv("TRK_BAND") == nullptr || atoi(std::getenv("TRK_BAND")) != 0);
+    if (rg.fam == 0) {rg.fam = -1; rg.fd = SQR(trk_ang)/8.0;}   // (0: by the angle)
   }
   if ((rg.col & (rg.col - 1)) || (rg.ccol & (rg.ccol - 1))) {
     TrkFatal("TRK_COL, TRK_CCOL: a power of 2");
@@ -1150,7 +1153,7 @@ void RadiationVet::TrkSetup(int i0) {
       for (rg.col = 1; 2*rg.col*2.0*M_PI <= mlt*trk_ang*nf; ) {rg.col *= 2;}
     }
   }
-  if (rg.fam > 0) {trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];}
+  if (rg.fam != 0) {trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];}
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   // Every rank makes its share of the lines to count their crossings and forgets them; a
   // line's record (trk::Line) is on every rank, its crossings on the one that walks it
@@ -1338,8 +1341,9 @@ void RadiationVet::TrkSetup(int i0) {
   const size_t s1 = all[la].s0, nw = all[la+nl-1].s0 + all[la+nl-1].ns - s1;
   const std::vector<trk::Line> mine(all.begin() + la, all.begin() + la + nl);
   // (the own lines, segments from 0 on)
-  const trk::Set S = box ? trk::BoxLines(Mb, trk_set[0], trk_set[1], nth, &mine) :
-                     cub ? trk::Segments(Mc, nth, rg, mine) : trk::Segments(M, nth, rg, mine);
+  trk::Set S = box ? trk::BoxLines(Mb, trk_set[0], trk_set[1], nth, &mine) :
+               cub ? trk::Segments(Mc, nth, rg, mine) : trk::Segments(M, nth, rg, mine);
+  if (rg.band && cub) {trk::BandPaths(Mc, S);} else if (rg.band) {trk::BandPaths(M, S);}
   // dbg_trk_edge: segments of no line before the own ones, so many that the held light's
   // place 2^32 is in the middle of the own ones (a small run then sees what a large one does)
   const int no = trk_edge ? static_cast<int>((int64_t{1} << 31)/n3 -
@@ -1721,6 +1725,10 @@ void RadiationVet::TrkSetup(int i0) {
   D.nq = (std::max(std::min(static_cast<int64_t>(trk_store*1.0e9),
                             2*static_cast<int64_t>(nw)*n3*static_cast<int64_t>(sizeof(TrkLight))),
                    static_cast<int64_t>(mxs*n3*sizeof(TrkLight))) + sizeof(Real) - 1)/sizeof(Real);
+  if (ref != nullptr) {   // (its one lane's light fits in the same store)
+    D.nq = std::max(D.nq, std::min(ref->nq, (2*static_cast<int64_t>(ref->ns)*static_cast<int64_t>(
+                    sizeof(TrkLight)) + 8)/static_cast<int64_t>(sizeof(Real)) + 1));
+  }
   D.win = trk_wall && trk_old != 0;
   D.nwt = trk_sf ? TRK_NTD : TRK_NT;
   if (D.win) {   // (room for a batch of the fewest shells with the shared values of its cells)
@@ -4412,6 +4420,7 @@ void RadiationVet::TrkClosure() {
     }
   }
   const bool rz = (std::getenv("TRK_RZ") != nullptr);   // (TEST)
+  const bool b2 = kn && (std::getenv("TRK_B2") != nullptr);
   const SolveArgs *px = DevArgs(MakeArgs(), 3);
   auto x3v = pmy_pack->pcoord->x3v;
   const Real ic_ = 1.0/c_light;
@@ -4567,7 +4576,37 @@ void RadiationVet::TrkClosure() {
     // (of the star's light the cell holds what its darkest pair of half ranges does, TrkUniform:
     // a cell lit from one side took the correction of both)
     const Real b_ = kn ? TrkCommon(ut(TRK_J), ke(TRK_J,c)) : 0.0;
-    const Real b = (b_ > 0.0) ? TrkUniform(ut, [&](const int s) {return ke(s,c);}, b_) : b_;
+    // TEST TRK_B2: each half range takes off its own share of the star's error: in clear gas the
+    // little light that comes back in, darker than the round star's, else held the correction
+    // of all the light back, and the faces took theirs whole
+    Real sh_[3][2] = {}, ck[3] = {0.0, 0.0, 0.0}, bw = 0.0;
+    if (b2 && b_ > 0.0) {
+      Real w = 0.0;
+      for (int a = 0; a < 3; ++a) {
+        const int p = TRK_KP + 4*a, z = (a == 0) ? TRK_KM : TRK_K + a - 1;
+        const Real gp = ke(p,c), gm_ = (a == 0) ? ke(z,c) : ke(z,c) - gp;
+        const Real kp = kt(p,c), km_ = (a == 0) ? kt(z,c) : kt(z,c) - kp;
+        sh_[a][0] = TrkCommon(ut(p), gp);
+        sh_[a][1] = fmax(TrkCommon((a == 0) ? ut(z) : ut(z) - ut(p), gm_), 0.0);
+        ck[a] = sh_[a][0]*kp + sh_[a][1]*km_;
+        bw += sh_[a][0]*gp + sh_[a][1]*gm_;
+        w += gp + gm_;
+      }
+      bw = (w > 0.0) ? bw/w : 0.0;
+    }
+    const Real b = b2 ? bw : (b_ > 0.0) ? TrkUniform(ut, [&](const int s) {return ke(s,c);}, b_) : b_;
+    // (what a moment loses of the star's error)
+    auto off = [&](const int s) {
+      if (!b2) {return b*kt(s,c);}
+      if (s == TRK_K || s == TRK_K + 1) {return ck[s-TRK_K+1];}
+      Real f = b;
+      if (s >= TRK_HP && s < TRK_HP + 3) {f = sh_[s-TRK_HP][0];}
+      if (s >= TRK_HM && s < TRK_HM + 3) {f = sh_[s-TRK_HM][1];}
+      if (s >= TRK_KP && s < TRK_KP + 9) {f = sh_[(s-TRK_KP)/3][0];}
+      if (s >= TRK_KM && s < TRK_KM + 3) {f = sh_[0][1];}
+      return f*kt(s,c);
+    };
+    const Real bi = b2 ? sh_[0][1] : b, bo = b2 ? sh_[0][0] : b;
     // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
     // so that D's trace is 1 and the flux in thick gas is S's own difference)
     const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
@@ -4575,9 +4614,9 @@ void RadiationVet::TrkClosure() {
     const Real ju = TrkUniform(ut, [&](const int s) {return iso(s,c);}, jm);
     auto mo = [&](const int s) {
       const Real y = ut(s) + ju*(TrkEven(s) - iso(s,c)) - xk*TrkEven(s);
-      return kn ? y - b*kt(s,c) : y;
+      return kn ? y - off(s) : y;
     };
-    q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? b*(kt(TRK_J,c) - kt(TRK_X,c)) : 0.0);
+    q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? (b2 ? ck[0] + ck[1] + ck[2] : b*kt(TRK_J,c)) - b*kt(TRK_X,c) : 0.0);
     if (rz && jm > 0.0) {   // TEST TRK_RZ: half ranges below 0 after each step they are made in
       const int is_[9] = {TRK_HP, TRK_HP+1, TRK_HP+2, TRK_HM, TRK_HM+1, TRK_HM+2, TRK_KM,
                           TRK_KP, TRK_KP+4};
@@ -4624,9 +4663,9 @@ void RadiationVet::TrkClosure() {
       }
       const Real v = kn ? ke(TRK_F+2,c)/iso(TRK_F+2,c) : 0.0;
       if (v > 0.0) {
-        q[CLN_HM] += b*w4*(ke(TRK_F+1,c)/A.r0 - a0);
+        q[CLN_HM] += bi*w4*(ke(TRK_F+1,c)/A.r0 - a0);
         for (int a = 0; a < 3; ++a) {
-          km[a] -= b*((a == 0) ? (v - b0)/6.0 :
+          km[a] -= bi*((a == 0) ? (v - b0)/6.0 :
                              w4*(ke(TRK_F+2+a,c) - v*iso(TRK_F+2+a,c))/A.r0);
         }
       }
@@ -4640,9 +4679,9 @@ void RadiationVet::TrkClosure() {
       }
       const Real v = kn ? kh(2,y)/bis(2,y) : 0.0;
       if (v > 0.0) {
-        q[CLN_HP] -= b*w4*(kh(1,y)/A.r1 - a1);
+        q[CLN_HP] -= bo*w4*(kh(1,y)/A.r1 - a1);
         for (int a = 0; a < 3; ++a) {
-          q[kb+a] -= b*((a == 0) ? (v - b1)/6.0 :
+          q[kb+a] -= bo*((a == 0) ? (v - b1)/6.0 :
                         w4*(kh(2+a,y) - v*bis(2+a,y))/A.r1);
         }
       }
