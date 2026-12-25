@@ -948,14 +948,15 @@ class RadiationVet {
 
   bool vgd_on = false;         // closure = sc on spherical polar, cubed sphere
   // the lines (rays/sc_trk.cpp): shared straight lines through the whole mesh; the rows read
-  // the light they book at the faces.  trk_set: core p strata, azimuths, tangent p strata;
+  // the light they book at the faces.
   // trk_store: GB of light per batch of shells (no bit depends on it).  Of the past the
   // lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the MeshBlocks'
   // cells (TrkNpast), which TrkLoad takes the time term from
-  bool trk_ntn = false;   // ray_trk_nt named in the deck
-  int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
-  // no ray_trk_nt named: the tangent lines follow from the mesh and the angle between the
-  // lines a cell sees near its horizon (TrkSetup)
+  // trk_set: the lines from the base, ray_trk_nc strata in p^2 and ray_trk_npsi azimuths (a box:
+  // polar angles and azimuths), and the azimuths of a family of tangents: ray_trk_nta, by the
+  // angle between the lines a cell sees near its horizon where that is 0 (TrkSetup)
+  int trk_set[3] = {12, 8, 0};
+  int trk_nta = 0;
   bool trk_angn = false;  // ray_trk_ang named in the deck
   bool trk_ncn = false;   // ray_trk_nc or _npsi named
   Real trk_ang = 2.0*M_PI/192.0;
@@ -988,20 +989,15 @@ class RadiationVet {
   int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
   int trk_i00 = -1, trk_low = -1;   // that of the run's first lines; the lowest one the
                           // first step's tries needed (TrkLower; in no copy)
-  int trk_own = 0;         // ray_trk_own: shells below this one have tangents of their own
-  // the lines know the photosphere's rung: to merge above it, or for own tangents below
-  bool TrkPhoto() const {return vgd_slab != 1 && (trk_merge || trk_own < 0);}   // (a box: no
-                                                            // tangents, no ladder of radii)
-  bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
+  // (the lines know the photosphere's rung; a box has no tangents, no ladder of radii)
+  bool TrkPhoto() const {return vgd_slab != 1;}
   ParameterInput *pin_trk_ = nullptr;
   std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
   void TrkRungMove();
-  // TRK_ONE's families at the star's edge (trk::Edges): where one starts, on the
-  // whole mesh's shells (in the restart file), known or not; the ladder's step; the error
-  // of J by a family (0: none); the mesh's radial faces
+  // where a family of tangents starts (trk::Edges), on the whole mesh's shells (in the restart
+  // file), known or not; the mesh's radial faces
   std::vector<int> trk_rim, trk_0e;
   bool trk_rimk = false;
-  Real trk_fd = 0.0, trk_dI = 0.0;
   std::vector<Real> trk_rfa;
   std::vector<Real> TrkEdgeLight();
   void TrkRimMove();

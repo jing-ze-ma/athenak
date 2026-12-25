@@ -84,7 +84,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     vgd_on = VetCurvedRays(pin);
   }
   {
-    // the lines (rays/sc_trk.cpp): ray_trk_nc, _npsi, _nt the line set, ray_trk_store GB
+    // the lines (rays/sc_trk.cpp): ray_trk_nc, _npsi, _nta the line set, ray_trk_store GB
     // of light per batch, ray_trk_leaves the runs of lines added as a tree (>= the ranks)
     if (pin->DoesParameterExist("rad_vet","ray_trk_ang")) {
       trk_angn = true;
@@ -92,27 +92,21 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     {
       // ray_trk_ang: the angle (radians) between the lines a cell sees near its horizon;
-      // the tangent lines follow from it and the mesh (TrkSetup).  ray_trk_nt names them
-      // instead (the angle is then not read): 0 a tangent family for two shells (_nta
-      // azimuths), -1 a family a shell, both with exact shell volumes, their azimuths turned
-      // from family to family; > 0 strata in p.  _nc, _npsi: the core lines; _lock: core strata that share a direction and
-      // split the cell
-      const char *nm[5] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt", "ray_trk_nta",
-                           "ray_trk_lock"};
-      for (int a = 0; a < 5; ++a) {
+      // the tangent lines follow from it and the mesh (TrkSetup), with ray_trk_nta azimuths
+      // a family where that is named.  _nc, _npsi: the lines from the base
+      const char *nm[3] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nta"};
+      int *to[3] = {&trk_set[0], &trk_set[1], &trk_nta};
+      for (int a = 0; a < 3; ++a) {
         if (pin->DoesParameterExist("rad_vet",nm[a])) {
-          trk_set[a] = pin->GetInteger("rad_vet",nm[a]);
-          if (a == 2) {trk_ntn = true;}
+          *to[a] = pin->GetInteger("rad_vet",nm[a]);
           if (a < 2) {trk_ncn = true;}
         }
       }
-      if (!(trk_ang > 0.0) || (!trk_ntn && trk_set[3] > 0)) {
+      if (!(trk_ang > 0.0) || trk_nta < 0) {
         std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                  << "<rad_vet>/ray_trk: ray_trk_ang > 0; ray_trk_nta only with ray_trk_nt"
-                  << std::endl;
+                  << "<rad_vet>/ray_trk_ang > 0, ray_trk_nta >= 0" << std::endl;
         std::exit(EXIT_FAILURE);
       }
-      if (trk_set[2] == 0 && trk_set[3] == 0) {trk_set[3] = 8;}
       if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
         trk_old = pin->GetInteger("rad_vet","ray_trk_old");
         if (trk_old != 0 && trk_old != 3) {
@@ -128,22 +122,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
         trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
       }
-      // ray_trk_own (read only when named, -1): below this shell of the mesh every shell
-      // has a family of tangents of its own, above it two shells share one; -1: below
-      // the first rung (the photosphere), everywhere without one; 0: nowhere
-      trk_own = -1;
-      if (pin->DoesParameterExist("rad_vet","ray_trk_own")) {
-        trk_own = pin->GetInteger("rad_vet","ray_trk_own");
-      }
       // ray_trk_merge (read only when named, false): lines merge on their way
       // out above the photosphere, on faces ang^2 apart in ln r (rays/sc_trk_geo.hpp, Merge)
       if (pin->DoesParameterExist("rad_vet","ray_trk_merge")) {
         trk_merge = pin->GetBoolean("rad_vet","ray_trk_merge");
       }
       if (TrkPhoto()) {
-        if (pin->DoesParameterExist("rad_vet","ray_trk_thin")) {
-          trk_thin = pin->GetBoolean("rad_vet","ray_trk_thin");
-        }
         pin_trk_ = pin;
         trk_rung = pin->GetOrAddInteger("rad_vet","ray_trk_rung_now",-2);
         trk_rungl = pin->GetOrAddInteger("rad_vet","ray_trk_rung_line",-2);

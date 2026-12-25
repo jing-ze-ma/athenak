@@ -1698,8 +1698,6 @@ void Mesh::NewTimeStep(const Real tlim) {
   dt_uncapped = dt;
   if (dt_cap > 0.0 && dt > dt_cap) {
     dt = dt_cap;
-    // (TEST env VET_DT_ALT = a: the steps at the cap are 1 + a and 1 - a of it in turn)
-    if (const char *a = std::getenv("VET_DT_ALT")) {dt *= 1.0 + ((ncycle % 2) ? -1.0 : 1.0)*std::atof(a);}
   }
 
   // limit last time step to stop at tlim *exactly*

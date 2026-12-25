@@ -136,40 +136,6 @@ void RadiationVet::VetRayInit() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void S1Write
-//! \brief (TEST) env S1DUMP: ln chi, ln S of the last build's cells to $S1DUMP.RANK: 4
-//! int32 (blocks, nx1, nx2, nx3), then a block: 4 int32 (lx1, lx2, lx3, panel), float64
-//! ln chi, ln S, each [k][j][i]
-
-static HostArray5D<Real> s1_cs;
-void S1Write(MeshBlockPack *pk) {
-  const char *fn = std::getenv("S1DUMP");
-  if (fn == nullptr || s1_cs.extent_int(0) < pk->nmb_thispack) return;
-  auto &x = pk->pmesh->mb_indcs;
-  std::FILE *f = std::fopen((std::string(fn) + "." +
-                             std::to_string(global_variable::my_rank)).c_str(), "wb");
-  if (f == nullptr) VrayFatal("S1DUMP: cannot write");
-  const int hd[4] = {pk->nmb_thispack, x.nx1, x.nx2, x.nx3};
-  std::fwrite(hd, sizeof(int), 4, f);
-  std::vector<double> o(static_cast<size_t>(x.nx1)*x.nx2*x.nx3);
-  for (int m = 0; m < hd[0]; ++m) {
-    const auto &l = pk->pmesh->lloc_eachmb[pk->gids + m];
-    const int lo[4] = {l.lx1, l.lx2, l.lx3, l.panel};
-    std::fwrite(lo, sizeof(int), 4, f);
-    for (int q = 0; q < 2; ++q) {
-      size_t c = 0;
-      for (int k = x.ks; k <= x.ke; ++k) {
-        for (int j = x.js; j <= x.je; ++j) {
-          for (int i = x.is; i <= x.ie; ++i) o[c++] = s1_cs(m,q,k,j,i);
-        }
-      }
-      std::fwrite(o.data(), sizeof(double), o.size(), f);
-    }
-  }
-  std::fclose(f);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRaySourceEnd
 //! \brief ghosts of vray_cs, then (cut) the ray cut (after VetRaySource's source
 //! kernel)
@@ -177,9 +143,6 @@ void S1Write(MeshBlockPack *pk) {
 void RadiationVet::VetRaySourceEnd(const bool cut) {
   // (PackAndSendCC: all)
   pbval_vs->ExchangeNow(vray_cs, vray_cs_c, vray_cs.extent_int(1));
-  if (std::getenv("S1DUMP") != nullptr) {   // (TEST: kept for S1Write)
-    s1_cs = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vray_cs);
-  }
   // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
   // finer side the coarse cell's ln chi, ln S, a coarser one its children's mean)
   if (pmy_pack->pmesh->layered) {
@@ -451,34 +414,6 @@ void RadiationVet::VetRaySource(const bool cut) {
     }
   });
   if (heat) MlatMean(mq, 0);
-  }
-  if (const char *trk = std::getenv("TRK_DUMP")) {   // TEST (ray_trk): active cells of
-    static int ncall = 0;                            // ln chi, ln S, beta, E, F to a file
-    if (cut) {
-      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vray_cs);
-      auto w = Kokkos::create_mirror_view_and_copy(HostMemSpace(), iw);
-      const int i0 = std::max(is, ie - 105), nc = h.extent_int(1);
-      std::FILE *f = std::fopen((std::string(trk) + "." + std::to_string(global_variable::
-                                 my_rank)).c_str(), "wb");
-      int hd[8] = {nmb1 + 1, ke - ks + 1, je - js + 1, ie - i0 + 1, i0 - is, nc + 4,
-                   ncall, 0};
-      std::fwrite(hd, 4, 8, f);
-      std::vector<double> b(ie - i0 + 1);
-      for (int m = 0; m <= nmb1; ++m) {
-        double xm[2] = {mbsize.h_view(m).x2min, mbsize.h_view(m).x3min};
-        std::fwrite(xm, 8, 2, f);
-        for (int n = 0; n < nc + 4; ++n) for (int k = ks; k <= ke; ++k)
-          for (int j = js; j <= je; ++j) {
-            for (int i = i0; i <= ie; ++i) {
-              b[i-i0] = (n < nc) ? h(m,n,k,j,i)
-                      : (n == nc) ? w(m,VET_IW_EN,k,j,i) : w(m,VET_IW_F1+n-nc-1,k,j,i);
-            }
-            std::fwrite(b.data(), 8, b.size(), f);
-          }
-      }
-      std::fclose(f);
-      ++ncall;
-    }
   }
   // (all gas: a held T that lies on the light, S = E = B(x) in the depth, follows it from
   // cell to cell as a coupled one does; with s = 0 there the faces' flux was .75 x the

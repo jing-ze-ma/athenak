@@ -40,10 +40,6 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
   double Om() const { return (cf[0] - cf[n2])*dp*m; }
   void Col(int c, int &j, int &k) const { j = c/m; k = c%m; }
   double Share(int j, int, int FL) const { return (cf[j] - cf[j+FL])*n2/(cf[0] - cf[n2]); }
-  // of c neighbouring columns the q-th starts a line for them all: is it (j, k), and their share; which of two pairs it is of
-  int Neigh(int FL, int c) const { while (c > 1 && (n2/FL) % c) { c /= 2; } return c; }
-  bool Kept(int j, int k, int FL, int c, int q, double &w) const { const int u = j/FL; if (u % c != q) { return false; } w = Share(u/c*c*FL, k, c*FL); return true; }
-  int Pair(int j, int, int FL, int c) const { return ((j/(FL*c) + 1)/2)&1; }   // (0 1 1 0: the theta mirror holds)
   // a start in the FL x FL cells from (j, k) on at the shares oj, ok of their solid angle, and the finest cell there
   Pt Begin(int &j, int &k, double oj, double ok, int FL) const {
     const double u2 = (cf[0] - (cf[j] + oj*(cf[j+FL] - cf[j])))/(cf[0] - cf[n2]), u3 = (k + ok*FL)/m, th = acos(cf[0] + u2*(cf[n2] - cf[0]));
@@ -67,24 +63,15 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
               // start, the end (-1: none)
 // where lines are merged on their way out: the faces of the shells in on, from the lowest one (f0) on; a line within um of
 // the horizon goes on whole
-// thin: below shell thin a family of tangents (two shells, one p) keeps one of its pairs of azimuths, the next one in
+// thin: below shell thin a family of tangents keeps one of its pairs of azimuths, the next one in
 // the next family, at the family's weight: far below the first rung the light is that of the
 // source nearby
-// base: the mesh's shell that is shell 0 here (even).  hang > 0: the core lines hang on the sphere of face hang: their strata
-// are p^2 over its radius^2, up to the base's p, and they start in its cells, followed down to the base.  With the tangent
-// families numbered from the mesh's shell 0 a line then is the same one for every base below its own p: a moved base makes
-// lines longer or shorter, draws none anew, and shifts light only by the few lines between the two bases
-// bal: as many lines at 90 deg - psi as at psi: every other one of the core lines that share p and psi, and of the
-// tangent columns every other pair.  Then K_tt = K_pp in a shell's mean of any light that depends on mu alone (a tangent
-// family's partner used to be the next shell's, which a cell meets with another weight: K_tt - K_pp was 2-6e-2 of J)
-// col: a tangent family starts in one of col neighbouring columns, with the solid angle of them all, the next family in
-// another one (a line runs through dozens of cells about its tangent shell)
-// ccol: the same for the lines from the base: first the lock's places of one direction go to different columns, then the
-// directions
-// fam: one family of tangents for fam shells (the mesh's shells fam q .. on), tangent to the lowest; its weight fills their
-// volume together (at 2/3 of that shell's r^2 it fills it as much as the next), a cell's scale does the rest.  mix: the lock's lines of a stratum have a p and an azimuth of their own
-// (else lock starts of one direction).  Both leave one set for every column
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0, band = 0; double fd = 0, um = 0, da = 0, dl = 0; std::vector<int> edge;
+// hang > 0: the core lines hang on the sphere of face hang: their strata are p^2 over its radius^2, up to the base's p, and they
+// start in its cells, followed down to the base.  With the tangent families numbered from the top a line then is the same one for
+// every base below its own p: a moved base makes lines longer or shorter, draws none anew, and shifts light only by the few lines
+// between the two bases
+// edge: the shells where a family of tangents starts (Edges), for all shells up to the next one's: tangent 2/3 up its first shell
+struct Rungs { std::vector<char> on; std::vector<int> edge; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, hang = 0; double um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -191,10 +178,6 @@ struct MeshCs { int n1, n2, n3; std::vector<double> rf, tn; std::vector<int> f; 
   double Om() const { return 4*M_PI/24; }
   void Col(int c, int &j, int &k) const { j = c/N2; k = c%N2; }
   double Share(int j, int k, int FL) const { return Solid(j, k, FL)*Cols()/Om()/FL; }
-  int Neigh(int FL, int c) const { while (c > 1 && (N2/FL) % c) { c /= 2; } return c; }
-  bool Kept(int j, int k, int FL, int c, int q, double &w) const { const int u = k/FL; if ((u + j/FL) % c != q) { return false; }
-    w = 0; for (int z = 0; z < c; ++z) { w += Share(j, (u/c*c + z)*FL, FL); } return true; }
-  int Pair(int j, int k, int FL, int c) const { return ((j/FL + 1)/2 + (k/(FL*c) + 1)/2)&1; }
   Pt Begin(int &j, int &k, double oj, double ok, int FL) const {   // the shares: of the cells below xi, then below eta on that line
     const double x0 = tn[j], x1 = tn[j+FL], y0 = tn[k], y1 = tn[k+FL], om = Solid(j, k, FL); double a = x0, b = x1;
     for (int t = 0; t < 60; ++t) { const double m = 0.5*(a + b); (cubed_sphere::GnomonicSolidAngle(x0, m, y0, y1) < oj*om ? a : b) = m; }
@@ -263,13 +246,7 @@ inline bool March(const MeshCs &M, double r0, const MeshCs::Pt &p0, int i, int j
   std::fprintf(stderr, "track too long\n"); std::exit(1);
 }
 
-// Lines w = p dp dpsi domega, both ways along every one.  Every surface cell starts the same set: nc x npsi core strata
-// (p^2, psi), whose p steps inside its stratum from one folded psi to the next, and nt x nta/2 tangent strata.
-// nt_ > 0: strata in p.  nt_ = 0: the pairs.  One tangent family for two shells i, i+1: its tangent radius, in shell i, and its
-// weight are the two numbers that make the lines' volume of both shells exact, solved from the inside out after the core lines
-// and the inner families (a chord depends on p alone).  The core p: the chord in the first shell is the mean chord of the
-// line's own ring in p^2, so that shell is exact too.  nta: azimuths of a tangent family over 2 pi (two half circles, one line both
-// ways); lock: that many neighbouring core strata share p and psi and split the start cell (less F2 noise)
+// Lines w = p dp dpsi domega, both ways along every one: Build
 // me, nr: this rank makes the lines me, me + nr .. alone, the others' records are zeros
 template <class M_>
 void Trace(const M_ &M, Line &ln, const Rungs &g, std::vector<Raw> &a, std::vector<Raw> &b) {
@@ -353,78 +330,50 @@ void BandPaths(const M_ &M, Set &S) {
       if (S.sg[s].i != i) { i = S.sg[s].i; const double a = M.rf[i]*M.rf[i], b = M.rf[i+1]*M.rf[i+1];
         x = 2*((f(b - l.y0) - f(b - l.y1)) - (f(a - l.y0) - f(a - l.y1)))/(3*(l.y1 - l.y0)*(g(b - l.y) - g(a - l.y))); }
       S.wl[s] *= x; } } }
+// The lines, one set (p, psi, the place in the cell) for every column of the surface.
+// nc strata in p^2 and npsi azimuths of lines from the base; a family of lines tangent to each shell of g.edge, nta/2 azimuths
+// (each line runs both ways).  Mirrored offsets in pairs: no net sideways bias.  The azimuths turn inside their strata from
+// family to family (v, then 1 - v, both mirrors in each family): a cell sees the light near its horizon along several families,
+// whose azimuths would else all be the same few
 template <class M_>
-std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, const Rungs &g_, int me, int nr) {
-  const double rc = M.rf[0], R = M.rf[M.n1], om = M.Om();
-  const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm > 0 ? fm - g_.base%fm : 0;
-  // (fam < 0: a family where the ladder R exp(-n fd), the same for any base, has a step, or at every shell where those are thicker)
+std::vector<Line> Build(const M_ &M, int nc, int npsi, int nta, int nthr, const Rungs &g_, int me, int nr) {
+  const double rc = M.rf[0], R = M.rf[M.n1], om = M.Om(), q1 = 0.7548776662466927, q2 = 0.5698402909980532;
+  if (npsi < 4 || npsi%4 || nta < 4 || nta%4 || nc < 1) { std::fprintf(stderr, "ray_trk: ray_trk_nc >= 1, ray_trk_npsi and _nta multiples of 4\n"); std::exit(1); }
+  auto fr = [](double x) { return x - floor(x); };
+  // the families' shells, from the base up; their numbers count from the top down: the same ones for every base
   std::vector<int> fs, fn;
-  // (or at the shells edge: Edges.  Numbered from the top down)
-  if (fm < 0) { for (int i = M.n1 - 1; i >= 0; --i) if (i == 0 || (g_.edge.empty() ? Step(M.rf, g_.fd, i) : std::find(g_.edge.begin(), g_.edge.end(), i) != g_.edge.end())) { fn.push_back(fs.size()); fs.push_back(i); }
-    std::reverse(fs.begin(), fs.end()); std::reverse(fn.begin(), fn.end()); }
-  const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm < 0 ? (int)fs.size() : fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
-  const int Nc = nc*npsi*ncol, Nt = nt*npt*ncol, nl = Nc + Nt;
-  const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
-  std::vector<Line> S(nl);
-  if (npsi < 4 || npsi%4 || npt < 2 || npt%2 || lock < 1 || nc%lock) { std::fprintf(stderr, "ray_trk: npsi, nta multiples of 4, nc of lock\n"); std::exit(1); }
-  std::vector<double> yp(nt), wp(nt);
-  // the first no shells have a family of their own, two shells share one above (Rungs::own).  sh: a family's (lower) shell; num: its number on the mesh
-  auto sh = [&](int k) { return fm < 0 ? fs[k] : fm ? (k ? f1 + (k - 1)*fm : 0) : k < no ? k : no + 2*(k - no); }; auto num = [&](int k) { return fm < 0 ? fn[k] : fm ? (g_.base + sh(k))/fm : k < no ? g_.base + k : (g_.base + sh(k))/2; };
-  const double rh = M.rf[g_.hang], dy = rh*rh*lock/(nc*(npsi/4)); auto width = [&](int ag, int qf) { return std::max(0.0, std::min(dy, rc*rc - dy*(ag*(npsi/4) + qf))); };   // a stratum's in p^2
+  for (int i = M.n1 - 1; i >= 0; --i) if (i == 0 || std::find(g_.edge.begin(), g_.edge.end(), i) != g_.edge.end()) { fn.push_back(fs.size()); fs.push_back(i); }
+  std::reverse(fs.begin(), fs.end()); std::reverse(fn.begin(), fn.end());
+  const int nt = fs.size(), ncol = M.Cols(), npt = nta/2, Nc = nc*npsi*ncol, Nt = nt*npt*ncol;
+  // a stratum's width in p^2 where the lines hang on a face above the base (Rungs::hang), and p^2/rc^2 of its line: the middle,
+  // else where the line's path in the first shell is the stratum's mean one
+  const double rh = M.rf[g_.hang], dy = rh*rh/(nc*(npsi/4));
+  auto width = [&](int ag, int qf) { return std::max(0.0, std::min(dy, rc*rc - dy*(ag*(npsi/4) + qf))); };
   auto corep = [&](int ag, int qf) { const int h = npsi/4; if (g_.hang > 0) return (dy*(ag*h + qf) + 0.5*width(ag, qf))/(rc*rc);
-    const double ya = rc*rc*lock*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*lock*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
-    if (!vol) return lock*(ag + (qf + 0.5)/h)/nc;
+    const double ya = rc*rc*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
     auto Q = [&](double y) { return pow(r1*r1 - y, 1.5) - pow(std::max(0.0, rc*rc - y), 1.5); }; const double cm = 2*(Q(ya) - Q(yb))/(3*(yb - ya)); double lo = ya, hi = yb;
     for (int t = 0; t < 80; ++t) { const double y = 0.5*(lo + hi); (sqrt(r1*r1 - y) - sqrt(std::max(0.0, rc*rc - y)) < cm ? lo : hi) = y; } return 0.5*(lo + hi)/(rc*rc); };
-  // nt_ = -1: a family for each shell, nta/4 lines and their images in the phi mirror; p^2 in nta/4 equal
-  // layers of the shell, in an order that follows a low-discrepancy sequence; one weight a family, from the volumes.  All start at the cell's
-  // centre: only there is a line's phi image its theta image too (a line runs both ways), and the set holds both mirrors.  Known bias: the
-  // light at the edge of a grazing shadow is ~ 3 % high (geo_graze_sp, 8 draws of the lines: 1.029 +- .003)
-  // nt_ <= 0: the azimuths turn inside their strata from family to family (v, then 1 - v, both mirrors in each family): a cell sees the light
-  // near its horizon along several families, whose azimuths would else all be the same few
   auto turn = [&](int f) { const double v = fr(0.5 + 0.6180339887498949*(f/2)); return (f & 1) ? 1 - v : v; };
-  const int nl4 = std::max(1, npt/2); const double g1 = 0.8191725133961645;
-  auto tanp = [&](int k, int id) { const int64_t s0 = (int64_t)(vol ? num(k) : k)*nl4; const double z = fr(0.5 + g1*(s0 + id)); int rk = 0; for (int q = 0; q < nl4; ++q) rk += fr(0.5 + g1*(s0 + q)) < z;
-    return M.rf[k]*M.rf[k] + (rk + 0.5)/nl4*(M.rf[k+1]*M.rf[k+1] - M.rf[k]*M.rf[k]); };
-  if (vol) { const int N = M.n1, h = npsi/4, na = nc/lock;
-    auto ch = [&](int i, double y) { return sqrt(std::max(0.0, M.rf[i+1]*M.rf[i+1] - y)) - sqrt(std::max(0.0, M.rf[i]*M.rf[i] - y)); };   // half chord
-    std::vector<double> V(N); for (int i = 0; i < N; ++i) V[i] = 2*(pow(M.rf[i+1],3) - pow(M.rf[i],3))/3;   // the sum over the rings of d(p^2) x half chord
-    for (int ag = 0; ag < na; ++ag) for (int qf = 0; qf < h; ++qf) { const double w = g_.hang > 0 ? width(ag, qf) : rc*rc/(na*h); if (!(w > 0)) continue; const int T = g_.mix ? lock : 1; for (int c = 0; c < T; ++c) { const double y = rc*rc*corep(ag, qf) + (g_.hang > 0 ? w*((c + 0.5)/T - 0.5) : 0); for (int i = 0; i < N; ++i) V[i] -= w/T*ch(i, y); } }
-    { for (int k = 0; k < no; ++k) { double c = 0; for (int q = 0; q < nl4; ++q) c += ch(k, tanp(k, q))/nl4; const double w = V[k]/c;
-        if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shell %d full of core and inner lines\n", k); std::exit(1); }
-        for (int q = 0; q < nl4; ++q) { const double y = tanp(k, q); for (int i = k; i < N; ++i) V[i] -= w/nl4*ch(i, y); } wp[k] = w/(R*R - rc*rc); } }
-    for (int k = 0; fm && k < nt; ++k) { const int i0 = sh(k), i1 = k + 1 < nt ? sh(k+1) : N; const double y = M.rf[i0]*M.rf[i0] + 2.0/3*(M.rf[i0+1]*M.rf[i0+1] - M.rf[i0]*M.rf[i0]); double v = 0, c = 0; for (int i = i0; i < i1; ++i) { v += V[i]; c += ch(i, y); }
-      const double w = g_.band ? M.rf[i1]*M.rf[i1] - M.rf[i0]*M.rf[i0] : v/c; if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shells %d on are full of core and inner lines\n", i0); std::exit(1); } for (int i = i0; i < N; ++i) V[i] -= w*ch(i, y); yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); }
-    for (int k = fm ? nt : no; k < nt; ++k) { const int i = sh(k); const double y0 = M.rf[i]*M.rf[i], y1 = M.rf[i+1]*M.rf[i+1]; double y = 0.5*(y0 + y1);
-      if (i + 1 < N) { double lo = y0, hi = y1; for (int t = 0; t < 100; ++t) { y = 0.5*(lo + hi); (ch(i+1, y)*V[i] < V[i+1]*ch(i, y) ? lo : hi) = y; } }
-      const double w = V[i]/ch(i, y); for (int q = 0; q < N; ++q) V[q] -= w*ch(q, y);
-      if (!(w > 0) || (i + 1 < N && fabs(V[i+1]) > 1e-9*w*ch(i+1, y))) { std::fprintf(stderr, "ray_trk: no line pair holds the volumes of shells %d, %d: more core lines (ray_trk_nc)\n", i, i + 1); std::exit(1); }
-      yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); } }
-  Each(nthr, me, nr, nl, [&](int l, std::vector<Raw> &a, std::vector<Raw> &b) { Line &ln = S[l]; const int  core = l < Nc, q0 = core ? l : l - Nc; double wst = 1;
-      const int fam = q0/ncol, np = core ? npsi : npt, a0 = fam/np, q = fam%np; int j, k0; M.Col(q0%ncol, j, k0);
-      // ONE set (p, psi, offset in units of the cell) for every surface cell; psi strata in mirror
-      const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // pairs with mirrored offsets: no net lateral bias
+  // a family's p^2 (2/3 up its shell) and width in p^2, over R^2 - rc^2: from its shell to the next family's
+  std::vector<double> yp(nt), wp(nt);
+  for (int k = 0; k < nt; ++k) { const int i0 = fs[k], i1 = k + 1 < nt ? fs[k+1] : M.n1; const double y = M.rf[i0]*M.rf[i0] + 2.0/3*(M.rf[i0+1]*M.rf[i0+1] - M.rf[i0]*M.rf[i0]);
+    yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = (M.rf[i1]*M.rf[i1] - M.rf[i0]*M.rf[i0])/(R*R - rc*rc); }
+  std::vector<Line> S(Nc + Nt);
+  Each(nthr, me, nr, Nc + Nt, [&](int l, std::vector<Raw> &a, std::vector<Raw> &b) { Line &ln = S[l]; const int core = l < Nc, q0 = core ? l : l - Nc; double wst = 1;
+      const int fam = q0/ncol, np = core ? npsi : npt, a0 = fam/np, q = fam%np; int j, k0; M.Col(q0%ncol, j, k0);   // (a0: the stratum in p, or the family)
+      const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // (psi folded into its mirrors)
       if (core) { if (q >= npsi/2) { qf = npsi - 1 - q; sf = 1; } if (qf >= npsi/4) { qf = npsi/2 - 1 - qf; st = 1; } } else if (q >= h) { qf = npt - 1 - q; sf = 1; }
-      const int lck = core ? lock : 1, ag = a0/lck, fb = ag*lck*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (core && lck > 1) { const double lo = (a0%lck + 0.5)/lck; oj = fr(oj + (st ? -lo : lo)); ok = fr(ok + (sf ? -lo : lo)); } if (!core) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
-      if (!core && vol && a0 >= no && sh(a0) < g_.thin) { if (qf != num(a0)%h) { return; } wst = h; }
-      double u0, u1 = (q + 0.5)/np;
-      // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
-      // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
-      const double sb = (qf + 0.5)/h; if (core) { u0 = corep(ag, qf); if (g_.hang > 0) { wst = width(ag, qf)*nc*(npsi/4)/(rc*rc*lock); if (!(wst > 0)) { return; } } } else if (vol && a0 >= no) { u0 = yp[a0]; wst *= wp[a0]*nt; }
-      else if (vol) { u0 = (tanp(a0, qf) - rc*rc)/(R*R - rc*rc); wst = wp[a0]*nt; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u0 = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
+      // where in the cell a line starts; a tangent one in the middle: both mirrors hold
+      double oj = 0.5, ok = 0.5; if (core) { const int fb = a0*h + qf; oj = fr(0.5 + q1*fb); ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; }
+      if (!core && fs[a0] < g_.thin) { if (qf != fn[a0]%h) { return; } wst = h; }
+      double u0;   // (p^2 over rc^2; a tangent's between rc^2 and R^2)
+      if (core) { u0 = corep(a0, qf); if (g_.hang > 0) { wst = width(a0, qf)*nc*(npsi/4)/(rc*rc); if (!(wst > 0)) { return; } } } else { u0 = yp[a0]; wst *= wp[a0]*nt; }
       int FL = 1;
       if (!M.f.empty()) { const double p = core ? 0 : sqrt(rc*rc + (R*R - rc*rc)*u0); int i = 0; while (M.rf[i+1] <= p) ++i; FL = M.f[i]; for (; i < M.n1; ++i) FL = std::min(FL, M.f[i]);
         if (j%FL || k0%FL) { return; }   // (no such start)
         wst *= FL; }
-      double oc = M.Share(j, k0, FL);   // (the cell's own solid angle)
-      const int nb = vol ? M.Neigh(FL, core ? g_.ccol : g_.col) : 1;
-      if (nb > 1) { int t = (core ? a0%lck + lck*(ag*h + qf) : num(a0)) % nb, d = 0; for (int b = 1; b < nb; b *= 2, t /= 2) { d = 2*d + t%2; }   // (the next family far from this one's; the mirrored line in the mirrored column)
-        if (!M.Kept(j, k0, FL, nb, (core ? st : sf) ? nb - 1 - d : d, oc)) { return; } }
-      const int mc = (core && vol && g_.mix) ? a0%lck : -1; if (mc >= 0 && g_.hang > 0) { double x = 0, f = 0.5; for (int n = lck, c = mc; n > 1; n /= 2, c /= 2, f *= 0.5) { x += f*(c%2); } u0 += width(ag, qf)*(x + 0.5/lck - 0.5)/(rc*rc); }
-      wst *= oc;
-      if (vol) { double t = turn(core ? ag : num(a0)); int qa = qf; if (mc > 0) { t = fr(t + 0.6180339887498949*mc); }
-        if (g_.bal && (core ? (lck > 1 && ((a0 % lck)&1)) : M.Pair(j, k0, FL, nb))) { qa = h - 1 - qf; t = 1 - t; }   // 90 deg - psi
-        double x = (qa + t)/np; if (st) x = 0.5 - x; if (sf) x = 1 - x; u1 = x; }
+      wst *= M.Share(j, k0, FL);   // (the cell's own solid angle)
+      double u1 = (qf + turn(core ? a0 : fn[a0]))/np; if (st) u1 = 0.5 - u1; if (sf) u1 = 1 - u1;
       const double p2 = core ? rc*rc*u0 : rc*rc + (R*R - rc*rc)*u0, psi = (core ? 2 : 1)*M_PI*u1, p = sqrt(p2);
       auto at = M.Begin(j, k0, oj, ok, FL);
       const int hg = core ? g_.hang : 0; const double r0 = M.rf[hg], mu = core ? sqrt(1 - p2/(r0*r0)) : 0.0, sm = sqrt(1 - mu*mu); double u[3] = {mu, sm*cos(psi), sm*sin(psi)};
@@ -435,11 +384,10 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
         const double v[3] = {-u[0], -u[1], -u[2]}; double w[3]; int c, z;
         if (March(M, r0, at, i, j, k0, v, a, w, g_, 1) || a.back().i != 0) { std::fprintf(stderr, "ray_trk: a core line misses the base\n"); std::exit(1); }
         const Raw &e = a.back(); M.Slot(0, e.j, e.k, e.a, c, z); M.Cell(0, c, j, k0); at = M.Place(0, j, k0, e.xi[4], e.xi[5]); i = 0; for (int q = 0; q < 3; ++q) u[q] = -w[q]; }
-      ln.y = p2; ln.y0 = ln.y1 = 0;
-      if (g_.band && fm) {   // (the lines [y0, y1) in p^2 it stands for: BandPaths)
-        if (!core) { const int e = a0 + 1 < nt ? sh(a0+1) : M.n1; ln.y0 = M.rf[sh(a0)]*M.rf[sh(a0)]; ln.y1 = M.rf[e]*M.rf[e]; }
-        else if (g_.hang > 0) { const double w = width(ag, qf)/(g_.mix ? lck : 1); ln.y0 = p2 - 0.5*w; ln.y1 = p2 + 0.5*w; }
-        else { ln.y0 = rc*rc*lck*(ag + (double)qf/h)/nc; ln.y1 = std::min(rc*rc*lck*(ag + (qf + 1.0)/h)/nc, rc*rc); } }
+      ln.y = p2;   // (the lines [y0, y1) in p^2 it stands for: BandPaths)
+      if (!core) { const int e = a0 + 1 < nt ? fs[a0+1] : M.n1; ln.y0 = M.rf[fs[a0]]*M.rf[fs[a0]]; ln.y1 = M.rf[e]*M.rf[e]; }
+      else if (g_.hang > 0) { const double w = width(a0, qf); ln.y0 = p2 - 0.5*w; ln.y1 = p2 + 0.5*w; }
+      else { ln.y0 = rc*rc*(a0 + (double)qf/h)/nc; ln.y1 = std::min(rc*rc*(a0 + (qf + 1.0)/h)/nc, rc*rc); }
       ln.r = core ? rc : p; ln.c0[0] = i; ln.c0[1] = j; ln.c0[2] = k0; for (int q = 0; q < 3; ++q) ln.u[q] = u[q];
       const double *x = reinterpret_cast<const double *>(&at); for (size_t q = 0; q < sizeof(at)/sizeof(double); ++q) ln.at[q] = x[q];
       Trace(M, ln, g_, a, b); });

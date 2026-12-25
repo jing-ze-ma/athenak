@@ -5505,15 +5505,17 @@ def one(a, name, fn):
     # (which ray solver the runs really used: a pass where no run did is no score of it)
     logs = [open(os.path.join(q, 'run.log'), errors='replace').read()
             for q, _, fs in os.walk(c.dir) if 'run.log' in fs]
-    # (and the line sets they took: nc npsi nt / tangent azimuths, how often)
+    # (and the line sets they took: strata x azimuths from the base / tangent azimuths, families,
+    # how often)
     sets = [m for x in logs for m in re.findall(
-        r'ray_trk: set (\S+ \S+ \S+) \(tangent azimuths (\S+)\)', x)[:1]]
+        r'ray_trk: (\d+ x \d+) lines from the base, (\d+ azimuths a family of tangents '
+        r'\(\d+) families', x)[:1]]
     if sets:
-        print('LINES %-16s %s' % (name, ', '.join('%s/%s x%d' % (*q, sets.count(q))
+        print('LINES %-16s %s' % (name, ', '.join('%s/%s x%d' % (q[0], re.sub(r'\D+', ' ', q[1]), sets.count(q))
                                                  for q in sorted(set(sets)))))
     print('WIRE %-16s %d runs, tracks %d, walk %d' % (name, len(logs), *[
         sum(1 for x in logs if re.search(w, x)) for w in (
-            r'<rad_vet> ray_trk: set', r'rad_vet/ray_fvc [a-z]+:')]), flush=True)
+            r'<rad_vet> ray_trk: \d+ x \d+ lines', r'rad_vet/ray_fvc [a-z]+:')]), flush=True)
     if not bad and not (a.keep or os.environ.get('VET_KEEP')):
         shutil.rmtree(c.dir, ignore_errors=True)
     return name, res, bad, time.time() - t0

@@ -32,7 +32,6 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 
 namespace radvet {
-void S1Write(MeshBlockPack *pk);   // (TEST, sc_source.cpp)
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::SteadyStart
@@ -171,7 +170,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   Real d = 0.0;
   DvceArray5D<Real> up;   // (tracks: the state after pass nup)
   int nup = -9;
-  DvceArray4D<Real> chg;   // (TEST, S1DUMP: |dE|/E of the last pass)
   for (; n < cln_steady_n; ++n) {
     const Real dtn = fac*tlc;
     pm->dt = dtn;
@@ -275,53 +273,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       ok = true;
       break;
     }
-    // (TEST, S1DUMP: the next pass starts from the old state + S1W (0.5) x the change.  The
-    // same fixed point; with the last state alone the closure, one pass behind E, flipped a
-    // few cells at steep edges between two states for ever)
-    if (std::getenv("S1DUMP") != nullptr) {
-      if (chg.extent_int(0) != nmb1 + 1) Kokkos::realloc(chg, nmb1 + 1, nk, nj, ni);
-      auto ch = chg;
-      const char *sw = std::getenv("S1W");   // the new state's share
-      const Real wn = (sw != nullptr) ? std::atof(sw) : 0.5;
-      Real n3 = 0.0, n2 = 0.0, big = 0.0, etop = 0.0, otop = 0.0;
-      Kokkos::parallel_reduce("cln_steady_own", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                              ntot),
-      KOKKOS_LAMBDA(const int q, Real &a, Real &b, Real &x) {
-        const int m = q/(ni*nj*nk), k = (q/(ni*nj))%nk, j = (q/ni)%nj, i = q%ni;
-        const Real r = u0_(m,VET_E,k+ks,j+js,i+is)/uo(m,0,k+ks,j+js,i+is) - 1.0;
-        const Real y = fabs(r);
-        ch(m,k,j,i) = r;
-        if (!(y <= 1.0e-3)) a += 1.0;
-        if (!(y <= 1.0e-2)) b += 1.0;
-        x = fmax(x, y);
-      }, Kokkos::Sum<Real>(n3), Kokkos::Sum<Real>(n2), Kokkos::Max<Real>(big));
-      Kokkos::parallel_reduce("cln_steady_top", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                              ntot/ni),
-      KOKKOS_LAMBDA(const int q, Real &a, Real &b) {
-        const int m = q/(nj*nk), k = (q/nj)%nk + ks, j = q%nj + js;
-        a += vol(m,k,j,ie)*u0_(m,VET_E,k,j,ie);
-        b += vol(m,k,j,ie)*uo(m,0,k,j,ie);
-      }, Kokkos::Sum<Real>(etop), Kokkos::Sum<Real>(otop));
-      etop = GlobalReduce(etop, false);
-      otop = GlobalReduce(otop, false);
-      n3 = GlobalReduce(n3, false);
-      n2 = GlobalReduce(n2, false);
-      big = GlobalReduce(big, true);
-      if (global_variable::my_rank == 0) {
-        std::printf("S1 pass %d: cells whose E changed by > 1e-3 of itself %.0f, > 1e-2 "
-                    "%.0f, largest %.3e; top shell E %.6e, change %.3e\n", n, n3, n2, big,
-                    etop, etop/otop - 1.0);
-      }
-      Kokkos::parallel_for("cln_steady_mean", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                           uo.size()),
-      KOKKOS_LAMBDA(const int q) {
-        const int n4 = uo.extent(4), n3 = uo.extent(3), n2 = uo.extent(2);
-        const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, c = (q/(n4*n3*n2))%4;
-        const int m = q/(n4*n3*n2*4);
-        u0_(m,VET_E+c,k,j,i) = uo(m,c,k,j,i) +
-                               wn*(u0_(m,VET_E+c,k,j,i) - uo(m,c,k,j,i));
-      });
-    }
     // the icr_fmeas ladder up to its cap; past it (and without it) a pass halving the
     // change less grows the pseudo step 10x: it is short of the slowest relaxation
     // (opaque columns; dt -> infinity is the fixed point)
@@ -329,40 +280,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     else if (n > 0 && d > 0.5*dp && !hld) fac = fmin(10.0*fac, 1.0e30);
     dp = d;
   }
-  // (TEST, S1DUMP with S1W = 0: E is the start's again; the rays once more, of that E, so
-  // that every ray method is scored on one source)
-  const char *s1w = (std::getenv("S1DUMP") != nullptr) ? std::getenv("S1W") : nullptr;
-  if (s1w != nullptr && std::atof(s1w) == 0.0) {
-    cln_havec = false;
-    BuildClosure();
-  }
   cln_insteady = false;
-  S1Write(pmy_pack);
-  if (chg.extent_int(0) == nmb1 + 1) {   // $S1DUMP.chg.RANK: as S1Write, one field
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), chg);
-    const std::string fn = std::string(std::getenv("S1DUMP")) + ".chg." +
-                           std::to_string(global_variable::my_rank);
-    FILE *f = std::fopen(fn.c_str(), "wb");
-    if (f == nullptr) RadVetFatal("S1DUMP: cannot write");
-    const int32_t hd[4] = {nmb1 + 1, ni, nj, nk};
-    std::fwrite(hd, 4, 4, f);
-    std::vector<double> b(static_cast<size_t>(ni)*nj*nk);
-    for (int m = 0; m <= nmb1; ++m) {
-      const auto &l = pm->lloc_eachmb[pmy_pack->gids + m];
-      const int32_t w[4] = {static_cast<int32_t>(l.lx1), static_cast<int32_t>(l.lx2),
-                            static_cast<int32_t>(l.lx3), pm->use_cubed_sphere ?
-                            static_cast<int32_t>(l.panel) : 0};
-      std::fwrite(w, 4, 4, f);
-      size_t q = 0;
-      for (int k = 0; k < nk; ++k) {
-        for (int j = 0; j < nj; ++j) {
-          for (int i = 0; i < ni; ++i) b[q++] = h(m,k,j,i);
-        }
-      }
-      std::fwrite(b.data(), 8, b.size(), f);
-    }
-    std::fclose(f);
-  }
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
   // wb_level: the first reference, from the last pass (x1 shells: unless the pgen's
