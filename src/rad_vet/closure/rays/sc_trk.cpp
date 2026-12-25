@@ -1722,6 +1722,10 @@ void RadiationVet::TrkSetup(int i0) {
   D.nq = (std::max(std::min(static_cast<int64_t>(trk_store*1.0e9),
                             2*static_cast<int64_t>(nw)*n3*static_cast<int64_t>(sizeof(TrkLight))),
                    static_cast<int64_t>(mxs*n3*sizeof(TrkLight))) + sizeof(Real) - 1)/sizeof(Real);
+  if (ref != nullptr) {   // (its one lane's light fits in the same store)
+    D.nq = std::max(D.nq, std::min(ref->nq, (2*static_cast<int64_t>(ref->ns)*static_cast<int64_t>(
+                    sizeof(TrkLight)) + 8)/static_cast<int64_t>(sizeof(Real)) + 1));
+  }
   D.win = trk_wall && trk_old != 0;
   D.nwt = trk_sf ? TRK_NTD : TRK_NT;
   if (D.win) {   // (room for a batch of the fewest shells with the shared values of its cells)
