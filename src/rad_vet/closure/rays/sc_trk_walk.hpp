@@ -263,35 +263,42 @@ TrkTwo TrkCrossWas(const float d, const float t, const float p, const float h, c
 }
 
 // The time term q (Io - <I>) of a crossing, ql its depth.  M0, o0: the static mean and exit
-// light for what enters now, c0 = ql (M0 - Io), qi = ql Io; dm, dx: what the term adds to the
-// two.  The relation of a crossing's mean and exit must hold no dt (else the cells' equations
-// change with the step and the order in time is one, whatever the step's): a change that
-// enters slowly reaches the exit after the whole crossing, the mean after half of it, so the
-// exit's change is P times the mean's, P = p/h: 2 in a vacuum, 1 where thick.  With x =
-// mean/M0 (rho = o0/M0):
-//   filling (Io < M0): exit = o0 ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing;
-//   emptying: exit = o0 + P rho (mean - M0);  one value and slope at x = 1.
-// (The line for both is wrong where c dt is much less than a crossing: 8 x the error there.)
-// The crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, gives x.  c0 = 0: x = 1.
-// As coded, with B = (d + ql) h M0 + p o0 and w = c0/B: emptying 1 - x = h w and the exit's change
-// -o0 p w; filling w times 2/(1 + sqrt(1 - s)), s = 4 (p - h) o0 h c0/B^2 <= 1, and the exit's
-// -o0 w (p - (p - h) h w).  Floats: the lag, to which all of it goes, is one
+// light for what enters now, c0 = ql (M0 - Io); dm, dx: what the term adds to the two.  The
+// relation of a crossing's mean and exit must hold no dt (else the cells' equations change
+// with the step and the order in time is one, whatever the step's).  Light that the term adds
+// evenly along the crossing changes the exit P times as much as the mean, P = p/h: 2 in a
+// vacuum, 1 where thick,
+//   exit = o0 + P (mean - M0):
+// so light that is the same everywhere stays so.  Emptying (Io > M0): this line.  (Not by the
+// static light's own profile, P o0/M0: old light still leaves where the lines have gone dark,
+// and there that is the quotient of two round-off numbers.)  Filling (Io < M0) the line can
+// fall below 0; with x = mean/M0
+//   exit = o0 ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing,
+// has the line's slope at x = 1 if o0 = M0; the crossing takes the larger exit of the two.
+// (The line alone is wrong where c dt is much less than a crossing: 8 x the error there.)
+// The crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, gives the rest: with
+// a = (d + ql) h the line's dm = h w, dx = p w, w = -c0/(a + p); the other's, B = a M0 + p o0,
+// w = c0/B times 2/(1 + sqrt(1 - s)), s = 4 (p - h) o0 h c0/B^2 <= 1, dm = -M0 h w and
+// dx = -o0 w (p - (p - h) h w).  Floats: the lag, to which all of it goes, is one
 KOKKOS_INLINE_FUNCTION
 void TrkCrossTime(const float d, const float ql, const float p, const float h, const float M0,
-                  const float o0, const float c0, const float qi, float &dm, float &dx) {
+                  const float o0, const float c0, float &dm, float &dx) {
   using Kokkos::fma;
-  const float a = (d + ql)*h, B = fma(a, M0, p*o0);
-  const bool lit = ql*M0 > 1.0e-10f*qi + ql*1.0e-35f && o0 > 0 && B >= TRK_FMIN;
-  const float M = lit ? M0 : 1.0f, o = lit ? o0 : 1.0f, b = TrkInv(lit ? B : a + p);
-  float w = c0*b, k = p;
-  if (lit && c0 > 0) {
-    const float q = p - h, s = 4*(q*o*b)*(h*w);
-    w *= 2*TrkInv(1.0f + TrkSqrt(Kokkos::fmax(1.0f - s, 0.0f)));
-    if (w*h > 1.0f) {w = TrkInv(h);}
-    k = fma(-q, h*w, p);
+  const float a = (d + ql)*h, w = -c0*TrkInv(a + p);
+  dm = h*w;
+  dx = p*w;
+  if (!(c0 > 0)) {return;}
+  const float o = Kokkos::fmax(o0, 0.0f), B = fma(a, M0, p*o);   // (M0 > Io >= 0)
+  if (!(B >= TRK_FMIN)) {return;}
+  const float b = TrkInv(B), q = p - h;
+  float v = c0*b;
+  const float s = 4*(q*o*b)*(h*v);
+  v *= 2*TrkInv(1.0f + TrkSqrt(Kokkos::fmax(1.0f - s, 0.0f)));
+  if (v*h > 1.0f) {v = TrkInv(h);}
+  if (-M0*(h*v) < dm) {
+    dm = -M0*(h*v);
+    dx = -o*(v*fma(-q, h*v, p));
   }
-  dm = -M*(h*w);
-  dx = -o*(k*w);
 }
 
 // the old light io of a crossing and its rate ql from its light at the two past states, in =
@@ -876,17 +883,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           if (!(TWO && two)) {c2_ += (c0 > ct) ? 0x10000u : 0u;}
           same = same && (c0 <= ct);
           c0 = Kokkos::fmin(c0, ct);
-          const float qi = qm - c0;
           float gm, gx;
-          const float Br = rest ? fma(df, M0*hf, o0*pf) : 0.0f;
-          // (emptying, TrkCrossTime's, which asks q for what is lit)
-          if (rest && c0 <= 0 && Br >= TRK_FMIN) {
-            const float w = -c0*TrkInv(Br);
-            gm = M0*hf*w;
-            gx = o0*pf*w;
-          } else {
-            TrkCrossTime(df, ql, pf, hf, M0, o0, c0, qi, gm, gx);
-          }
+          TrkCrossTime(df, ql, pf, hf, M0, o0, c0, gm, gx);
           Em = ep + gm;
           // (the same balance as the past's light and what the crossing gains in the step, in
           // light less out light: ep + gm is the difference of two numbers 1/dt times as large
