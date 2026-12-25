@@ -1069,19 +1069,61 @@ Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void FaceBetaJump
+//! \brief the momentum flux u that the lines put through face (k,j,i) of moving
+//! gas because each cell emits by its own constant beta, 4 beta.n S: between two opaque cells
+//! u = S (d + N (N.d))/4, d = beta_l - beta_r, a stress of first order in the cells' size
+//! that no opacity lowers (its work on the gas, u.v, a flux of E between the cells of a star
+//! that turns), where one beta at the face, as S is one there, has none.  As the flux of E's
+//! own such part (TrkFaceLevel), of the light emitted in the two half cells (FaceLight's gc)
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+void FaceBetaJump(const SA &x, const int dir, const int m, const int k, const int j,
+                  const int i, Real u[3]) {
+  u[0] = u[1] = u[2] = 0.0;
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0), q = x.sfs;
+  Real d[3], n[3] = {0.0, 0.0, 0.0}, nd = 0.0, nn = 0.0;
+  n[dir] = 1.0;
+  bool rest = true;
+  for (int c = 0; c < 3; ++c) {
+    d[c] = x.cs(m,q+2+c,kl,jl,il) - x.cs(m,q+2+c,k,j,i);
+    rest = rest && d[c] == 0.0;
+    if (x.cub) n[c] = CsG<CLG_N>(x, m,3*dir+c,k,j,i);
+    nd += n[c]*d[c];
+    nn += n[c]*n[c];
+  }
+  if (rest) return;
+  const Real mu[4] = {0.06943184420297371, 0.33000947820757187, 0.6699905217924281,
+                      0.9305681557970263};
+  const Real wm[4] = {0.17392742256872692, 0.32607257743127307, 0.32607257743127307,
+                      0.17392742256872692};
+  Real wl, wr, tg[4], gl = 0.0, gr = 0.0;
+  HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+  for (int a = 0; a < 4; ++a) {
+    gl -= 3.0*wm[a]*SQR(mu[a])*expm1(-fmax(tg[0], 0.0)/mu[a]);
+    gr -= 3.0*wm[a]*SQR(mu[a])*expm1(-fmax(tg[1], 0.0)/mu[a]);
+  }
+  const Real sl = fmax(x.cs(m,q+1,kl,jl,il), 0.0)*fmax(x.cs(m,CLN_JR,kl,jl,il), 0.0);
+  const Real sr = fmax(x.cs(m,q+1,k,j,i), 0.0)*fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
+  const Real s = 0.125*fmin(fmin(gl, gr), 1.0)*(sl + sr);
+  for (int c = 0; c < 3; ++c) u[c] = s*(d[c] + n[c]*nd/nn);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FaceRayK
 //! \brief what the thin share k+ E_L + k- E_R of the momentum flux through face (k,j,i)
 //! lacks to the rays' own (FaceRayPi), per E of each of its two cells: with it E = J
 //! gives the rays' momentum flux, as FaceBracket's h+- give their energy flux.  The k+-
 //! alone are the cells' centres': in a cell that is not thin their flux misses the force
-//! by tens of per cent.  One value per face; 0 at a boundary, in a ray hole, and with
-//! face_force = cells
+//! by tens of per cent.  uj: what the rays' own is to lose first (FaceBetaJump).  One value
+//! per face; 0 at a boundary, in a ray hole, and with face_force = cells
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
               const int j, const int i, const Real sv[3], const Real sa, const Real af,
-              Real *den = nullptr) {
+              const Real uj, Real *den = nullptr) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real rl = x.cs(m,CLN_JR,kl,jl,il), rr = x.cs(m,CLN_JR,k,j,i);
   if (!(rl > 0.0 && rr > 0.0)) return 0.0;
@@ -1108,7 +1150,7 @@ Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
     d = fmax(rl + rr, fabs(FaceRayPi(x, dir, dir, m, k, j, i)));
     if (den != nullptr) *den = d;
   }
-  return (FaceRayPi(x, dir, c, m, k, j, i) - p)/d;
+  return (FaceRayPi(x, dir, c, m, k, j, i) - uj - p)/d;
 }
 
 //----------------------------------------------------------------------------------------
@@ -1131,7 +1173,8 @@ void FaceStressTable(const SA &x, const int dir, const int m, const int k, const
   const Real w = x.fc[dir](m,CLF_W,k,j,i), wl = FaceStressW(x, dir, m, k, j, i);
   int tk, tj;
   const Real l0 = 1.0 - SeamShare(x, dir, m, k, j, i, tk, tj);
-  Real dn = -1.0;   // (FaceRayK's denominator, once)
+  Real dn = -1.0, uj[3] = {0.0, 0.0, 0.0};   // (FaceRayK's denominator, once)
+  if (w > 0.0) FaceBetaJump(x, dir, m, k, j, i, uj);
   for (int c = 0; c < 3; ++c) {
     Real sl = (1.0 - w)*wl*FaceStressSide(x, dir, c, m, kl, jl, il, sv, af);
     Real sr = (1.0 - w)*(1.0 - wl)*FaceStressSide(x, dir, c, m, k, j, i, sv, af);
@@ -1139,7 +1182,7 @@ void FaceStressTable(const SA &x, const int dir, const int m, const int k, const
     if (w > 0.0) {
       sl += w*FaceHalfK(x, dir, c, m, k, j, i, kl, jl, il, 0, 0, true, sv, sa, af);
       sr += w*FaceHalfK(x, dir, c, m, k, j, i, k, j, i, 0, 0, false, sv, sa, af);
-      rk = w*FaceRayK(x, dir, c, m, k, j, i, sv, sa, af, &dn);
+      rk = w*FaceRayK(x, dir, c, m, k, j, i, sv, sa, af, uj[c], &dn);
     }
     x.fc[dir](m,CLF_SG+c,k,j,i) = l0*sl + rk;
     x.fc[dir](m,CLF_SG+3+c,k,j,i) = l0*sr + rk;
