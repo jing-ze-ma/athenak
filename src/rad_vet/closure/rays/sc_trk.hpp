@@ -394,6 +394,11 @@ struct TrkCells {
   KOKKOS_INLINE_FUNCTION bool Over(const TrkPos &p, const int f) const {
     return g == TRK_CS && f > 1 && ((f < 4) ? p.j : p.k) == ((f & 1) ? sh(p.i).n2/2 - 1 : 0);
   }
+  // whether face f of p lies on a pole or a wedge's mirror (no face of the solver's)
+  KOKKOS_INLINE_FUNCTION bool End(const TrkPos &p, const int f) const {
+    return g != TRK_CS && g != TRK_CART && (f == 2 || f == 3) && w[f-2] != 0 &&
+           p.j == ((f == 3) ? sh(p.i).n2 - 1 : 0);
+  }
   // the cell beside p, in its shell, through its face f (2 ..: theta-, theta+, phi-, phi+)
   KOKKOS_INLINE_FUNCTION TrkPos Next(const TrkPos &p, const int f) const {
     const TrkShell s = sh(p.i);
@@ -574,8 +579,6 @@ Real TrkEven(const int s) {
 // m(s): the raw moment, g(s) uniform light's by the same lines, a unit J; j: J.  Each pair of
 // opposite half ranges (of H and of K, along the three axes) holds 2/(1/p + 1/q), p and q their
 // brightness: J less the square of what a gradient puts between them; the least of the six.
-// With the shell-mean star's own moments as g, j the share of J alone (TrkCommon): the share of
-// that star's light that the cell holds
 template <class F, class G> KOKKOS_INLINE_FUNCTION
 Real TrkUniform(const F &m, const G &g, const Real j) {
   Real b = j;
@@ -803,7 +806,8 @@ struct TrkData {
   double ev = 0.0;            // the lines' worst volume error of a cell row
   std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
   int rgc = -1;
-  int64_t rgq = 0;
+  int64_t rgq = 0, rgl = 0, rgb = -1;   // (for the store as it was)
+  bool rgw = false;          // (all cells' shared values in the store too: nt)
   std::vector<unsigned> pe;   // (2*leaf + go)*(n1 + 1) + shell: its first place
   std::vector<int> hz;        // a shell's first row of hc
   std::vector<double> rf, tf;
@@ -869,6 +873,12 @@ struct TrkData {
   int64_t nw0 = 0;
   int nws = TRK_NW;                  // (or TRK_NTD)
   int wi[2] = {-1, -1};
+  // the store: nqb Reals from q on, the light, from nqs (TrkReals) on the mean S; or with all
+  // cells' values from shell nti on (nt, made once a pass) at its end (TrkRanges)
+  int64_t nqb = 0, nqs = 0;
+  DvceArray1D<float> nt;
+  int nti = 0;
+  int whole = -1;                    // (what was said of it)
   DvceArray1D<Real> eg;              // a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
   int nge = 2;                       // numbers (static light, 4: + ln rho, 4 ln T)
@@ -885,6 +895,7 @@ struct TrkData {
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   TrkRungs rn;
   int rung = -1;                     // (RadiationVet::trk_rung they were made for)
+  std::vector<int> rim;              // (RadiationVet::trk_rim, likewise)
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
                                      // through the inner face, then the landing slots'

@@ -267,6 +267,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_rcut_r", cln_rcut_r);
   v.value("cln_rcut_err", cln_rcut_err);
   v.value("trk_rung", trk_rung);
+  v.value("trk_rim", trk_rim);
+  v.value("trk_rimk", trk_rimk);
   v.value("trk_i0", trk_i0);
   v.value("cln_k1ok", cln_k1ok);
   v.value("cln_xd_on", cln_xd_on);

@@ -194,7 +194,7 @@ void TrkNumbers() {
     const float p = (d < 0.01f) ? 1.0f - 0.5f*d : -Kokkos::expm1(-d)/d;
     const float h = (d < 0.01f) ? 0.5f - d/6 : (1.0f - p)/d;
     float dm, dx;
-    radvet::TrkCrossTime(d, ql, p, h, M0, o0, ql*(M0 - io), ql*io, dm, dx);
+    radvet::TrkCrossTime(d, ql, p, h, M0, o0, ql*(M0 - io), dm, dx);
     nt += !(Kokkos::isfinite(dm) && Kokkos::isfinite(dx));
     float y, q = ql;
     radvet::TrkOldMix(M0, o0, -0.5f, 1.5f, 2.0f/3, y, q);

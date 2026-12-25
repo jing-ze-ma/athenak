@@ -539,7 +539,7 @@ void StarIcPost(Mesh *pm) {
     // (the faces' depth factors, as StarBalance; fk[q] = cell q's low face)
     std::vector<Real> fk(kd.size() + 1, 1.0);
     std::vector<Real> gk(ie + 1, 1.0);
-    StarKirch(pvet, eos, bd, tc, x1f, x1v, ia, ie, gk);
+    StarKirch(pvet, eos, bd, tc, x1f, x1v, ia, ie, gk, ia - 2, ie);
     std::copy(gk.begin() + ia, gk.end(), fk.begin() + 1);
     chg = 0.0;
     for (int i=ia; i<=ie; ++i) {

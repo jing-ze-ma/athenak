@@ -147,6 +147,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin_trk_ = pin;
         trk_rung = pin->GetOrAddInteger("rad_vet","ray_trk_rung_now",-2);
         trk_rungl = pin->GetOrAddInteger("rad_vet","ray_trk_rung_line",-2);
+        if (pin->DoesParameterExist("rad_vet", "ray_trk_rim_now")) {   // (at_12_15: shells)
+          std::string s = pin->GetString("rad_vet", "ray_trk_rim_now");
+          for (size_t a = s.find('_'); a != std::string::npos; a = s.find('_', a + 1)) {
+            trk_rim.push_back(std::stoi(s.substr(a + 1)));
+          }
+          trk_rimk = true;
+        }
       }
       if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
         trk_store = pin->GetReal("rad_vet","ray_trk_store");

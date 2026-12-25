@@ -63,33 +63,43 @@ float TrkSqrt(const float x) {
 
 // Between two cell centres light sees the depth phi (t_a + t_b), phi by
 // VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
-// from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.  Opaque gas
-// carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the way by
-// sum(dS_a/phi_a) a depth t = chi ds.  So the half has the depth phi t and S changes by
-// phi sum(dS_a/phi_a), with
-//   phi = sum |dS_a|/sum |dS_a/phi_a|,
-// between the smallest and the largest phi_a; one axis: phi = phi_a, dS = dS_a, the shared
-// value itself.  g: 1/phi_a, as the table holds them (a crossing asks for up to nine of these
-// quotients); l: what the ways' lengths count for beside S's changes (S level: no 0/0), alike
-// for both halves
+// from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.
+// Its depth is phi t, t = chi ds, phi by where it runs and nothing else: the opacity changes
+// from the cell's centre to a face, so an axis counts by the way's mean distance from the
+// centre along it, w_a = |xi_a| + |xm_a| (1 from the centre to the face, whatever the slant:
+// phi = phi_a, the depth between the two centres; 0 in the middle plane), several axes by
+//   phi = (1 + sum w_a max(phi_a - 1, 0))/(1 + sum w_a max(1/phi_a - 1, 0)).
+// Opaque gas carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the
+// way by sum(dS_a/phi_a) a depth t: by d = phi sum(dS_a/phi_a) in the half, whatever its phi.
+// (phi by the axes' shares of S's change, sum|dS_a|/sum|dS_a/phi_a|, was 0/0 where S is level:
+// there a rounding of S chose the axis and with it the depth)  g: 1/phi_a, as the table holds
+// them
 KOKKOS_INLINE_FUNCTION
-void TrkHalf(const float *g, const TrkReal *ri, const TrkReal *rm, const float *xi,
-             const float *xm, const TrkReal *l, TrkReal &phi, TrkReal &ds) {
-  TrkReal a = 0.0, b = 0.0, s = 0.0;
-  float lo = 1.0e30f, hi = 0.0f;
+void TrkHalves(const float *g, const TrkReal *r0, const TrkReal *r1, const TrkReal *rm,
+               const float *x0, const float *x1, const float *xm,
+               TrkReal &f0, TrkReal &f1, TrkReal &d0, TrkReal &d1) {
+  // (both at once: the middle's part is the same for the two, and one division serves both)
+  TrkReal u0 = 1.0, u1 = 1.0, v0 = 1.0, v1 = 1.0, s0 = 0.0, s1 = 0.0;
   for (int d = 0; d < 3; ++d) {
-    const float p = g[2*d + (xi[d] >= 0)], q = g[2*d + (xm[d] >= 0)];
-    const TrkReal pd = p, y = ri[d]*pd - rm[d]*static_cast<TrkReal>(q);
-    a += Kokkos::fabs(ri[d] - rm[d]) + l[d];
-    b += Kokkos::fabs(y) + l[d]*pd;
-    s += y;
-    lo = Kokkos::fmin(lo, Kokkos::fmin(p, q));
-    hi = Kokkos::fmax(hi, Kokkos::fmax(p, q));
+    const float u = g[2*d], v = g[2*d+1];
+    const float q = (xm[d] >= 0) ? v : u, p0 = (x0[d] >= 0) ? v : u, p1 = (x1[d] >= 0) ? v : u;
+    const TrkReal zm = rm[d]*static_cast<TrkReal>(q), e0 = p0, e1 = p1;
+    s0 += r0[d]*e0 - zm;   // (0 where nothing changes)
+    s1 += r1[d]*e1 - zm;
+    auto up = [](const float e) {return (e < 1.0f) ? TrkInv(e) - 1.0f : 0.0f;};
+    auto lo = [](const float e) {return (e > 1.0f) ? e - 1.0f : 0.0f;};
+    const float wm = Kokkos::fabs(xm[d]), w0 = Kokkos::fabs(x0[d]), w1 = Kokkos::fabs(x1[d]);
+    const float um = wm*up(q), vm = wm*lo(q);
+    u0 += Kokkos::fma(w0, up(p0), um);
+    u1 += Kokkos::fma(w1, up(p1), um);
+    v0 += Kokkos::fma(w0, lo(p0), vm);
+    v1 += Kokkos::fma(w1, lo(p1), vm);
   }
-  const TrkReal c = Kokkos::fmin(Kokkos::fmax(b, a*static_cast<TrkReal>(lo)),
-                                 a*static_cast<TrkReal>(hi));
-  phi = (c > 0.0) ? a*TrkInv(c) : TrkReal(1.0);
-  ds = phi*s;
+  const TrkReal i = TrkInv(v0*v1);
+  f0 = u0*v1*i;
+  f1 = u1*v0*i;
+  d0 = f0*s0;
+  d1 = f1*s1;
 }
 
 // of a depth d: t = e^-d, p = (1 - t)/d and h = (1 - p)/d.  d < .1: the series of h alone
@@ -240,35 +250,42 @@ TrkTwo TrkCrossWas(const float d, const float t, const float p, const float h, c
 }
 
 // The time term q (Io - <I>) of a crossing, ql its depth.  M0, o0: the static mean and exit
-// light for what enters now, c0 = ql (M0 - Io), qi = ql Io; dm, dx: what the term adds to the
-// two.  The relation of a crossing's mean and exit must hold no dt (else the cells' equations
-// change with the step and the order in time is one, whatever the step's): a change that
-// enters slowly reaches the exit after the whole crossing, the mean after half of it, so the
-// exit's change is P times the mean's, P = p/h: 2 in a vacuum, 1 where thick.  With x =
-// mean/M0 (rho = o0/M0):
-//   filling (Io < M0): exit = o0 ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing;
-//   emptying: exit = o0 + P rho (mean - M0);  one value and slope at x = 1.
-// (The line for both is wrong where c dt is much less than a crossing: 8 x the error there.)
-// The crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, gives x.  c0 = 0: x = 1.
-// As coded, with B = (d + ql) h M0 + p o0 and w = c0/B: emptying 1 - x = h w and the exit's change
-// -o0 p w; filling w times 2/(1 + sqrt(1 - s)), s = 4 (p - h) o0 h c0/B^2 <= 1, and the exit's
-// -o0 w (p - (p - h) h w).  Floats: the lag, to which all of it goes, is one
+// light for what enters now, c0 = ql (M0 - Io); dm, dx: what the term adds to the two.  The
+// relation of a crossing's mean and exit must hold no dt (else the cells' equations change
+// with the step and the order in time is one, whatever the step's).  Light that the term adds
+// evenly along the crossing changes the exit P times as much as the mean, P = p/h: 2 in a
+// vacuum, 1 where thick,
+//   exit = o0 + P (mean - M0):
+// so light that is the same everywhere stays so.  Emptying (Io > M0): this line.  (Not by the
+// static light's own profile, P o0/M0: old light still leaves where the lines have gone dark,
+// and there that is the quotient of two round-off numbers.)  Filling (Io < M0) the line can
+// fall below 0; with x = mean/M0
+//   exit = o0 ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing,
+// has the line's slope at x = 1 if o0 = M0; the crossing takes the larger exit of the two.
+// (The line alone is wrong where c dt is much less than a crossing: 8 x the error there.)
+// The crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, gives the rest: with
+// a = (d + ql) h the line's dm = h w, dx = p w, w = -c0/(a + p); the other's, B = a M0 + p o0,
+// w = c0/B times 2/(1 + sqrt(1 - s)), s = 4 (p - h) o0 h c0/B^2 <= 1, dm = -M0 h w and
+// dx = -o0 w (p - (p - h) h w).  Floats: the lag, to which all of it goes, is one
 KOKKOS_INLINE_FUNCTION
 void TrkCrossTime(const float d, const float ql, const float p, const float h, const float M0,
-                  const float o0, const float c0, const float qi, float &dm, float &dx) {
+                  const float o0, const float c0, float &dm, float &dx) {
   using Kokkos::fma;
-  const float a = (d + ql)*h, B = fma(a, M0, p*o0);
-  const bool lit = ql*M0 > 1.0e-10f*qi + ql*1.0e-35f && o0 > 0 && B >= TRK_FMIN;
-  const float M = lit ? M0 : 1.0f, o = lit ? o0 : 1.0f, b = TrkInv(lit ? B : a + p);
-  float w = c0*b, k = p;
-  if (lit && c0 > 0) {
-    const float q = p - h, s = 4*(q*o*b)*(h*w);
-    w *= 2*TrkInv(1.0f + TrkSqrt(Kokkos::fmax(1.0f - s, 0.0f)));
-    if (w*h > 1.0f) {w = TrkInv(h);}
-    k = fma(-q, h*w, p);
+  const float a = (d + ql)*h, w = -c0*TrkInv(a + p);
+  dm = h*w;
+  dx = p*w;
+  if (!(c0 > 0)) {return;}
+  const float o = Kokkos::fmax(o0, 0.0f), B = fma(a, M0, p*o);   // (M0 > Io >= 0)
+  if (!(B >= TRK_FMIN)) {return;}
+  const float b = TrkInv(B), q = p - h;
+  float v = c0*b;
+  const float s = 4*(q*o*b)*(h*v);
+  v *= 2*TrkInv(1.0f + TrkSqrt(Kokkos::fmax(1.0f - s, 0.0f)));
+  if (v*h > 1.0f) {v = TrkInv(h);}
+  if (-M0*(h*v) < dm) {
+    dm = -M0*(h*v);
+    dx = -o*(v*fma(-q, h*v, p));
   }
-  dm = -M*(h*w);
-  dx = -o*(k*w);
 }
 
 // the old light io of a crossing and its rate ql from its light at the two past states, in =
@@ -479,11 +496,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         TrkNodeBy(w, n3, p[0], p[1], p[2], a);
         TrkNodeBy(w, n3, q[0], q[1], q[2], b);
         TrkNodeBy(w, n3, r[0], r[1], r[2], m);
-        const TrkReal e = TrkReal(1.0e-9)*Kokkos::fabs(x.s);
-        const TrkReal l[3] = {e*Kokkos::fabs(p[0] - r[0]), e*Kokkos::fabs(p[1] - r[1]),
-                              e*Kokkos::fabs(p[2] - r[2])};
-        TrkHalf(f, a, m, p, r, l, o.f1, s1);
-        TrkHalf(f, b, m, q, r, l, o.f2, s2);
+        TrkHalves(f, a, b, m, p, q, r, o.f1, o.f2, s1, s2);
         // At its ends S is the shared one, whatever the halves do: the cell across has the
         // same there, or opaque gas would send the step.  What a half's own change of S is
         // short of the way's (two axes with depth factors of their own) lies in the middle,
@@ -510,11 +523,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
             for (int z = 0; z < 3; ++z) {
               da[z] = a[z] - da[z]; db[z] = b[z] - db[z]; dm[z] = m[z] - dm[z];
             }
-            const TrkReal ev = TrkReal(1.0e-9)*Kokkos::fabs(x.s - d0);
-            const TrkReal lv[3] = {ev*Kokkos::fabs(p[0] - r[0]), ev*Kokkos::fabs(p[1] - r[1]),
-                                   ev*Kokkos::fabs(p[2] - r[2])};
-            TrkHalf(fo, da, dm, p, r, lv, g1, u1);
-            TrkHalf(fo, db, dm, q, r, lv, g2, u2);
+            TrkHalves(fo, da, db, dm, p, q, r, g1, g2, u1, u2);
             const TrkReal vi = Kokkos::fmax(sv + (da[0] + da[1] + da[2]), TrkReal(0.0));
             const TrkReal vt = Kokkos::fmax(sv + (db[0] + db[1] + db[2]), TrkReal(0.0));
             di = static_cast<float>(o.sin - vi);
@@ -801,17 +810,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           if (!(TWO && two)) {c2_ += (c0 > ct) ? 0x10000u : 0u;}
           same = same && (c0 <= ct);
           c0 = Kokkos::fmin(c0, ct);
-          const float qi = qm - c0;
           float gm, gx;
-          const float Br = rest ? fma(df, M0*hf, o0*pf) : 0.0f;
-          // (emptying, TrkCrossTime's, which asks q for what is lit)
-          if (rest && c0 <= 0 && Br >= TRK_FMIN) {
-            const float w = -c0*TrkInv(Br);
-            gm = M0*hf*w;
-            gx = o0*pf*w;
-          } else {
-            TrkCrossTime(df, ql, pf, hf, M0, o0, c0, qi, gm, gx);
-          }
+          TrkCrossTime(df, ql, pf, hf, M0, o0, c0, gm, gx);
           Em = ep + gm;
           // (the same balance as the past's light and what the crossing gains in the step, in
           // light less out light: ep + gm is the difference of two numbers 1/dt times as large
