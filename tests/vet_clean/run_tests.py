@@ -5357,10 +5357,10 @@ TESTS = [  # name, function, in --quick
                                   runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
     ('ttimew0', functools.partial(geotests.time_w, g='sp', ms=(128, 256, 512), hold='w0'),
      False)] + [
-    ('tclump%d' % n, functools.partial(geotests.clump, g='sp', faces=('on',), taus=(t,)),
+    ('tclump%d' % n, functools.partial(geotests.clump, g='sp', taus=(t,)),
      False) for n, t in enumerate((0.5, 1.0, 2.0, 20.0))
 ] + [
-    ('qclump_' + g, functools.partial(geotests.clump, g=g, faces=('on',)), False)
+    ('qclump_' + g, functools.partial(geotests.clump, g=g), False)
     for g in ('cart', 'sp')] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('clump', geotests.clump), ('time', geotests.time_order),
@@ -5409,7 +5409,7 @@ TESTS = [  # name, function, in --quick
     ('geo_graze_spw', functools.partial(geotests.graze, g='spw'), False),
     ('geo_shadow_spt', functools.partial(geotests.shadow, g='spt', n=32, steps=64), False),
     ('geo_graze_spt', functools.partial(geotests.graze, g='spt', n=32, steps=64), False),
-    ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
+    ('qclump_spt', functools.partial(geotests.clump, g='spt', n=32,
                                      steps=64), False),
     ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
     ('trk_edge_sp', geotests.trk_edge, False)] + [
