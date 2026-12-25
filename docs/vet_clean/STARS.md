@@ -243,7 +243,9 @@ defaults are safe for any star; the decks name what is chosen for theirs.
 - `ray_trk_old = 0` (steady light, not named in the decks: 3, stored light) lets light cross the grid at
   once in the closure; the moment equations keep dE/dt and dF/dt. Not for light fronts such as a shock
   breakout. A step takes 17 % (m35mms), 25 % (bsg), 15 % (m35zams) and 19 % (red supergiant) less time
-  than with stored light (hot stars: `ray_trk_past = 3`), and 1.5 to 6 GB less GPU memory. Over 10 to 12 quiet steps the luminosity at the
-  top is the same to 1e-6; longer runs have not been compared. `ray_trk_past` then has no effect.
+  than with stored light (hot stars: `ray_trk_past = 3`), and 1.5 to 6 GB less GPU memory. Over 10 to
+  12 quiet steps the luminosity at the top is the same to 1e-6; longer runs have not been compared.
+  `ray_trk_past` then has no effect.
 
-`star3d_cs_small` (the tests' star), `star3d_sp` and the t9l62 decks name none of these.
+`prod/t9l62` names `ray_trk_ang = 0.3` alone. `star3d_cs_small` (the tests' star), `star3d_sp` and
+`star_t9l62` name none of these; `star_t9l62`, on a grid as fine, needs the angle to start.
