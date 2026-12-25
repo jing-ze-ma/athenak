@@ -3583,7 +3583,7 @@ static DvceArray1D<float> TrkRefLag(TrkData &R, const RayArr5D &x, const bool ma
   return o;
 }
 
-// the lag of x, the stage 1 light (vgd_tds in a stage 2 build, the only one that reads it), as
+// the lag of the stage 1 light (vgd_tds in a stage 2 build, the only one that reads it), as
 // that of the light being made (trk_cur): written over it, a stretch once it is walked.  None
 // if there is none of this size (a settled light; the ray cut has moved)
 DvceArray1D<float> RadiationVet::TrkLagOver() {
@@ -4175,8 +4175,11 @@ void RadiationVet::TrkPass() {
     // (a shorter step at once, a longer one from two powers on and once it is accepted, TrkThin:
     // a step tried again finds the lags it began with)
     if (put && vgd_tdq > 0.0 && D.pt.m > TrkHoldNow()) {TrkHoldTo(TrkHoldNow());}
-    // (mirrors: several passes read the past)
-    if (put && two && !D.mir[0] && !D.mir[1]) {D.lac = TrkLagOver();}
+    // (mirrors: several passes read the past.  The one build a step: vgd_tds is I^{n-1}, which
+    // a step tried again reads once more)
+    if (put && two && !D.mir[0] && !D.mir[1] && !SameLight(vgd_tds, vgd_tdo)) {
+      D.lac = TrkLagOver();
+    }
     const bool over = D.lac.size() > 0;
     D.la0 = old ? TrkLag(two ? vgd_tdp : vgd_tds, false) : DvceArray1D<float>();
     D.la1 = over ? D.lac : two ? TrkLag(vgd_tds, false) : D.la0;
