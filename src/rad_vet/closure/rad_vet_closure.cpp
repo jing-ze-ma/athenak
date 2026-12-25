@@ -989,54 +989,6 @@ bool RadiationVet::ClosureRedo() {
     if (s > 0.0) d = fmax(d, rn[n][0]/s);
     sc[n] = (s > 0.0) ? 1.0/s : 0.0;
   }
-  if (cln_fin) {
-    // face_in's slots (the S/E of a cell dark at the start is the end state's): each over
-    // the cell's own half ranges and itself, not over the mesh, where they are round-off
-    // beside round-off in a laterally uniform star
-    const int f0 = FiSlot(pmy_pack->pmesh->use_cubed_sphere);
-    const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
-    auto rel = KOKKOS_LAMBDA(const int q) {
-      const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
-      Real h = 0.0, r = 0.0;
-      for (int n = CLN_HP; n < CLN_C1; ++n) h = fmax(h, fabs(Real(b(m,n,k,j,i))));
-      for (int n = f0; n < f0 + CLN_NFI; ++n) {
-        h = fmax(h, fabs(Real(b(m,n,k,j,i))));
-        r = fmax(r, fabs(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i))));
-      }
-      return (h > 0.0) ? r/h : 0.0;
-    };
-    Kokkos::MaxLoc<Real, int>::value_type w;
-    Kokkos::parallel_reduce("cln_c0f", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            b.extent(0)*n2*n3*n4),
-    KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real, int>::value_type &x) {
-      const Real v = rel(q);
-      if (v > x.val) {
-        x.val = v;
-        x.loc = q;
-      }
-    }, Kokkos::MaxLoc<Real, int>(w));
-    const Real fm = GlobalReduce(w.val, true);
-    if (cln_verbose > 0 && fm == w.val && w.val > 0.0) {
-      const int q = w.loc, i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2;
-      const int m = q/(n4*n3*n2);
-      // (the cell's slots are strided, which CUDA can't copy to the host: gathered first)
-      DvceArray2D<Real> c("cln_c0fl", 2, b.extent_int(1));
-      par_for("cln_c0fl", DevExeSpace(), 0, b.extent_int(1) - 1,
-      KOKKOS_LAMBDA(const int n) {
-        c(0,n) = a(m,n,k,j,i);
-        c(1,n) = b(m,n,k,j,i);
-      });
-      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), c);
-      std::printf("<rad_vet> face_in redo %d: change %.3e of the cell's own, gid %d "
-                  "(%d,%d,%d), J %.3e -> %.3e, slots", cln_redo_n, w.val,
-                  pmy_pack->gids + m, k, j, i, h(1,CLN_J), h(0,CLN_J));
-      for (int n = f0; n < f0 + CLN_NFI; ++n) {
-        std::printf(" %.2e>%.2e", h(1,n), h(0,n));
-      }
-      std::printf("\n");
-    }
-    d = fmax(d, fm);
-  }
   // (wb_level: two redos, the last one with the reference the one before it measured)
   const bool lvl = fref_lvl && cln_redo_m > 0;
   const bool redo = (d > 1.0e-3 && cln_redo_n < 20) ||

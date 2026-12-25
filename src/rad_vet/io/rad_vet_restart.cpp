@@ -69,14 +69,13 @@ using deep_copy_across::DeepCopyAcross;
 //----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::RstNq
 //! \brief closure components per record of the clean extrap history
-//! (RstSlot order): kRstClos (cubed sphere: and the 9 of k-), then face_in's slots where
-//! the file being read (Time2RstAccept) or written (Time2RstNch) holds them, cln_fin_ch,
-//! then BathRows', cln_bth_ch
+//! (RstSlot order): kRstClos (cubed sphere: and the 9 of k-), then what the file being
+//! read (Time2RstAccept) or written (Time2RstNch) holds of: face_in's slots (older files
+//! only, no array takes them), cln_fin_ch, BathRows', cln_bth_ch, the faces' law's,
+//! cln_sf_ch
 
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
-  // (after face_in's: the faces' law's, CLN_NSF)
-  // (and before them the baths', CLN_NBT)
   return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0) + cln_fin_ch + cln_bth_ch +
          cln_sf_ch;
 }
@@ -85,10 +84,9 @@ int RadiationVet::RstNq() const {
 int RadiationVet::RstCs(const int n) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   const int s = n - (RstNq() - cln_sf_ch), b = s + cln_bth_ch, q = b + cln_fin_ch;
-  const int nh = cln_fin ? CLN_NFI : 0;
-  if (s >= 0) {return FiSlot(cub) + nh + (cln_bth ? CLN_NBT : 0) + s;}
-  if (b >= 0) {return cln_bth ? FiSlot(cub) + nh + b : -1;}
-  return (q >= nh) ? -1 : ((q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub)));
+  if (s >= 0) {return FiSlot(cub) + (cln_bth ? CLN_NBT : 0) + s;}
+  if (b >= 0) {return cln_bth ? FiSlot(cub) + b : -1;}
+  return (q >= 0) ? -1 : FileSlot(RstSlot(n), KpSlot(cub));
 }
 
 int RadiationVet::RstNfv() const {
@@ -113,21 +111,20 @@ int RadiationVet::Time2RstNchWant() {
          + RstNfv();                                    // the rays' intensities
 }
 
-bool RadiationVet::Time2RstAccept(const int nfile, const int ver, const bool nsf) {
+bool RadiationVet::Time2RstAccept(const int nfile, const int ver, const int fl) {
   if (ver != kVetRstVersion) {
     RadVetFatal("restart: the file's clean block is of version " + std::to_string(ver) +
                 ", this code reads " + std::to_string(kVetRstVersion) + " only (restart "
                 "files of older codes are not supported: start fresh)");
   }
-  // (the file's layout; nsf: its closure records hold the CLN_NSF slots, as this code's do.
-  // Files of the time when a key asked for them, ray_trk_sf, tell it by that)
-  cln_sf_ch = (nsf || cln_sf_rst) ? CLN_NSF : 0;
-  cln_fin_ch = cln_fin_rst ? CLN_NFI : 0;
+  // (the file's layout by its head's bits fl, restart.cpp: 64: its closure records hold the
+  // CLN_NSF slots, as this code's do; files of the time when a key asked for them,
+  // ray_trk_sf, tell it by that.  128: no slots of face_in; without it they are there where
+  // the file's run had face_in = true)
+  constexpr int kRstFin = 6;
+  cln_sf_ch = ((fl & 64) || cln_sf_rst) ? CLN_NSF : 0;
+  cln_fin_ch = (cln_fin_rst && !(fl & 128)) ? kRstFin : 0;
   cln_bth_ch = cln_bth_rst ? CLN_NBT : 0;
-  if (cln_fin && !cln_fin_rst && global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> NOTE: face_in = true from a file without it: its terms start "
-              << "at 0 and are the rays' from the first build on" << std::endl;
-  }
   int nb = Time2RstNchWant() - RstNfv();
   // wb_level from a file of another force_reference (no reference channels): its first
   // step keeps the pgen's a_ref0, as a fresh start's
@@ -150,7 +147,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver, const bool nsf
 
 int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
-  cln_fin_ch = cln_fin ? CLN_NFI : 0;
+  cln_fin_ch = 0;
   cln_sf_ch = CLN_NSF;
   cln_bth_ch = cln_bth ? CLN_NBT : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
@@ -411,7 +408,6 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                     (cln_fin ? CLN_NFI : 0) +
                      (cln_bth ? CLN_NBT : 0) + CLN_NSF;
       const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;

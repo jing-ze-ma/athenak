@@ -408,62 +408,52 @@ def pattern(g, x, centre):
     return {'front': d[:, 0] > c, 'side': d[:, 1:].max(1) > c, 'diag': d.max(1) < s}
 
 
-def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
-          over=None):
+def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), over=None):
     """a glowing sphere (radius 0.11, T = 1) in near-vacuum, tau optical depths per
     (lateral) cell.  Steady E in the thin cells within 0.25 of its centre over the exact
     light of the staircase (its cell means, trace_mean): the volume sum (E, one value
     per tau), also in front of the
     sphere along x1, beside it and on the diagonals; inside: the sphere's own cells,
-    against the exact light's mean over each; L1: the mean |difference|.  Without and
-    with face_in (_off, _on)."""
+    against the exact light's mean over each; L1: the mean |difference|."""
     a, out = 0.11, {}
-    for k in faces:
-        for tau in taus:
-            o = dict({'rad_vet/face_in': 'true' if k == 'on' else 'false'},
-                     **dict(VSC, **(over or {})))
-            gr, e, chi, s, d_ = objects(c, g, '%s_%g' % (k, tau), o, n, [
-                (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)
-            q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
-            qi = np.nonzero(chi.ravel() > 1e-3)[0]
-            x = gr.x.reshape(-1, 3)
-            # (the exact light's CELL MEANS, as graze's and inside's: the code's E is a
-            # cell mean; the centre values were 1.3-2.3 % below them over these cells
-            # (the light falls off convexly from the body), charged to the code)
-            ref, y = trace_mean(gr, chi, s, q, PATH), e.ravel()[q]
-            # (a cell mean as the code's E: at the surface it is ~5 % below the centre's;
-            # an opaque cell's surface layer needs the finer steps)
-            ri = trace(gr, chi, s, gr.within(qi, 32).reshape(-1, 3), PATH, 200,
-                       6 if tau < 5.0 else 24).reshape(32, -1).mean(0)
-            r = {'E': (y*w).sum()/(ref*w).sum(),
-                 'inside': e.ravel()[qi].sum()/ri.sum(),
-                 'L1': (np.abs(y - ref)*w).sum()/(ref*w).sum()}
-            j = rays_j(d_)
-            if j is not None:
-                yj = j.ravel()[q]
-                r['J'] = (yj*w).sum()/(ref*w).sum()
-                r['L1J'] = (np.abs(yj - ref)*w).sum()/(ref*w).sum()
-                r['Jinside'] = j.ravel()[qi].sum()/ri.sum()
-                for m, v in pattern(g, x[q], CENTRE).items():
-                    r['J' + m] = (yj*w)[v].sum()/(ref*w)[v].sum()
+    for tau in taus:
+        o = dict(VSC, **(over or {}))
+        gr, e, chi, s, d_ = objects(c, g, 'tau_%g' % tau, o, n, [
+            (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)
+        q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
+        qi = np.nonzero(chi.ravel() > 1e-3)[0]
+        x = gr.x.reshape(-1, 3)
+        # (the exact light's CELL MEANS, as graze's and inside's: the code's E is a
+        # cell mean; the centre values were 1.3-2.3 % below them over these cells
+        # (the light falls off convexly from the body), charged to the code)
+        ref, y = trace_mean(gr, chi, s, q, PATH), e.ravel()[q]
+        # (a cell mean as the code's E: at the surface it is ~5 % below the centre's;
+        # an opaque cell's surface layer needs the finer steps)
+        ri = trace(gr, chi, s, gr.within(qi, 32).reshape(-1, 3), PATH, 200,
+                   6 if tau < 5.0 else 24).reshape(32, -1).mean(0)
+        r = {'E': (y*w).sum()/(ref*w).sum(),
+             'inside': e.ravel()[qi].sum()/ri.sum(),
+             'L1': (np.abs(y - ref)*w).sum()/(ref*w).sum()}
+        j = rays_j(d_)
+        if j is not None:
+            yj = j.ravel()[q]
+            r['J'] = (yj*w).sum()/(ref*w).sum()
+            r['L1J'] = (np.abs(yj - ref)*w).sum()/(ref*w).sum()
+            r['Jinside'] = j.ravel()[qi].sum()/ri.sum()
             for m, v in pattern(g, x[q], CENTRE).items():
-                r[m] = (y*w)[v].sum()/(ref*w)[v].sum()
-            for m, v in r.items():
-                out.setdefault('%s_%s' % (m, k), []).append(round(float(v), 4))
-            if tau == 2.0 and 2.0 in taus:
-                # the same with the gas coupled (its heat capacity holds T): on sp the
-                # solver's compiled branch of the stars (UseSphArgs), not the general one
-                f = objects(c, g, 'star_' + k, dict(o, **{
-                    'rad_vet/gas_feedback': 'true'}), n, [
-                        (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)[1]
-                out['star_' + k] = float(np.abs(f - e).sum()/np.abs(e).sum())
+                r['J' + m] = (yj*w)[v].sum()/(ref*w)[v].sum()
+        for m, v in pattern(g, x[q], CENTRE).items():
+            r[m] = (y*w)[v].sum()/(ref*w)[v].sum()
+        for m, v in r.items():
+            out.setdefault(m, []).append(round(float(v), 4))
+        if tau == 2.0 and 2.0 in taus:
+            # the same with the gas coupled (its heat capacity holds T): on sp the
+            # solver's compiled branch of the stars (UseSphArgs), not the general one
+            f = objects(c, g, 'star', dict(o, **{
+                'rad_vet/gas_feedback': 'true'}), n, [
+                    (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)[1]
+            out['star'] = float(np.abs(f - e).sum()/np.abs(e).sum())
     return out
-
-
-def face_in(c):
-    """face_in as the suite's --keys name it, else on as the launch decks (a test's own
-    override would win over --keys without a word)"""
-    return {'rad_vet/face_in': c.keys.get('rad_vet/face_in', 'true')}
 
 
 def axes(direction):
@@ -483,7 +473,7 @@ def shadow(c, g, n=16, steps=32):
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
-        o = dict(face_in(c), **VSC, **RAYJ)
+        o = dict(VSC, **RAYJ)
         gr, e, chi, s, d = objects(c, g, ax, o, n, sph, steps)
         eb, db = objects(c, g, ax + "_bare", o, n, sph[:1], steps)[1::3]
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
@@ -515,7 +505,7 @@ def pole(c, g='spf', n=16, steps=32):
     e1 = np.array([1.0, 0.0, 0.0])
     a, b = p0 - 0.12*e1, p0 + 0.08*e1
     sph = [(a, 0.07, 1.0e4, 1.0), (b, 0.08, 1.0e4, 1.0e-3)]
-    o = dict(face_in(c), **VSC, **RAYJ)
+    o = dict(VSC, **RAYJ)
     out = {}
     gr, e, chi, s, d = objects(c, g, 'pole', o, n, sph, steps)
     eb, db = objects(c, g, 'pole_bare', o, n, sph[:1], steps)[1::3]
@@ -556,7 +546,7 @@ def crossing(c, g, n=16, steps=32):
     g = 'spf' if g == 'sp' else g
     sph = [(CENTRE - 0.2*axes('radial'), 0.07, 1.0e4, 1.0),
            (CENTRE - 0.2*axes('lateral'), 0.07, 1.0e4, 1.0)]
-    o = dict(face_in(c))
+    o = {}
     gr, e, chi, s, _ = objects(c, g, 'two', o, n, sph, steps)
     q, w = sample(gr, chi, CENTRE, 0.0, 0.12, 400)
     ref = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH)
@@ -577,7 +567,7 @@ def turn(c, g='cs', n=16, steps=8):
            (np.array([0.3377, 0.0531, 0.2411]), 0.0671, 1.0e3, 1.0e-3)]
     rot = {'z90': [[0, -1, 0], [1, 0, 0], [0, 0, 1]], 'x90': [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
            'd120': [[0, 0, 1], [1, 0, 0], [0, 1, 0]], 'e180': [[0, 1, 0], [1, 0, 0], [0, 0, -1]]}
-    out, o = {}, dict(face_in(c), **VSC, **RAYJ)
+    out, o = {}, dict(VSC, **RAYJ)
     gr, e, chi, _, d = objects(c, g, 'first', o, n, sph, steps)
     j = rays_j(d).ravel()
     for tag, r in rot.items():
@@ -603,37 +593,13 @@ def time_order(c, g, n=16):
         f = []
         for m in (8, 16, 32, 64, 128):
             gr, e, chi, _, _ = objects(c, g, '%s_%d' % (tag, m), {
-                **face_in(c), 'rad_vet/rays_td_init': 'static'},
+                'rad_vet/rays_td_init': 'static'},
                 n, [(CENTRE, 0.11, rho, 1.0)], m, 0.28/CL)
             f.append((e*gr.vol)[chi < 1e-3])
         d = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
         out['err_' + tag] = d
         out['order_' + tag] = [float(np.log2(a/b)) for a, b in zip(d, d[1:])]
     return out
-
-
-def order_face_in(c, g='cart', n=16):
-    """time order of face_in itself (on), beside an opaque sphere of 14 depths a cell, at
-    the small steps where a first-order rest shows: dt = T/32 ... T/512; raises: the cells
-    whose E the floor raised (an order measured over raises is none); acts: the light that
-    face_in takes off the thin gas (off - on, over on; the order of a dead switch is
-    none)."""
-    f, raises = [], 0
-    for m in (0, 32, 64, 128, 256, 512):
-        _, e, chi, _, d = objects(c, g, 'dt%d' % m if m else 'off', {
-            'rad_vet/face_in': 'true' if m else 'false',
-            'rad_vet/rays_td_init': 'static'},
-            n, [(CENTRE, 0.11, 375.0, 1.0)], m or 32, 0.28/CL)
-        if not m:
-            off = e[chi < 1e-3].sum()
-            continue
-        f.append(e[chi < 1e-3])
-        with open(d + '/run.log', errors='replace') as fp:
-            raises += int(float(re.search(r'E floor raises cell-solves=(\S+)',
-                                          fp.read()).group(1)))
-    e = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
-    return {'err': e, 'order': [float(np.log2(a/b)) for a, b in zip(e, e[1:])],
-            'raises': raises, 'acts': float(off/f[0].sum() - 1)}
 
 
 # ---- light with an exact answer; the open inner wall; bitwise --------------------------
@@ -1279,7 +1245,6 @@ def star_spots(c, draw=0):
         o.update(sphere_keys(q, z[:3], repr(float(z[3])), KAPPA*np.exp(z[4]),
                              repr(float(np.exp(z[5]/4)))))
         o['problem/cyl%d_rho' % q] = repr(float(np.exp(z[4])))
-    o.update(face_in(c))
     if 'rad_vet/ray_trk' in c.keys and not any(q.startswith('rad_vet/ray_trk_n') or
                                                q == 'rad_vet/ray_trk_ang' for q in c.keys):
         o['rad_vet/ray_trk_ang'] = 0.3                 # (thin shells: a star's angle)
@@ -1577,7 +1542,7 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0, runs=None):
     clump.  sp: the full sphere (spf)."""
     out, g0, g = {}, g, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
-    o = dict(face_in(c), **VSC, **RAYJ)
+    o = dict(VSC, **RAYJ)
     for tag, chi2, low in (runs or GRAZE_RUNS):
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
         gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
@@ -1621,7 +1586,7 @@ def wall(c, g):
     in both but holds E counts, with a finite number): E the rays do not hold."""
     # (cart: light piled up at 32 cells and 64 steps, not at 16 and 32)
     e1, n, steps = axes('radial'), *((32, 64) if g == 'cart' else (16, 32))
-    gr, e, chi, s, d = objects(c, g, 'two', dict(face_in(c), **VSC, **RAYJ), n, [
+    gr, e, chi, s, d = objects(c, g, 'two', dict(VSC, **RAYJ), n, [
         (CENTRE - 0.18*e1, 0.07, 20.0, 1.0), (CENTRE, 0.08, 20.0, 1.0e-3)], steps,
         4.0/CL)
     row = np.zeros(e.shape, dtype=bool)
@@ -1664,7 +1629,7 @@ def bits_run(c, g, tag, over, n=0, **kw):
     """8 steps of wall's two spheres in tile mode, tiles of half the cells"""
     e1, n = axes('radial'), n or BITS_N[g]
     o, t = geo_keys(g, n), n//2 if g in ('cart', 'sp') else n
-    o.update(face_in(c), **{'problem/cyl_n': 2, 'time/nlim': 8, 'time/tlim': 1.0,
+    o.update({'problem/cyl_n': 2, 'time/nlim': 8, 'time/tlim': 1.0,
                             'time/dt_fixed': 6.25e-5, 'mesh/layout_invariant_mode':
                             'tile', 'mesh/layout_tile': t, 'mesh/layout_tile_x1': n//2})
     if g == 'sp':

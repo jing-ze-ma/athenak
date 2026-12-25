@@ -1950,7 +1950,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
   const bool t2_want = t2_h2 && !pradvet->t2_beonly;
   const bool t2_acc = (pradvet != nullptr) && (nt2_file > 0) &&
                       pradvet->Time2RstAccept(nt2_file, nt2_ver,
-                                              static_cast<int>(t2_hv[2] + 0.5) & 64);
+                                              static_cast<int>(t2_hv[2] + 0.5));
   const bool t2_read = t2_acc &&
                        (!t2_h2 || static_cast<int>(pradvet->t2k1.extent(0)) >= nmb);
   if (t2_want && !t2_read && global_variable::my_rank == 0) {

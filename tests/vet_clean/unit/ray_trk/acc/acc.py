@@ -75,9 +75,9 @@ def last_bin(d, var):
 vett.last_bin = last_bin
 G.rays_j = lambda d: (None if d.startswith('/none') else rj(d)) if CUR.set in ('A', 'prep') else trk(d)[0][0]
 G.rays_jr = lambda d: rjr(d) if CUR.set in ('A', 'prep') else trk(d)[0][0]
-TESTS = {**{'geo_clump_sp@%g' % q: (lambda c, q=q: G.clump(c, 'sp', faces=('on',), taus=(q,))) for q in (0.5, 1.0, 2.0001, 20.0)},
+TESTS = {**{'geo_clump_sp@%g' % q: (lambda c, q=q: G.clump(c, 'sp', taus=(q,))) for q in (0.5, 1.0, 2.0001, 20.0)},
   'geo_exact_sp': lambda c: G.exact(c, 'sp'), 'geo_wall_sp': lambda c: G.wall(c, 'sp'),
-  'geo_clump_sp': lambda c: G.clump(c, 'sp', faces=('on',), taus=(0.5, 1.0, 2.0, 20.0)),
+  'geo_clump_sp': lambda c: G.clump(c, 'sp', taus=(0.5, 1.0, 2.0, 20.0)),
   'geo_shadow_spw': lambda c: G.shadow(c, 'spw'), 'geo_shadow_sp': lambda c: G.shadow(c, 'sp'), 'geo_graze_spw': lambda c: G.graze(c, 'spw'), 'geo_graze_sp': lambda c: G.graze(c, 'sp')}
 if __name__ == '__main__':
     setn, tests = sys.argv[1], sys.argv[2].split(',')

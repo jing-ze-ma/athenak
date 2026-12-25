@@ -176,18 +176,6 @@ $(\mathbf F - \mathbf F^n)/(c^2 h) + \nabla\cdot\Pi + \chi_T(\mathbf F - \mathbf
 face fluxes and the exchange with the gas (except the thin share, section 2). After the solve
 each face keeps the energy flux that moved $E$.
 
-**A stellar surface on one cell per optical depth** (`ray_slope`, off by default, on in the four production decks). Two rules above treat a
-thick cell as isothermal up to its face: the jump of $S$ where a ray meets a thinner cell, and the
-thick donor's part of a face's ray flux. That is right for an opaque clump and wrong for a
-stratified surface, where $S$ is linear in $\tau$: the rays then carry more light than the solve
-(E below J above the surface) and the cell that holds $\tau \sim 1$ feels too little force (7 - 9 % on the
-t9 column at the launch grid). With the key a cell keeps its own slope of $S$ up to the face, from
-$S - I$ along the ray or from its inner neighbour, and an x1 face (spherical polar, cubed sphere) takes
-flux and momentum from the light at the face. Each direction is carried there from the upstream
-centre and traced back from the downstream one; the two agree in one dimension at any depth, and
-their mean is second order where the light varies sideways. A beam's edge and an opaque cell keep the
-upstream value.
-
 **Time integration.** The scheme is second-order accurate in time. The hydrodynamics is
 AthenaK's explicit two-stage integrator (`rk2`); the radiation and the gas-radiation exchange
 are implicit, with a two-stage implicit Runge-Kutta method (Alexander's SDIRK2, the only tableau). The two
@@ -590,32 +578,6 @@ thin the other is and vanishes between equal cells. `face_donor_both = true` wei
 cells of a face by their half ranges of rays instead of choosing the donor by the sign of the
 net flux. Both are off by default. Test:
 `face_surface`.
-
-`face_in = true` (off by default, on in the four production decks) corrects the light that a *thin*
-cell sends into a thick neighbour. Without it the neighbour receives the mean intensity at the thin cell's centre.
-But some of those rays entered the thin cell through a side that it shares with another thick cell,
-as in the corner of a staircase that a curved opaque body makes on the grid, and they carry that
-cell's source, not the centre value. With `face_in` these rays are followed to the face:
-
-$$
-H_f = H_{\rm thin} + C_f \sum_d w_d\,\mu_d \sum_b p_b\,C_b\,(S_b - I_d),
-$$
-
-with $p_b$ the share of the face that direction $d$ reaches through side $b$, $S_b$ the source of the
-thick cell there, and $C$ a smooth contrast that is 0 between cells of equal depth and 1 for a thick
-cell beside a thin one. Nothing changes in a laterally uniform medium. Total radiation energy of two
-glowing opaque spheres in 3-D, over the exact value (run on GPUs):
-
-| optical depth per cell | without | with `face_in` |
-|---|---|---|
-| 15.6 | 1.105 | 1.002 |
-| 1560 | 1.129 | 1.026 |
-
-The correction enters the face flux as a source, the light that crosses the thin cell, and not as a
-share of the cell's own energy; so it is second order in time (test `order_face_in`, beside an opaque
-sphere: 1.98, 1.99, 1.99 from 32 to 512 steps). The key costs 6 more numbers per cell in the closure
-and in each of its three stored copies. The correction is in the restart file, and a restart may
-switch it on or off.
 
 On the cubed sphere the cell centres are skewed about a lateral
 face: only the normal pressure's drop, the one in the face's energy flux, goes by depth, the

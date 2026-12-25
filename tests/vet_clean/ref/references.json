@@ -1529,34 +1529,22 @@
  },
  "geo_clump_cart": {
   "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: 0.67 to 1.1 of the exact light round a glowing body without face_in, up to 1.26 inside it at half an optical depth a cell. The bounds are physics, not what is measured",
-  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
-   "E_on": 1.05,
-   "E_off": 1.05,
-   "inside_on": 1.05,
-   "inside_off": 1.05,
-   "front_on": 1.1,
-   "front_off": 1.1,
-   "side_on": 1.1,
-   "side_off": 1.1,
-   "diag_on": 1.1,
-   "diag_off": 1.1,
-   "L1_on": 0.1,
-   "L1_off": 0.1,
-   "star_on": 0.001,
-   "star_off": 0.001
+   "E": 1.05,
+   "inside": 1.05,
+   "front": 1.1,
+   "side": 1.1,
+   "diag": 1.1,
+   "L1": 0.1,
+   "star": 0.001
   },
   "min": {
-   "E_on": 0.95,
-   "E_off": 0.95,
-   "inside_on": 0.95,
-   "inside_off": 0.95,
-   "front_on": 0.9,
-   "front_off": 0.9,
-   "side_on": 0.9,
-   "side_off": 0.9,
-   "diag_on": 0.9,
-   "diag_off": 0.9
+   "E": 0.95,
+   "inside": 0.95,
+   "front": 0.9,
+   "side": 0.9,
+   "diag": 0.9
   }
  },
  "geo_time_cart": {
@@ -1762,34 +1750,22 @@
   }
  },
  "geo_clump_sp": {
-  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
-   "E_on": 1.05,
-   "E_off": 1.05,
-   "inside_on": 1.05,
-   "inside_off": 1.05,
-   "front_on": 1.1,
-   "front_off": 1.1,
-   "side_on": 1.1,
-   "side_off": 1.1,
-   "diag_on": 1.1,
-   "diag_off": 1.1,
-   "L1_on": 0.1,
-   "L1_off": 0.1,
-   "star_on": 0.001,
-   "star_off": 0.001
+   "E": 1.05,
+   "inside": 1.05,
+   "front": 1.1,
+   "side": 1.1,
+   "diag": 1.1,
+   "L1": 0.1,
+   "star": 0.001
   },
   "min": {
-   "E_on": 0.95,
-   "E_off": 0.95,
-   "inside_on": 0.95,
-   "inside_off": 0.95,
-   "front_on": 0.9,
-   "front_off": 0.9,
-   "side_on": 0.9,
-   "side_off": 0.9,
-   "diag_on": 0.9,
-   "diag_off": 0.9
+   "E": 0.95,
+   "inside": 0.95,
+   "front": 0.9,
+   "side": 0.9,
+   "diag": 0.9
   }
  },
  "geo_time_sp": {
@@ -1853,34 +1829,22 @@
  "geo_clump_cs": {
   "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, FAIL / FAIL; bounds unchanged, they are physics): E_off [0.9901, 0.9602, 0.9671, 1.0978]; E_on [0.99, 0.959, 0.957, 1.0006]; L1_off [0.0732, 0.0744, 0.0729, 0.1209]; L1_on [0.0732, 0.0746, 0.0731, 0.0729]; diag_off [1.0063, 0.9793, 0.9915, 1.1301]; diag_on [1.0062, 0.9777, 0.9775, 0.9999]; front_off [1.0389, 0.9852, 0.9627, 1.0477]; front_on [1.0389, 0.9852, 0.962, 1.0317]; inside_off [1.0202, 1.0184, 1.007, 0.999]; inside_on [1.0202, 1.0187, 1.0084, 1.0003]; side_off [0.9251, 0.9051, 0.9117, 1.0326]; side_on [0.9251, 0.9045, 0.9055, 0.9734]; star_off 1.274e-05; star_on 1.263e-05",
   "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: 0.86 to 1.1 of the exact light round a glowing body without face_in. The bounds are physics, not what is measured",
-  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
-   "E_on": 1.05,
-   "E_off": 1.05,
-   "inside_on": 1.05,
-   "inside_off": 1.05,
-   "front_on": 1.1,
-   "front_off": 1.1,
-   "side_on": 1.1,
-   "side_off": 1.1,
-   "diag_on": 1.1,
-   "diag_off": 1.1,
-   "L1_on": 0.1,
-   "L1_off": 0.1,
-   "star_on": 0.001,
-   "star_off": 0.001
+   "E": 1.05,
+   "inside": 1.05,
+   "front": 1.1,
+   "side": 1.1,
+   "diag": 1.1,
+   "L1": 0.1,
+   "star": 0.001
   },
   "min": {
-   "E_on": 0.95,
-   "E_off": 0.95,
-   "inside_on": 0.95,
-   "inside_off": 0.95,
-   "front_on": 0.9,
-   "front_off": 0.9,
-   "side_on": 0.9,
-   "side_off": 0.9,
-   "diag_on": 0.9,
-   "diag_off": 0.9
+   "E": 0.95,
+   "inside": 0.95,
+   "front": 0.9,
+   "side": 0.9,
+   "diag": 0.9
   }
  },
  "geo_time_cs": {
@@ -1941,9 +1905,9 @@
   }
  },
  "star_face_light": {
-  "_about": "a balanced stellar surface on coarse cells, ray_slope on: a cell's flux, which drives the gas, is the mean of its faces'",
+  "_about": "a balanced stellar surface on coarse cells: a cell's flux, which drives the gas, is the mean of its faces'",
   "max": {
-   "dF_on": 0.01
+   "dF": 0.01
   }
  },
  "star_layer_sp": {
@@ -2029,16 +1993,6 @@
   },
   "equal": {
    "layer": true
-  }
- },
- "order_face_in": {
-  "_about": "second order in time is required of every part of the scheme; no E floor raises. FAILS on e4eff16aa (-0.01 0.68 0.10): open, face_in is off in the launch decks",
-  "min": {
-   "order": 1.9,
-   "acts": 0.05
-  },
-  "equal": {
-   "raises": 0
   }
  },
  "restart_packed": {

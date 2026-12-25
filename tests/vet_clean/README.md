@@ -75,7 +75,6 @@ is a FAIL with the path of its `run.log`.
 | `kinematic_visc` | `inputs/hydro/viscosity` | viscosity in kinematic gas (`rsolver = advect`), `<hydro>` and `<mhd>`: a velocity jump that spreads, against the error function at 64, 128, 256 cells; the same with a density jump moving at v_x = 1, the step halved three times (Cartesian only: viscosity has no curvilinear form) | order >= 1.9 in space and in time, v_x kept to 1e-12 |
 | `order_star_column` | `star_small` | a star column with cell noise and the damping layer, lateral merging off, 8 steps at dt, dt/2, dt/4, dt/8 from one state: v_r, F_r, E, T in the layer (cells 4 - 7), in the star above it (16 - 47) and around the surface (reported only) (needs `--star-exe`) | order >= 1.9 at both pairs in the layer and in the star |
 | `order_star_column_cs` | `star3d_cs_small` | the same on the cubed sphere (6 ranks), a seed of 1 % over the whole star, lateral groups 8, 4, 2 cells wide as one cell of the radiation solve (`merge_lat_one`) | order >= 1.9 at both pairs: v_r, F, E, T in the layer and in the star, v_r at the wall and above the change of the groups; OPEN: E at the wall and in cells 12 - 14 |
-| `order_face_in` | `geo_objects` | the time ladder of `face_in` itself beside an opaque sphere (14 depths a cell), 32 to 512 steps | order >= 1.9, no E floor raise, `face_in` takes >= 5 % of the thin gas's light |
 | `order_thick`, `order_space_mid` | `deckD` | cells halved at a fixed time step: 10 / 5 / 2.5 optical depths per cell, and 1 / 0.5 / 0.25 | `order_thick` >= 1.9 (E, F_r, T); `order_space_mid` >= 1.0 |
 | `order_mhd` | `mhd_wave` | the fast wave of `mhd_radwave` (P_rad/P_gas 1, along x1, 32 cells) under `<mhd>`, time step T/64 ... T/512: x = 1e-6 (exchange stiffness z 2.9 ... 0.36; E at the solve tolerance, reported), and x = 100 (stiff) and x = 1 with Ohmic and ambipolar diffusion, explicit in the stages and (`_rkg`) by the Strang RKG super-steps around the step (full only) | order of the finest pair of v_x, B_t (and E of the stiff arms) >= 1.7; errors within 5 % of the reference |
 | `order_stiff` | `wave_cart` | radiation-acoustic wave in the trapped regime (x = 100, P_rad/P_gas 1), time step T/64 ... T/512, tight solves (`TIGHT`: `newton_conv_max` 1e-12, `newton_tol` 1e-13, `solver_tol` 1e-14; full only) | order of the last two pairs >= 1.9; errors within 5 % of the reference |
@@ -209,7 +208,7 @@ from the Cartesian result at the same resolution. **A test that misses its bound
 
 | test | deck | what | criterion |
 |---|---|---|---|
-| `geo_clump_*` | `geo_objects` | steady light of a glowing sphere in near-vacuum, 0.5, 1, 2 and 20 optical depths a cell, without (`_off`) and with (`_on`) `face_in`: E over the exact light in all thin cells within 2 radii, in front (along x1), beside and diagonally, inside (reported); `star`: the same with the gas coupled, which on sp runs the solver branch compiled for the stars (`UseSphArgs`) | E within 5 %, each direction within 10 %, L1 <= 0.1, `star` <= 1e-3 |
+| `geo_clump_*` | `geo_objects` | steady light of a glowing sphere in near-vacuum, 0.5, 1, 2 and 20 optical depths a cell: E over the exact light in all thin cells within 2 radii, in front (along x1), beside and diagonally, inside (reported); `star`: the same with the gas coupled, which on sp runs the solver branch compiled for the stars (`UseSphArgs`) | E within 5 %, each direction within 10 %, L1 <= 0.1, `star` <= 1e-3 |
 | `geo_time_*` | `geo_objects` | an opaque and a half-opaque sphere switched on, c dt / dx = 0.93 ... 0.06 at a fixed grid | order >= 1.9 at every pair |
 | `geo_shadow_*` | `geo_objects` | a glowing and a cold opaque sphere in line along x1 and along a lateral axis | light in the shade within 25 % of the exact, L1 <= 0.1 |
 | `geo_crossing_*` | `geo_objects` | the light of two spheres crossing at right angles | E within 5 % of the exact sum, L1 <= 0.1. `cart` and `cs` are RED, known: the crossing itself is linear to 2 %, but each sphere alone is wrong, with light along x1 1.2 x exact (cart, cs) and lateral light 0.65 x on cart (`ray_walk` off). See references.json |
@@ -222,18 +221,18 @@ from the Cartesian result at the same resolution. **A test that misses its bound
 | `geo_ranks_own` | `geo_objects` | the same on a wedge 0.5 rad wide in phi (no multiple of the rays' spacing), one MeshBlock across it, its own neighbour, two along theta: 2 ranks against 1 | bitwise |
 | `geo_shadow_spw` | `geo_objects` | `geo_shadow_sp` on a 90 deg wedge | as `geo_shadow` |
 | `geo_steady_*` | `geo_pulse` | thin gas at rest with a lateral pattern of density and temperature, settled at two time steps; some faces carry c E | E the same to 1e-7 of its mean; at least one face at the bound |
-| `star_face_light` | `star_small` | the light of a balanced stellar surface on cells of about one optical depth, `ray_slope` on and off (needs `--star-exe`) | a cell's flux, which drives the gas, is the mean of its two faces' to 1 % at optical depths 10 to 0.1 (on) |
+| `star_face_light` | `star_small` | the light of a balanced stellar surface on cells of about one optical depth (needs `--star-exe`) | a cell's flux, which drives the gas, is the mean of its two faces' to 1 % at optical depths 10 to 0.1 |
 | `star_layer_sp`, `star_layer_cs` | `star_small`, `star3d_cs_small` | a star at rest with the damping layer inside and (sp) in cells attached below the inner wall, from the balanced start; restart (needs `--star-exe`) | v <= 1e-4 of the sound speed, L constant to 1e-3 (cs: 1e-2, 1e-2); restart identical |
 
 What exists on which grid ("-": no test; "n/a": meaningless there):
 
 | physics | Cartesian | spherical polar | cubed sphere |
 |---|---|---|---|
-| light of opaque / half-opaque bodies, `face_in` | `geo_clump_cart`, `idort_cylinder` | `geo_clump_sp` | `geo_clump_cs` |
+| light of opaque / half-opaque bodies | `geo_clump_cart`, `idort_cylinder` | `geo_clump_sp` | `geo_clump_cs` |
 | shadow, crossing beams | `shadow`, `idort_shadow*`, `idort_beams`, `geo_*_cart` | `geo_shadow_sp`, `geo_crossing_sp` | `geo_shadow_cs`, `geo_crossing_cs` |
 | order in time, smooth | `order_stiff`, `geo_time_w_cart` | `order_time*`, `order_steady*`, `order_thin_shell`, `geo_time_w_sp` | `geo_time_w_cs` |
 | order in time, a star | n/a | `order_star_column` | `order_star_column_cs` |
-| order in time beside a body | `geo_time_cart`, `order_face_in` | `geo_time_sp` | `geo_time_cs` |
+| order in time beside a body | `geo_time_cart` | `geo_time_sp` | `geo_time_cs` |
 | order in space, thick | `geo_thick_cart` | `order_thick` (radial structure only), `geo_thick_sp` | `geo_thick_cs` |
 | diffusion, advected diffusion | `diffusion`, `advect_pulse`, `geo_pulse_cart` | `geo_pulse_sp` | `geo_pulse_cs` |
 | 2:1 layers | `layer_rays`, `geo_pulse_cart` | `layer_*`, `geo_pulse_sp` | `layer_*`, `geo_pulse_cs` |
@@ -241,21 +240,6 @@ What exists on which grid ("-": no test; "n/a": meaningless there):
 | envelope at rest (WB) | `cart_stretch` | `wb_sp`, `wb_ext` | `wb_cs` |
 | damping layer, attached cells | n/a | `star_layer_sp` | `star_layer_cs` (inside only) |
 | gas flowing over the pole | n/a | - | n/a |
-
-`geo_time_*`, `geo_shadow_*` and `geo_crossing_*` run with `face_in` on, as the launch decks;
-`--keys rad_vet/face_in=false` switches it off. Measured on 33c5a55f5, before `face_in` became a
-source of the face flux (the orders of `geo_time_*` below are cured since), **with `face_in` on** (float and
-double the same where not said): **pass** `geo_thick_*`,
-`geo_pulse_*`, `geo_crossing_sp`, `star_layer_sp`. **Fail**: `geo_clump_*` (E 0.67-0.98 of the
-exact light on `cart`, 0.82-0.98 `sp`, 0.82-0.94 `cs`; worst beside the sphere), `geo_shadow_*`
-(light in the shade `cart` 2.06 / 0.63, `sp` 1.46 / 1.79, `cs` 2.52 / 3.07 of the exact),
-`geo_crossing_cart` 0.92, `geo_crossing_cs` 1.13, and `geo_time_*` beside the opaque sphere
-(last order `cart` 1.08 float, `sp` 0.87, `cs` 1.05 float: `face_in`; without it 1.9-2.0). In double
-`geo_time_cart` passes (2.18), but at finer steps than the test's the order falls there too. The
-spheres are 3 to 4 cells across on purpose. The `sp` shadow and crossing numbers of that list
-are of the 90 deg wedge, where light that re-enters through the periodic walls makes most of the
-deepest shade; the tests now run the full sphere, which has no such walls (on e4eff16aa, `face_in`
-off: shade 3.00 / 1.70, crossing 1.06, all FAIL).
 
 A spherical-polar run whose rays and moments have different theta walls
 (`rad_vet/vet_gd_theta_wall` against `mesh/ix2_bc`, `ox2_bc`) prints a `CLEAN WARNING`. `deckD` had

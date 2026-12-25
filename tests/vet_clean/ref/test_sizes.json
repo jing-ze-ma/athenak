@@ -559,11 +559,6 @@
   "cpus": 4,
   "mem_gb": 4
  },
- "order_face_in": {
-  "wall": 136,
-  "cpus": 4,
-  "mem_gb": 4
- },
  "order_fref": {
   "wall": 226,
   "cpus": 24,

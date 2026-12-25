@@ -352,7 +352,7 @@ class RadiationVet {
   void Time2Report();
   int Time2RstNchWant();        // restart channels this run keeps (0 unless sdirk2)
   int Time2RstNch();            // ...and writes (0 unless a slope is stored)
-  bool Time2RstAccept(const int nfile, const int ver, const bool nsf);   // a file's channels fit
+  bool Time2RstAccept(const int nfile, const int ver, const int fl);   // a file's channels fit
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
   int t2_ntd = 0;               // cubed sphere: the I^n channels, after those
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
@@ -677,12 +677,12 @@ class RadiationVet {
   int cln_dbgsum = -1;
   void DbgSums(const char *where);
   int cln_edep = 1;             // the depth of E_k's ghosts (AdvectLight's slopes: 2)
-  bool cln_rslope = false;      // ray_slope
   // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
   // (OldVector from fvc_dsb; RightHandSide's emission factor)
   DvceArray4D<Real> fvc_er;
-  bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
-  bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
+  // a restart file of a run with face_in = true (a key of the former ray sweep): six
+  // channels more per closure record, read past; _ch: how many (RstNq, Time2RstAccept)
+  bool cln_fin_rst = false;
   int cln_fin_ch = 0;
   bool cln_bth = false;         // light falls on an x1 end (a bath, a beam): cln_s holds
   bool cln_bth_rst = false;     //   BathRows' slots; the file holds them; _ch: its channels

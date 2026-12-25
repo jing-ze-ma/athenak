@@ -135,8 +135,7 @@ static const char *var_choice[NOUTPUT_CHOICES] = {
   // (removed, 168)
   "vet_lat",
 
-  // diagnostic: the closure the solves read, cln_s: J (CLN_JR), D11..D23, the six
-  // one-sided face slots (FiSlot) (171)
+  // diagnostic: the closure the solves read, cln_s: J (CLN_JR), D11..D23 (171)
   "vet_cls",
 
   // the curved meshes' (sp, cs) rays: J of the last build (cln_s CLN_JR, E units) (172)

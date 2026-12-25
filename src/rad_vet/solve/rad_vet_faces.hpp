@@ -1443,38 +1443,6 @@ Real CrossCorr(const SA &x, const int dir, const int m, const int k, const int j
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real FaceInSource
-//! \brief face_in's part of the streaming share at an inner face where RayFaceIn's light
-//! N (slot x J of the thin cell) ADDS to what the thin cell sends: w c (N_L - N_R), N
-//! times the thick cell's E/J, so it follows the cells' own light after a dark start (1
-//! when steady).  Where N takes light away, FaceBracket lowers the thin cell's half range
-//! (to 0 at most: a thin cell beside a cold one sends no less than nothing)
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-Real FaceInSource(const SA &x, const int dir, const int m, const int k, const int j,
-                  const int i) {
-  if (!x.fin) return 0.0;
-  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  int sl = 2*dir + 1, sr = 2*dir;
-  if (x.cub) {
-    Real sg = 1.0;
-    sl = CsSlot(x, dir, m, k, j, i, kl, jl, il, false, sg);
-    sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
-  }
-  const int f0 = FiSlot(x.cub);
-  Real nl = fmax(x.cs(m,f0+sl,kl,jl,il), 0.0)*fmax(x.cs(m,CLN_J,kl,jl,il), 0.0);
-  Real nr = fmax(x.cs(m,f0+sr,k,j,i), 0.0)*fmax(x.cs(m,CLN_J,k,j,i), 0.0);
-  auto r = [&](const int kk, const int jj, const int ii) {
-    const Real jr = x.cs(m,CLN_JR,kk,jj,ii);
-    return (jr > 0.0) ? fmin(fmax(x.w(m,CLW_EK,kk,jj,ii), 0.0)/jr, 1.0) : 0.0;
-  };
-  if (nl > 0.0) nl *= r(k, j, i);
-  if (nr > 0.0) nr *= r(kl, jl, il);
-  return (nl == nr) ? 0.0 : FaceW(x, dir, m, k, j, i)*x.c*(nl - nr);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn Real FaceSource
 //! \brief the E-independent face flux: (1-w) theta G (+ lagged terms) inside; the
 //! incoming (beam, bath) or imposed flux on physical boundaries
@@ -1511,13 +1479,12 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     return (dir == 0 && x.bsl >= 0) ? f + EndGiven(x, m, k, j, i, 1) : f;
   }
   // (explicit share of the lagged fluxes, XSplit)
-  const Real fin = FaceInSource(x, dir, m, k, j, i);   // (not split either)
-  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + fin;
+  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i);
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*FaceTheta(x, dir, m, k, j, i);
   const Real cs = CarryShare(x, dir, m, k, j, i, w);   // (the gas's)
-  Real s = fin;   // (the steady diffusion flux, no memory of F)
+  Real s = 0.0;   // (the steady diffusion flux, no memory of F)
   const bool pre = pp && pp->on;
   if (x.feedback && pre) {   // (FacePre's sums: the same expressions as below)
     s += 0.25*th*x.c*pp->bts*pp->sre;
@@ -1591,7 +1558,6 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
   if (IsBoundaryFace(x, dir, m, k, j, i)) {
     ex = sr;
   } else {
-    sr -= FaceInSource(xr, dir, m, k, j, i);   // (FaceSource adds it, unsplit)
     const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
     // (explicit share s of a lagged flux l: outflow at most CLN_MEMUP E_old,donor)
     auto share = [&](const Real l) {

@@ -70,7 +70,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
     for (int n = 0; n < nq; ++n) t += (n < nf && n != CLN_J && CellMoment(n, kb)) ? q[n]
                                                                                   : 0.0;
   }
-  // (face_in, RayFaceIn: 0 in a cell without rays)
+  // (the slots after the moments', FiSlot: 0 in a cell without rays)
   for (int n = nf; n < cs.extent_int(1); ++n) {
     const Real v = (n < nq) ? cell(n) : 0.0;
     cs(m,n,k,j,i) = (rays && sh*qj > 0.0) ? v/qj : 0.0;

@@ -83,14 +83,11 @@ void PgenEarlyDefaults(ParameterInput *pin) {
   if (pin->GetBoolean("problem", "star_ic_balance")) {
     add("problem", "star_ic_balance_t", "newton");
   }
-  // the production decks' choices: a thin cell's light into a thick neighbour at their
-  // face (face_in), a surface on cells of one optical depth (ray_slope), the gas held at
+  // the production decks' choices: the gas held at
   // the floor a wall for the cell below (dfloor_flux_wall), the balance anchored at the
   // column's anchor with live inner ghosts, a_ref from the write-back's cell-row force,
   // the equilibrium march holding the measured acceleration, a merged lateral group one
   // cell of the radiation solve
-  add("rad_vet", "face_in", "true");
-  add("rad_vet", "ray_slope", "true");
   if (pin->GetBoolean("problem", "star_ic_balance") &&
       pin->GetString("problem", "star_ic_balance_t") == "newton") {
     add("problem", "star_ic_balance_pin", "anchor");

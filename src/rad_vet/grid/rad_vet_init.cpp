@@ -72,8 +72,7 @@ void RadiationVet::InitArrays() {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
-    const int nfi = cln_fin ? CLN_NFI : 0;   // (face_in's slots)
-    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi +
+    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
                (cln_bth ? CLN_NBT : 0) + CLN_NSF,
                n3, n2, n1);
   }
@@ -310,7 +309,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.sfo = cln_sfo;
   x.sfs = cln_s.extent_int(1) - CLN_NSF;
   x.kd = cln_kd;
-  x.fin = false;   // (face_in: the rays' own face sums carry it)
   x.bsl = cln_bth ? cln_s.extent_int(1) - CLN_NSF - CLN_NBT : -1;
   // (the rays book the r faces' exact sums, so a thin cell's radial F is their area mean,
   // not c E times the cell's own flux factor F_w/J_w, which carries the rays' cell J

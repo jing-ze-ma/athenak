@@ -4331,7 +4331,7 @@ def t_star_face_light(c):
     """the light of a coarse stellar surface (the balanced start of star_layer_sp, cells
     about one optical depth deep at tau 1): the largest difference between a cell's flux,
     which drives the gas, and the mean of its two faces' energy flux (r^2 F), relative, at
-    optical depths 10 to 0.1; dF_on with rad_vet/ray_slope, dF_off without."""
+    optical depths 10 to 0.1 (dF)."""
     keys = {k: None for k in ('star_ic_profile_file', 'star_ic_profile_rho_thr',
                               'star_ic_profile_seed_group', 'star_ic_profile',
                               'star_ic_profile_gext')}
@@ -4340,24 +4340,21 @@ def t_star_face_light(c):
                                      'star_ic_equil_last_march', 'star_ic_equil_accel')})
     keys.update({'star_ic_balance_t': 'newton', 'star_ic_balance_pin': 'anchor',
                  'star_ic_equil_maxit': 1})
-    out = {}
-    for tag, v in (('on', 'true'), ('off', 'false')):
-        d = star_run(c, tag, dict({
-            'rad_vet/ray_slope': v, 'time/nlim': 1, 'output2/dcycle': 1,
-            'output3/dcycle': 1, 'rad_vet/steady_tol': 1.0e-8,
-            'output8/file_type': 'bin', 'output8/variable': 'vet_face',
-            'output8/bin_double': 'true', 'output8/dcycle': 1},
-            **{'problem/' + k: w for k, w in keys.items()}))
-        e, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
-        f = vett.last_bin(d, 'vet_face')['vet_fx1'].mean((0, 1))
-        xf = h['_x1f'].ravel()
-        r = 0.75*(xf[1:]**4 - xf[:-1]**4)/(xf[1:]**3 - xf[:-1]**3)
-        tau = 0.34*h['dens'].mean((0, 1))*np.diff(xf)
-        tau = np.cumsum(tau[::-1])[::-1] - 0.5*tau
-        lum = f*xf[:-1]**2   # (through the cells' low faces)
-        q = e['vet_f1'].mean((0, 1))[:-1]*r[:-1]**2/(0.5*(lum[1:] + lum[:-1])) - 1.0
-        out['dF_' + tag] = float(np.abs(q[(tau[:-1] > 0.1) & (tau[:-1] < 10.0)]).max())
-    return out
+    d = star_run(c, 'run', dict({
+        'time/nlim': 1, 'output2/dcycle': 1,
+        'output3/dcycle': 1, 'rad_vet/steady_tol': 1.0e-8,
+        'output8/file_type': 'bin', 'output8/variable': 'vet_face',
+        'output8/bin_double': 'true', 'output8/dcycle': 1},
+        **{'problem/' + k: w for k, w in keys.items()}))
+    e, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
+    f = vett.last_bin(d, 'vet_face')['vet_fx1'].mean((0, 1))
+    xf = h['_x1f'].ravel()
+    r = 0.75*(xf[1:]**4 - xf[:-1]**4)/(xf[1:]**3 - xf[:-1]**3)
+    tau = 0.34*h['dens'].mean((0, 1))*np.diff(xf)
+    tau = np.cumsum(tau[::-1])[::-1] - 0.5*tau
+    lum = f*xf[:-1]**2   # (through the cells' low faces)
+    q = e['vet_f1'].mean((0, 1))[:-1]*r[:-1]**2/(0.5*(lum[1:] + lum[:-1])) - 1.0
+    return {'dF': float(np.abs(q[(tau[:-1] > 0.1) & (tau[:-1] < 10.0)]).max())}
 
 
 def t_star_layer(c, g='sp'):
@@ -5351,7 +5348,6 @@ TESTS = [  # name, function, in --quick
     ('cart_stretch', t_cart_stretch, False),
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
-] + [('order_face_in', geotests.order_face_in, False)] + [
     ('tstop20', t_star_stop_n, False),
     ('tstols', t_star_tols, False),
     ('tstols2', functools.partial(t_star_tols, tols=(1e-7, 1e-8, 1e-9, 3e-12), nlim=20),

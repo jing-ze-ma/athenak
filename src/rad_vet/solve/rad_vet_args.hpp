@@ -145,15 +145,13 @@ constexpr int CLN_KP = 39;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 
 constexpr int CLN_KMX = CLN_FH;   // off the cubed sphere: k-^1_b of the x1 outflow (3)
 constexpr int CLN_N = 48;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
-constexpr int CLN_NFI = 6;       // face_in: the half ranges' face correction (FiSlot)
 constexpr int CLN_NBT = 3;       // a bath: the x1 ends' outflow in two parts (BathRows)
 // the last slots of cln_s (SolveArgs::sfs on), what the faces' law reads of the
 // sweep's source beside its moments: S/J, E/J, beta (cs, Cartesian: global
 // axes; sph: the cell's own; 3), dS/dE
 constexpr int CLN_NSF = 6;
-constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBT +
-                       CLN_NSF;   // (the most slots of
-                                                // cln_s: a moment vector's size)
+constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NBT + CLN_NSF;   // (the most slots of cln_s: a
+                                                          // moment vector's size)
 
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
 // after CLN_KMX, in place of the cubed sphere's CLN_FH 3.. and CLN_F1 (not held there)
@@ -166,8 +164,7 @@ inline int NumClosureSlots(const bool cub, const bool kp = false) {
          (kp ? KpSlot(cub) + 9 + (cub ? 9 : 0) : CLN_FH);   // (cs: and k-, CLN_KMC)
 }
 
-// face_in: the first of the CLN_NFI slots after all others, slot 2 q + s: what the cell's
-// half range toward its face s (0 low, 1 high) of family q gains at the face, over J
+// the first slot after the moments': the baths' (CLN_NBT), then the faces' law's (CLN_NSF)
 KOKKOS_INLINE_FUNCTION
 int FiSlot(const bool cub) {return KpSlot(cub) + 9 + (cub ? 9 : 0);}
 
@@ -330,7 +327,6 @@ struct SolveArgs {
                                //   may be empty)
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir)
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
-  bool fin;                    // face_in (FaceBracket)
   int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT
                                // slots (BathRows); -1 none
   bool bkff = false;           // a thin cell's x1 F from its x1 faces
