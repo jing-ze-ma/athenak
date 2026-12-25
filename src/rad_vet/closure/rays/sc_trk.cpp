@@ -1113,6 +1113,12 @@ void RadiationVet::TrkSetup(int i0) {
     const int mlt = 4;   // (the images in the mirrors)
     trk_set[2] = (two > 1.5) ? 0 : -1;
     trk_set[3] = mlt*std::max(1, static_cast<int>(lround(2.0*M_PI/(trk_ang*nf*mlt))));
+    // Where the shells are so many that fewer azimuths than the least, mlt, would do, the same
+    // count of azimuths a cell sees comes from lines in fewer columns (trk::Rungs::col)
+    // (TEST TRK_COL=0: this rule; n: n; without: a line in every column)
+    if (std::getenv("TRK_COL") != nullptr && atoi(std::getenv("TRK_COL")) == 0) {
+      for (rg.col = 1; 2*rg.col*2.0*M_PI <= mlt*trk_ang*nf; ) {rg.col *= 2;}
+    }
   }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   // Every rank makes its share of the lines to count their crossings and forgets them; a
@@ -1740,11 +1746,12 @@ void RadiationVet::TrkSetup(int i0) {
                 "of change; for light fronts (shock breakout) take ray_trk_old = 3\n");
   }
   if (D.me == 0) {
-    std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d) from shell %d up, "
+    std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d, columns 1 in %d) from shell "
+                "%d up, "
                 "%d lines, %zu segments x %d lanes, %d leaves on %d ranks (%d a node); rank 0: %zu "
                 "segments, %d batches (%.2f GB light), %zu open tallies of %.2f GB, "
                 "sampled/true volume %.4f .. %.4f; shell-mean light %s\n", trk_set[0],
-                trk_set[1], trk_set[2], trk_set[3], i0, nlg,
+                trk_set[1], trk_set[2], trk_set[3], rg.col, i0, nlg,
                 nsg, n3, D.ng, D.nr, D.np, ns, D.nb,
                 D.nq*sizeof(Real)/1.0e9, D.us.size(),
                 D.nu*sizeof(Real)/1.0e9, r0, r1,
