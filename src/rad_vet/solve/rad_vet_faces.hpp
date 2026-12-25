@@ -1165,34 +1165,6 @@ int TransSide(const SA &x, const int b, const int m, const int k, const int j,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void CsSeamCoef
-//! \brief cubed sphere: the seam ghost's P - P0 as c0 P0 + c1 P1 + c2 P2 (cells 0, si,
-//! 2 si in panel, P = D_n E): second-order extrapolant, d = (4 P1 - 3 P0 - P2)/2 clamped
-//! to [0, 2 (P1 - P0)] where E^n is rough (CLN_SEAM_SMOOTH); the clamp case from E^n
-//! keeps the operator linear over the step
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-void CsSeamCoef(const SA &x, const int n, const int q, const int m,
-                const int k, const int j, const int i, const int si, Real c[3]) {
-  const int dk = (q == 2)*si, dj = (q == 1)*si, di = (q == 0)*si;
-  auto p = [&](const int o) {
-    return x.cs(m,n,k+o*dk,j+o*dj,i+o*di)*x.w(m,CLW_EO,k+o*dk,j+o*dj,i+o*di);
-  };
-  const Real s1 = p(1) - p(0), d = 0.5*(4.0*p(1) - 3.0*p(0) - p(2));
-  const Real lo = fmin(0.0, 2.0*s1), hi = fmax(0.0, 2.0*s1);
-  // (only where E^n is not smooth: a second difference past CLN_SEAM_SMOOTH of the
-  // least E^n of the three; a smooth extremum keeps the second-order extrapolant)
-  auto eo = [&](const int o) {return fabs(x.w(m,CLW_EO,k+o*dk,j+o*dj,i+o*di));};
-  const bool rough = fabs(p(2) - 2.0*p(1) + p(0)) >
-                     CLN_SEAM_SMOOTH*fmin(eo(0), fmin(eo(1), eo(2)));
-  const bool cl = rough && (d < lo || d > hi), z = (s1 > 0.0) ? (d < lo) : (d > hi);
-  c[0] = !cl ? 2.0 : (z ? -1.0 : 3.0);   // (d: P1 - 2 d; d = 0: P1; d = 2 s1: P1 - 4 s1)
-  c[1] = !cl ? -3.0 : (z ? 1.0 : -3.0);
-  c[2] = !cl ? 1.0 : 0.0;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn Real FaceStress
 //! \brief d_b(D_{dir,b} E) at a face (E = work vector e): the normal part from the two
 //! cells (if normal), plus off physical boundaries the transverse part over four cells.

@@ -225,8 +225,6 @@ constexpr int CLF_GC = CLF_DW + 2;    // the thin share's part that the gas carr
 constexpr int CLF_NO = CLF_GC + 1;
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
-constexpr Real CLN_SEAM_SMOOTH = 0.1;   // cs seam extrapolant (CsSeamCoef) clamped only
-                                        // where |second difference| > this x min E^n
 
 // work vectors (array cln_w): CLW_NS shared, then the layout's own
 constexpr int CLW_EO = 0;    // E of the old vector

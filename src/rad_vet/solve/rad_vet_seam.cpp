@@ -181,8 +181,8 @@ void RadiationVet::CsLateralStress(const int e) {
       // doubled (one-sided, TransSide)
       const int vl = TransSide(x, q, m, k, j, i, 0);
       const int vh = TransSide(x, q, m, k, j, i, 1);
-      // a seam side keeps its face, the ghost's P extrapolated in panel, clamped
-      // (CsSeamCoef); an open boundary drops its side, the other's weight doubled
+      // a seam side keeps its face: P from the cells on both sides of the edge; an open
+      // boundary drops its side, the other's weight doubled
       const bool o2 = (vl + vh == 1) && x.mbc(m,2*q+vl) == BoundaryFlag::panel;
       const Real wq = (vl + vh == 2 || o2) ? 0.25 : 0.5;
       // no family past the mesh's dimension
@@ -191,8 +191,8 @@ void RadiationVet::CsLateralStress(const int e) {
         const bool ex = o2 && !TransSide(x, q, m, k, j, i, s > 0);
         if (!ex && !TransSide(x, q, m, k, j, i, s > 0)) continue;
         Real a = wq*s*x.area[q](m,kf,jf,iff);
-        if (!ex) {a *= 2.0*PressShare(x, q, m, kf, jf, iff, s > 0);}
         if (!ex) {   // each component's P(s) - P(0) and the normal once
+          a *= 2.0*PressShare(x, q, m, kf, jf, iff, s > 0);
           Real dp[6], nf[3];
           for (int n = 0; n < 6; ++n) {
             dp[n] = x.cs(m,CLN_D11+n,k+s*dk,j+s*dj,i+s*di)*x.w(m,e,k+s*dk,j+s*dj,i+s*di) -
@@ -204,16 +204,27 @@ void RadiationVet::CsLateralStress(const int e) {
           }
           continue;
         }
+        // a seam face: P between its two cells by the face's own PressShare, on the cells'
+        // line and on the next one along the seam, lam between them (SeamShare: the two
+        // centres lie off the face's centre along it).  Linear in E, no switch; both panels
+        // form the same number.  The next line takes this face's share, not its own: that
+        // line may lie in the halo, where cln_kd is not filled
+        int tk = 0, tj = 0;
+        const Real lam = SeamShare(x, q, m, kf, jf, iff, tk, tj);
+        const Real w0 = PressShare(x, q, m, kf, jf, iff, s > 0);
+        Real dp[6];
+        for (int n = 0; n < 6; ++n) {
+          auto line = [&](const int kk, const int jj) {
+            const Real p = x.cs(m,CLN_D11+n,kk,jj,i)*x.w(m,e,kk,jj,i);
+            return p + w0*(x.cs(m,CLN_D11+n,kk+s*dk,jj+s*dj,i)*
+                           x.w(m,e,kk+s*dk,jj+s*dj,i) - p);
+          };
+          const Real f0 = line(k, j), f1 = (lam > 0.0) ? line(k + tk, j + tj) : f0;
+          dp[n] = (1.0 - lam)*f0 + lam*f1 - p0[n];
+        }
         for (int b = 0; b < 3; ++b) {
           for (int c = 0; c < 3; ++c) {
-            const int n = CLN_D11 + ((b == c) ? b : 2 + b + c);
-            auto p = [&](const int o) {
-              return x.cs(m,n,k+o*dk,j+o*dj,i+o*di)*x.w(m,e,k+o*dk,j+o*dj,i+o*di);
-            };
-            Real cf[3] = {0.0, 0.0, 0.0};
-            if (ex) CsSeamCoef(x, n, q, m, k, j, i, -s, cf);
-            y[b] += a*x.g.At<CLG_N>(m,3*q+c,kf,jf,iff)*(ex ? cf[0]*p(0) + cf[1]*p(-s) +
-                                                         cf[2]*p(-2*s) : p(s) - p(0));
+            y[b] += 2.0*a*x.g.At<CLG_N>(m,3*q+c,kf,jf,iff)*dp[(b == c) ? b : 2 + b + c];
           }
         }
       }
