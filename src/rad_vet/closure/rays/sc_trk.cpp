@@ -4617,13 +4617,16 @@ void RadiationVet::TrkClosure() {
     const Real jm = ut(TRK_J)/iso(TRK_J,c);   // (the shares' float sum taken out)
     // (a moment: the sampled one of I - J, J's exact)
     // (ray_trk_shell: less what the lines add to the shell-mean light's)
-    // (each half range takes off the share of the round star's error that it holds of that
-    // star's light, TrkCommon.  One share for all, the darkest pair's, fell from .04 to .004 in
-    // the clear cells above a star, where next to no light comes back in, with any small change of
-    // that: J 12 % off with the lines' own light right.  The error's J' part by the same shares:
-    // by one mean share a dark half range lost light that it does not have, K below 0.  The shares
-    // are of the light with J' off, as it stays in the moments: of the light before, a dark half
-    // range kept the difference of the two J', K below 0 by 1e-9 to 1e-6 J)
+    // (out- and inward light take off the share of the round star's error that each holds of that
+    // star's light, TrkCommon.  One share for both, the darkest half range's, fell from .04 to
+    // .004 in the clear cells above a star, where next to no light comes back in, with any small
+    // change of that: J 12 % off with the lines' own light right.  The sideways half ranges cut the
+    // same light otherwise: they have the two shares' mean by the star's light, no shares of their
+    // own.  With those (a spotted star's disc) J lost another light than K_rr and H_r did, by 1e-3
+    // J, as much as K_rr - H_r^2/J of a star's narrow light: below 0 in 38900 clear cells.  The
+    // error's J' part by the same shares.  The shares are of the light with J' off, as it stays in
+    // the moments: of the light before, a dark half range kept the difference of the two J', K
+    // below 0 by 1e-9 to 1e-6 J)
     // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
     // so that D's trace is 1 and the flux in thick gas is S's own difference)
     const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
@@ -4631,19 +4634,15 @@ void RadiationVet::TrkClosure() {
     const Real xh = kn ? static_cast<Real>(kt(TRK_X,c)) : 0.0;
     const Real xe = kn ? ke(TRK_X,c)/static_cast<Real>(kc_(c).chi) : 0.0;   // (its lines' J')
     if (kn && TrkCommon(ut(TRK_J), ke(TRK_J,c)) > 0.0) {
-      Real w = 0.0;
-      for (int a = 0; a < 3; ++a) {
-        const int p = TRK_KP + 4*a, z = (a == 0) ? TRK_KM : TRK_K + a - 1;
-        const Real gp = ke(p,c), gm_ = (a == 0) ? ke(z,c) : ke(z,c) - gp;
-        const Real kp = kt(p,c), km_ = (a == 0) ? kt(z,c) : kt(z,c) - kp;
-        sh_[a][0] = fmax(TrkCommon(ut(p) - xj/6.0, gp - xe/6.0), 0.0);
-        sh_[a][1] = fmax(TrkCommon(((a == 0) ? ut(z) : ut(z) - ut(p)) - xj/6.0, gm_ - xe/6.0),
-                         0.0);
-        ck[a] = sh_[a][0]*(kp - xh/6.0) + sh_[a][1]*(km_ - xh/6.0);
-        b += sh_[a][0]*gp + sh_[a][1]*gm_;
-        w += gp + gm_;
+      const Real gp = ke(TRK_KP,c), gm_ = ke(TRK_KM,c);
+      sh_[0][0] = fmax(TrkCommon(ut(TRK_KP) - xj/6.0, gp - xe/6.0), 0.0);
+      sh_[0][1] = fmax(TrkCommon(ut(TRK_KM) - xj/6.0, gm_ - xe/6.0), 0.0);
+      b = (gp + gm_ > 0.0) ? (sh_[0][0]*gp + sh_[0][1]*gm_)/(gp + gm_) : 0.0;
+      ck[0] = sh_[0][0]*(kt(TRK_KP,c) - xh/6.0) + sh_[0][1]*(kt(TRK_KM,c) - xh/6.0);
+      for (int a = 1; a < 3; ++a) {
+        sh_[a][0] = sh_[a][1] = b;
+        ck[a] = b*(kt(TRK_K+a-1,c) - xh/3.0);
       }
-      b = (w > 0.0) ? b/w : 0.0;
     }
     // (what a moment loses of the star's error)
     auto off = [&](const int s) {
