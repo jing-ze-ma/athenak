@@ -152,7 +152,11 @@ struct LineShare {
 //! rep: the latest set c's cell moments instead (all: its face sums too)
 //! rat (Sizes): the light's size s and what is measured in it apart.
 //! s: J for the cell's moments, itself for CLN_JR, a face sum's |momentum flux| for its
-//! four (one value from both sides of the face).  The ratios to s go on their lines (at the
+//! four (one value from both sides of the face), the weaker of H+_1 and H-_1 for itself and
+//! its stress (measured in J the light that comes in through clear gas, 1e-9 to 1e-6 of it,
+//! went below 0 where it left by half in a step, and held 80 shells of a star back; the
+//! stronger one is nearly all of J there, and K >= H H/J has no room for a course of its own).
+//! The ratios to s go on their lines (at the
 //! share sh).  s falls as s_b (s_b/s_a)^w, the course of light that leaves (> 0 however
 //! fast it falls; on the raw line it goes through 0 where it loses half in a step, and
 //! every ratio to it with it), and rises on its line (the power would square the jump of a
@@ -166,16 +170,19 @@ struct MomentLine {
   bool rep = false, all = false;
   LineShare sh = {};
   bool rat = false;
-  Real zr[8] = {}, zf[8] = {};   // (of each size s: s_b/s_a, s/s_b)
+  int hw = CLN_HM;                 // (the weaker radial half range's slot)
+  Real zr[9] = {}, zf[9] = {};     // (of each size s: s_b/s_a, s/s_b)
 
   // the size slot n is measured in: the cell's J 0, CLN_JR 1, the face sums' 2 ..
   KOKKOS_INLINE_FUNCTION int Size(const int n) const {
+    const int k1 = (hw == CLN_HP) ? kb : ((kb == CLN_KP) ? CLN_KMC : CLN_KMX);
+    if (n == hw || (n >= k1 && n < k1 + 3)) return 8;
     if (CellMoment(n, kb)) return 0;
     return (n == CLN_JR) ? 1 : 2 + (n - ((n < CLN_JR) ? CLN_F2 : CLN_F2 + 1))/4;
   }
   KOKKOS_INLINE_FUNCTION void Weight(const Real v) {
     w = v;
-    for (int z = 0; rat && z < 8; ++z) {
+    for (int z = 0; rat && z < 9; ++z) {
       zf[z] = (zr[z] < 1.0) ? pow(zr[z], w) : 1.0 + w*(1.0 - 1.0/zr[z]);
     }
   }
@@ -185,6 +192,10 @@ struct MomentLine {
       zr[z] = (sa > 0.0 && sb > 0.0) ? sb/sa : 1.0;   // (dark at one of the times: the line)
     };
     set(0, a(m,CLN_J,k,j,i), b(m,CLN_J,k,j,i));
+    hw = (fabs(Real(b(m,CLN_HP,k,j,i))) < fabs(Real(b(m,CLN_HM,k,j,i)))) ? CLN_HP : CLN_HM;
+    const Real wa = fabs(Real(a(m,hw,k,j,i))), wb = fabs(Real(b(m,hw,k,j,i)));
+    set(8, wa, wb);
+    if (wa > 0.0 && !(wb > 0.0)) zr[8] = 0.0;   // (gone)
     zr[1] = 1.0;
     if (ns > CLN_JR) set(1, a(m,CLN_JR,k,j,i), b(m,CLN_JR,k,j,i));
     auto p = [&](const HistArr5D &c, const int n) {

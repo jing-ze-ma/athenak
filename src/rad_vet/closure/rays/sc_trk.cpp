@@ -4862,7 +4862,7 @@ void RadiationVet::TrkTdInit() {
   const TrkCells ce = D.ce;
   const bool rf = HrTdFileFits();
   if (pmy_pack->pmesh->ncycle > 0 && !rf && trk_old != 0 && D.me == 0) {
-    std::printf("<rad_vet> NOTE ray_trk: the restart file has no old light of these lines, "
+    std::printf("<rad_vet> NOTE ray_trk: the restart file has no I^n of these lines, "
                 "they start from the restart state\n");
   }
   if (trk_old == 0) {   // (static lines: none held)

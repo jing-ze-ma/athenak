@@ -993,7 +993,8 @@ bool RadiationVet::ClosureRedo() {
     const int n1 = (n < CLN_HP) ? CLN_HP : ((n < CLN_C1) ? CLN_C1 : CLN_J + 1);
     Real s = 0.0;
     for (int t = n0; t < n1; ++t) s = fmax(s, rn[t][1]);
-    s = fmax(rn[n][1], 1.0e-8*s);
+    // (one scale for K's components, one for H+-'s: over its own max one that is zero by
+    // symmetry is its round-off over itself)
     if (s > 0.0) d = fmax(d, rn[n][0]/s);
     sc[n] = (s > 0.0) ? 1.0/s : 0.0;
   }
