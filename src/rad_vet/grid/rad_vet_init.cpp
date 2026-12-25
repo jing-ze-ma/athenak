@@ -493,21 +493,6 @@ void RadiationVet::MemArenaRemake(const int64_t need) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::MemArenaRestored
-//! \brief after a checkpoint of an arena at [lo, hi) is put back: the arrays that are part
-//! of a checkpointed struct, over the present arena (DtRetry moves the others itself)
-
-void RadiationVet::MemArenaRestored(const Real *lo, const Real *hi) {
-  auto in = [&](const Real *p) {return p != nullptr && p >= lo && p < hi;};
-  if (lo == marena.data()) {return;}
-  if (pmy_pack->phydro == nullptr) {return;}
-  auto &p = pmy_pack->phydro->dual.pre;
-  if (in(p.data())) {
-    p = DvceArray5D<Real>(marena.data() + (p.data() - lo), p.layout());
-  }
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::MemArenaSeal
 //! \brief called by every DtRetry::Save before it copies; the first call after the
 //! first build moves cln_w.o into the arena (copied, rebound), then seals it

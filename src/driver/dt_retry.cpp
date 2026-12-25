@@ -117,8 +117,11 @@ void ArenaRange(const radvet::RadiationVet *vet, const std::pair<const Real *,
   g_arena_h0 = reinterpret_cast<const char *>(was.second);
 }
 
-// a View of the checkpoint as it is now: one in the mem_arena at its place in the present one
-template <class V> V Present(const V &o) {
+// a View of the checkpoint as it is now: one in the mem_arena at its place in the present one.
+// told: it was bound into the present one since (ArenaMoved).  The addresses do not say so: a
+// grown arena is allocated after the old one is freed and may lie over its addresses
+template <class V> V Present(const V &o, const bool told) {
+  if (told) {return o;}
   if constexpr (std::is_same_v<typename V::non_const_value_type, Real> &&
                 std::is_same_v<typename V::memory_space, DevMemSpace>) {
     const char *d = reinterpret_cast<const char *>(o.data());
@@ -144,12 +147,22 @@ template <class T>
 struct ValEntry : public Entry {
   T *p;
   Holder<T> c;
+  bool told = false;   // (ArenaMoved since the checkpoint)
   explicit ValEntry(T *pp) : p(pp) {}
-  void Save() override {Assign(c.x, *p);}
-  void Restore() override {Assign(*p, c.x);}
+  void Save() override {
+    Assign(c.x, *p);
+    told = false;
+  }
+  void Restore() override {
+    Assign(*p, c.x);
+    if constexpr (std::is_same_v<T, fluid::DualEnergy>) {p->pre = Present(c.x.pre, told);}
+  }
   void Moved(const void *a) override {
     if constexpr (std::is_same_v<T, fluid::DualEnergy>) {
-      if (a == &p->pre && c.x.pre.data() != nullptr) {c.x.pre = p->pre;}
+      if (a == &p->pre && c.x.pre.data() != nullptr) {
+        c.x.pre = p->pre;
+        told = true;
+      }
     } else if constexpr (std::is_same_v<T, std::vector<DvceArray5D<Real>>>) {
       // (cln_mg)
       for (std::size_t q = 0; q < std::min(p->size(), c.x.size()); ++q) {
@@ -176,6 +189,7 @@ struct ViewEntry : public Entry {
   Clone clone;
   HClone hclone;
   bool deep, have = false;
+  bool told = false;     // orig bound anew since the checkpoint (ArenaMoved)
   bool host = false;     // dt_retry_host
   bool onhost = false;   // this Save's copy is in hclone
   // a View with a write generation counter (every writer bumps it) skips
@@ -202,6 +216,7 @@ struct ViewEntry : public Entry {
     return true;
   }
   void Save() override {
+    told = false;
     onreg = (reg != nullptr && deep);
     if (onreg) {
       orig = *p;
@@ -261,7 +276,7 @@ struct ViewEntry : public Entry {
     have = true;
   }
   void Restore() override {
-    const T to = Present(orig);
+    const T to = Present(orig, told);
     bool moved = (p->data() != to.data());
     for (int r = 0; r < static_cast<int>(T::rank) && !moved; ++r) {
       moved = (p->extent(r) != to.extent(r));
@@ -289,7 +304,10 @@ struct ViewEntry : public Entry {
   }
   bool OnHost() const override {return have && onhost;}
   void Moved(const void *a) override {
-    if (a == p && orig.data() != nullptr) {orig = *p;}
+    if (a == p && orig.data() != nullptr) {
+      orig = *p;
+      told = true;
+    }
   }
   void SetGen(const std::int64_t *g) override {gen = g;}
   void SetSkip(const bool *s) override {skip = s;}
@@ -777,7 +795,6 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   hostpump::Finish();
   ArenaRange(vet, arena_);
   for (auto &e : ent_) {e->Restore();}
-  vet->MemArenaRestored(arena_.first, arena_.second);
   Kokkos::fence();
   vet->DtRetryAfterRestore();
   // (vkick_be_retry bookkeeping); set after the put-back, which

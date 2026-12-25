@@ -1114,7 +1114,6 @@ class RadiationVet {
   std::pair<const Real *, const Real *> MemArenaRange() const {
     return {marena.data(), marena.data() + marena.extent(0)};
   }
-  void MemArenaRestored(const Real *lo, const Real *hi);
   void MemArenaSeal();
   void BindWorkVecs();   // cln_w.o, .s at the first solve (mem_arena)
   // the geometry of a theta-periodic seam's ghost rows is that of their images (SeamImage)
