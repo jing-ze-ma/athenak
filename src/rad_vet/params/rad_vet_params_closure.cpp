@@ -87,7 +87,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // the lines (rays/sc_trk.cpp): ray_trk_nc, _npsi, _nta the line set, ray_trk_store GB
     // of light per batch, ray_trk_leaves the runs of lines added as a tree (>= the ranks)
     if (pin->DoesParameterExist("rad_vet","ray_trk_ang")) {
-      trk_angn = true;
       trk_ang = pin->GetReal("rad_vet","ray_trk_ang");
     }
     {

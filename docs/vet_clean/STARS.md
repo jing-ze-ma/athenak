@@ -232,8 +232,8 @@ defaults are safe for any star; the decks name what is chosen for theirs.
 | hot stars (m35mms, m35zams, bsg) | `prod/m35mms`, `prod/m35zams`, `prod/bsg`, `star_m35mms`, `star_bsg` | 0.3 | 12 x 8 = 96 (default) | 3 |
 | red supergiant | `star3d_cs`, `docs/vet_clean/migrate/rsg_prod` | 0.3 | 24 x 8 = 192 (`ray_trk_nc = 24`, `ray_trk_npsi = 8`) | not named (0) |
 
-- `ray_trk_ang` is the angle between the lines a cell sees near its horizon. Name it: the default
-  (2 pi/192 = 0.033) is nine times finer, and every price below is for 0.3.
+- `ray_trk_ang` is the angle between the lines a cell sees near its horizon: 0.3 is the
+  default, and every price below is for it.
 - `ray_trk_past = 3` walks the lines once for the light of the old steps and keeps the change since the
   step before as 3 parts a stretch. On one H200 a step of m35mms, bsg and m35zams takes 8.8, 11.2 and
   8.5 % less time than with 0; E of m35mms is then 1.5e-5 rms off (7e-6 with 0; halving the step
@@ -247,5 +247,5 @@ defaults are safe for any star; the decks name what is chosen for theirs.
   12 quiet steps the luminosity at the top is the same to 1e-6; longer runs have not been compared.
   `ray_trk_past` then has no effect.
 
-`prod/t9l62` and `star_t9l62` name `ray_trk_ang = 0.3` alone: their fine grids need it to start.
+`prod/t9l62` and `star_t9l62` name `ray_trk_ang = 0.3` alone.
 `star3d_cs_small` (the tests' star) and `star3d_sp` name none of these.

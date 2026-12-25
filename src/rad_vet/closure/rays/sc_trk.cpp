@@ -1098,13 +1098,6 @@ void RadiationVet::TrkSetup(int i0) {
   M.wt[0] = wt[0]; M.wt[1] = wt[1];
   if (box) {TrkBoxSet();}
   if (!box) {
-    const Real x = log(M.rf[M.n1]/M.rf[0])/M.n1;   // (the shells' mean dr/r)
-    if (!trk_angn && sqrt(4.0*x) < 0.2) {
-      TrkFatal("the " + std::to_string(M.n1) + " shells are thin (dr/r = " +
-               std::to_string(x) + "): name the angle between the lines, rad_vet/ray_trk_ang "
-               "(0.3 on a star; the default 2 pi/192 is for coarse test meshes and would not "
-               "fit in the memory here)");
-    }
     trk_set[2] = trk_nta;
     if (trk_nta == 0) {
       // As many azimuths that a line stands for the same solid angle in every mesh.  Seen from

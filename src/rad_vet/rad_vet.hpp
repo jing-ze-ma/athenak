@@ -959,9 +959,8 @@ class RadiationVet {
   // angle between the lines a cell sees near its horizon where that is 0 (TrkSetup)
   int trk_set[3] = {12, 8, 0};
   int trk_nta = 0;
-  bool trk_angn = false;  // ray_trk_ang named in the deck
   bool trk_ncn = false;   // ray_trk_nc or _npsi named
-  Real trk_ang = 2.0*M_PI/192.0;
+  Real trk_ang = 0.3;
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
