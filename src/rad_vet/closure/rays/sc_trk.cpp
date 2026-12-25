@@ -2951,12 +2951,11 @@ void TrkHold(TrkData &D, const int m) {
       Real v = 0.0, w = 0.0;
       int X = x_(j);
       for (int i = s_(j); i < b; ++i) {
-        const Real f = sg(i).len;
         const int n = TrkLen(sg(i).len, xu);
         const Real z = 2*(X + n) - e_(j);
         X += 2*n;
-        v += f;
-        w += f*z*z;
+        v += n;
+        w += n*z*z;
       }
       v_(j) = static_cast<float>(1.0/v);
       w_(j) = (b - s_(j) > 1 && w > 0.0) ? static_cast<float>(1.0/w) : 0.0f;
@@ -3693,10 +3692,9 @@ void RadiationVet::TrkHoldTo(const int m) {
         float e0 = 0.0f, e1 = 0.0f;
         for (int i = s; i < se; ++i) {
           if (j + 1 < up && as(j+1) == i) {++j;}
-          const float f = sg(i).len;
-          const int n = TrkLen(f, xu);
+          const int n = TrkLen(sg(i).len, xu);
           const int64_t r = wa*aq(j).p + o;
-          const float y = (aq(j).p < nu) ? f*Kokkos::fma(u(r + nh),
+          const float y = (aq(j).p < nu) ? static_cast<float>(n)*Kokkos::fma(u(r + nh),
                           static_cast<float>(2*(X + n) - ae(j)), u(r)) : 0.0f;
           e0 += y;
           e1 = Kokkos::fma(y, static_cast<float>(2*(X + n) - be(k)), e1);

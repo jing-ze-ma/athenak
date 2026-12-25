@@ -964,7 +964,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (GW >= TRK_WALL) {v[0] = im - sx;} else {v[0] = im;}
       v += n3 + c.k;
       if constexpr (TD) {
-        const float le = c.l*de;   // (its change: from Em it would have lost Em's last digits)
+        // (its change: from Em it would have lost Em's last digits.  By the whole-number length
+        // that z is made of, TrkPts: by the length itself a lag that is the same everywhere got
+        // a slope, 1e-8 of it)
+        const float le = static_cast<float>(c.j)*de;
         Le += le;
         Lz = Kokkos::fma(le, off(), Lz);
         // (or where the way ends in it, at the ray cut. Once: lac may be la0, whose stretch is

@@ -125,8 +125,9 @@ struct TrkPts {
   int64_t a0 = 0, na = 0;       // this rank's first one of all, how many
   DvceArray1D<int> p0, s;       // line: its first; its first segment
   DvceArray1D<int> x, e;        // twice where it begins; four times its middle
-  DvceArray1D<float> v, w;      // 1/sum(len), 1/sum(len z^2) of its crossings (0: only one), z
-                                // four times the way from its middle to the crossing's
+  DvceArray1D<float> v, w;      // 1/sum(n), 1/sum(n z^2) of its crossings (0: only one), n
+                                // TrkLen, z four times the way from its middle to the
+                                // crossing's in the same units: sum(n z) = 0
   DvceArray1D<TrkSpan> q;
   std::vector<int> up;          // shell: how many reach it or a higher one (n1 + 1)
   int Up(const int ic) const {return up[std::min<size_t>(ic, up.size() - 1)];}
