@@ -530,7 +530,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
 //! its F from its faces' energy fluxes (HrRow: x1 faces under x.bkff, MeanOfFaces),
 //! F(t^{n+1}) had the light carried by it: first order in time.  After the write-back
 //! (the gas has its force): F less the thin share's part of what the stage's slip beyond
-//! s2 carries, E (CarryShare) and P v (FaceCross's slip part; no seam: x1 faces on cs).
+//! s2 carries, E (CarryShare) and P v (FaceCross's slip part; no seam: x1 faces on cs), of
+//! the lines' share the light emitted in the half cells, S/3 (TrkFaceLevel's slip).
 //! 0 < w < 1: the row is an equation in time, F' = -L F + l T, and the stages' held slips
 //! are right in its sum.  For T linear in time F is ahead by dt g (.5-g) y/(1+g^2 y),
 //! y = L dt, times T': per step, T's part of stage 2 times g y/(1 + g y) removes it.
@@ -543,6 +544,7 @@ void RadiationVet::SlipOwnTime() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nc = (x.cub || !x.rfl) ? 1 : x.nf;
   const Real q = 1.0/(c_light*c_light*dt_sub);
+  const bool lvl = trk_lvl > 0;
   auto o = ScratchView<DvceArray5D<Real>>("cln_slipo", cln_slip.extent_int(0),
                cln_slip.extent_int(1), cln_slip.extent_int(2), cln_slip.extent_int(3),
                cln_slip.extent_int(4));
@@ -587,6 +589,11 @@ void RadiationVet::SlipOwnTime() {
                         x.w(m,CLW_GS,kf-(c == 2),jf-(c == 1),l-(c == 0))*pr*e(0);
         f[s] = (CarryShare(x, c, m, kf, jf, l, wf)*ee +
                 CarryShare(x, c, m, kf, jf, l, wf, true)*pf)*o(m,c,kf,jf,l);
+        if (lvl && wf > 0.0) {   // (TrkFaceLevel's S per J, here per the E that took it)
+          const Real sl = x.cs(m,x.sfs,kf-(c == 2),jf-(c == 1),l-(c == 0));
+          const Real sm = fmax(sl, 0.0)*e(-1) + fmax(x.cs(m,x.sfs,kf,jf,l), 0.0)*e(0);
+          f[s] += wf*x.fc[c](m,CLF_GC,kf,jf,l)*sm/6.0*o(m,c,kf,jf,l);
+        }
       }
       d[c] = (a[0]*f[0] + a[1]*f[1])/(a[0] + a[1]);
       if (w < 1.0) {   // (T's weight in HrRow's blend times the row's own rate's)
