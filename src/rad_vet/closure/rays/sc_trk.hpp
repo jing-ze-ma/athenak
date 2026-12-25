@@ -918,6 +918,9 @@ struct TrkData {
   // the same star, one lane, on lines of its own, a tangent family at every shell (TRK_REF):
   // its tallies' shell means are what a round star's cells get (none: mn's)
   std::shared_ptr<TrkData> mr;
+  // (mr's) the lag of each state of the cells that is held; the first step's
+  std::vector<std::pair<RayArr5D, DvceArray1D<float>>> ol;
+  DvceArray1D<float> o0;
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not of second order in time (TrkOldMix), whose

@@ -1849,6 +1849,11 @@ void RadiationVet::TrkSetup(int i0) {
     if (ref != nullptr) {
       D.mr = ref;
       ref->nq = D.nq;   // (one lane's light, in the same store)
+      if (trk_old != 0) {
+        if (!trk_wall) {TrkFatal("TRK_REF: old light with ray_trk_wall only");}
+        TrkHold(*ref, 0);
+        ref->nh = 1;
+      }
       ref->rgc = -1;
       for (int e = 0; e < 2; ++e) {D.hin[e] = rhin[e]/D.w;}
     }
@@ -3377,7 +3382,11 @@ DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   if (!x.is_allocated()) {return o;}
   for (auto &p : trk_lags) {
     const bool own = SameLight(p.first, x);
-    if (!own && p.first.use_count() < 2) {   // (its memory, if it is the right size)
+    int in = 1;   // (this list, and that of TrkData::mr)
+    for (int q = 0; trk->mr != nullptr && q < static_cast<int>(trk->mr->ol.size()); ++q) {
+      in += SameLight(trk->mr->ol[q].first, p.first);
+    }
+    if (!own && p.first.use_count() <= in) {   // (its memory, if it is the right size)
       if (make && p.second.size() == n) {o = p.second;}
       continue;
     }
@@ -3402,6 +3411,23 @@ DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
     o = DvceArray1D<float>("trk_lag", n);
   }
   trk_lags.push_back({x, o, trk->ic, P.m});
+  return o;
+}
+
+// the same on the lines of TrkData::mr, every crossing's own: few enough that all states' stay
+static DvceArray1D<float> TrkRefLag(TrkData &R, const RayArr5D &x, const bool make) {
+  DvceArray1D<float> o;
+  if (!x.is_allocated()) {return o;}
+  auto &v = R.ol;
+  v.erase(std::remove_if(v.begin(), v.end(), [&](const std::pair<RayArr5D, DvceArray1D<float>> &p) {
+    const bool own = SameLight(p.first, x);
+    if (own && !make) {o = p.second;}
+    return own ? make : p.first.use_count() < 2;
+  }), v.end());
+  if (make) {
+    o = DvceArray1D<float>("trk_rlag", 4*static_cast<size_t>(R.pt.n)*R.nh);
+    v.push_back({x, o});
+  }
   return o;
 }
 
@@ -3605,6 +3631,11 @@ void RadiationVet::TrkRedo(const bool save) {
     auto e = TrkLag(vgd_tds, false);
     trk_0l = HostArray1D<float>("trk_0l", e.size());
     Kokkos::deep_copy(trk_0l, e);
+    if (trk->mr != nullptr) {
+      auto r = TrkRefLag(*trk->mr, vgd_tds, false);
+      trk->mr->o0 = DvceArray1D<float>("trk_rlag0", r.size());
+      Kokkos::deep_copy(trk->mr->o0, r);
+    }
     return;
   }
   trk_lags.clear();
@@ -3621,6 +3652,14 @@ void RadiationVet::TrkRedo(const bool save) {
     // (all rows, of a restart file: of an unknown cut)
     const bool all = (e.size() == 4*static_cast<size_t>(trk->pt.n)*trk->nh);
     trk_lags.push_back({vgd_tds, e, all ? 0 : trk_0[1], trk->pt.m});
+  }
+  if (trk->mr != nullptr) {
+    TrkData &R = *trk->mr;
+    R.ol.clear();
+    if (R.o0.size() > 0) {
+      auto r = TrkRefLag(R, vgd_tds, true);
+      Kokkos::deep_copy(r, R.o0);
+    }
   }
   TrkCut(*trk, trk_0[1]);
   if (cln_rcut_on) {
@@ -3824,6 +3863,17 @@ bool RadiationVet::TrkLagNew() {
       TrkRanges(M);
       for (int q = 0; q < M.nb; ++q) {TrkWalkOn(M, dop, true, q, false);}
       M.rest = false;
+      if (D.mr != nullptr) {
+        TrkData &R = *D.mr;
+        R.la0 = R.la1 = DvceArray1D<float>();
+        R.lac = TrkRefLag(R, x, true);
+        R.loc = false;
+        R.rest = true;
+        TrkTurns(R, dop, true);
+        TrkRanges(R);
+        for (int q = 0; q < R.nb; ++q) {TrkWalkOn(R, dop, true, q, false);}
+        R.rest = false;
+      }
     }
     D.rest = false;
   };
@@ -3915,7 +3965,7 @@ void RadiationVet::TrkPass() {
   D.loc = trk_old != 0 && vgd_tdloc && vgd_tdf && !cln_insteady;
   size_t part = 0;   // (to the host before a batch)
   if (trk_old != 0) {
-    for (TrkData *p : {&D, D.mn.get()}) {
+    for (TrkData *p : {&D, D.mn.get(), D.mr.get()}) {
       if (p != nullptr) {p->la0 = p->la1 = p->lac = DvceArray1D<float>();}
     }
     const bool old = vgd_tdq != 0.0 && !vgd_tdf && !cln_insteady;
@@ -3943,14 +3993,18 @@ void RadiationVet::TrkPass() {
       N.la0 = D.la0; N.la1 = D.la1; N.lac = D.lac;
       N.loc = D.loc;
     }
+    if (D.mr != nullptr) {   // (its own lines' lags, never written over: TrkRefLag)
+      TrkData &R = *D.mr;
+      if (old) {R.la0 = TrkRefLag(R, two ? vgd_tdp : vgd_tds, false);}
+      R.la1 = two ? TrkRefLag(R, vgd_tds, false) : R.la0;
+      if (put && (vgd_tdq != 0.0 || D.loc)) {R.lac = TrkRefLag(R, trk_cur, true);}
+      R.loc = D.loc;
+    }
   }
   const bool dop = ScDop(), td = trk_old != 0 && (vgd_tdq != 0.0 || D.loc);
   TrkTurns(D, dop, td);
   if (D.mn != nullptr) {TrkTurns(*D.mn, dop, td);}   // (before the count of the crossings)
-  if (D.mr != nullptr) {
-    if (trk_old != 0) {TrkFatal("TRK_REF: static lines only so far (ray_trk_old = 0)");}
-    TrkTurns(*D.mr, dop, td);
-  }
+  if (D.mr != nullptr) {TrkTurns(*D.mr, dop, td);}
   DvceArray1D<Real> own;   // (dbg_lay_book)
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
