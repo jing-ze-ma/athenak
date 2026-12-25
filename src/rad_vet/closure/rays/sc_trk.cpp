@@ -4630,7 +4630,7 @@ void RadiationVet::TrkClosure() {
         lo[1] = fmin(lo[1], sg*y);
         y -= xk*TrkEven(s);
         lo[2] = fmin(lo[2], sg*y);
-        if (kn) {y -= b*kt(s,c);}
+        if (kn) {y -= off(s);}
         lo[3] = fmin(lo[3], sg*y);
       }
       const Real d = static_cast<Real>(sc(t).chi)*2.0*hr(gi);
