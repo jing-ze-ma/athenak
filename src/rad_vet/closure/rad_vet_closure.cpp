@@ -596,10 +596,10 @@ void RadiationVet::TraceRays() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RaysNoBath
 //! \brief light falls on an x1 end: the steady light of the same state without it, for the
-//! outflow per J of the end cells that the cells alone send, h_c = H_c/J_c (cln_bcf).
-//! Summed as such, not as a difference: under a strong bath the cells' light is a small
-//! rest.  The build leaves nothing else: its closure has an array of its own, old light is
-//! neither read nor kept
+//! outflow per J of the end cells that the cells alone send, h_c = H_c/J_c, and J_c
+//! (cln_bcf).  Summed as such, not as a difference: under a strong bath the cells' light
+//! is a small rest.  The build leaves nothing else: its closure has an array of its own,
+//! old light is neither read nor kept
 
 void RadiationVet::RaysNoBath() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -621,7 +621,7 @@ void RadiationVet::RaysNoBath() {
   ScBuild();
   TrkClosure();
   if (cln_bcf.extent_int(0) != nmb) {
-    RV_REALLOC(cln_bcf, nmb, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng, 2);
+    RV_REALLOC(cln_bcf, nmb, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng, 4);
   }
   auto bc = cln_bcf;
   SolveArgs x = MakeArgs();
@@ -632,6 +632,7 @@ void RadiationVet::RaysNoBath() {
     const bool on = IsBoundaryFace(x, 0, m, k, j, i + s) && IsOpenFace(x, m, s) &&
                     x.cs(m,CLN_J,k,j,i) > 0.0;
     bc(m,k,j,s) = on ? EndOut(x, 0, m, k, j, i + s, s) : 0.0;
+    bc(m,k,j,2+s) = on ? x.cs(m,CLN_J,k,j,i) : 0.0;
   });
   Kokkos::deep_copy(cln_ccnt, cc);
   cln_s = cs0;
@@ -651,13 +652,21 @@ void RadiationVet::RaysNoBath() {
 //!   H = H_b + h_c (E - J_b),   h_c = (H - H_b)/(J - J_b),
 //! H_b, J_b the incident light that goes straight through (it does not follow the cells'
 //! E), J the end cell's.  As one ratio, H/J E, the share of incident light in H and J
-//! differs, the ratio carried on in time answers a change of E with the wrong sign, and on
-//! steps many times a light-crossing it grows (thin cells, bath >> flux).  Without a bath
-//! this is H/J E.  Stored: h_c (RaysNoBath) and (H - h_c J)/J, the closure's moments in time
-//! and in the restart files; H the row's own at E = J.  The rays may hold light at the far
-//! end before the cells do (static rays: at once): of the part that does not follow E no
-//! more leaves than has arrived, the share min(E/J, 1), carried on in time as the moments
-//! are and cut to 0 .. 1 (EndGiven)
+//! differs, the ratio carried on in time answers a change of E with the wrong sign, and
+//! on steps many times a light-crossing it grows (thin cells, bath >> flux).  Without a
+//! bath this is H/J E.  Only the share a = J_c/J of the light at the end, what the cells
+//! alone send (RaysNoBath), answers E so; the rest leaves with E as it goes, at r = H/J:
+//! the outflow per E is h = r + a (h_c - r).  (h_c alone, in a beam through clear gas,
+//! J_c/J .004: h_c < r/2, every step overshot, E/J .56 1.44 .73 1.24.)  Stored: h and r -
+//! h, the closure's moments in time and in the restart files; H the row's own at E = J.
+//! The rays may hold light at the far end before the cells do (static rays: at once): of
+//! the part that does not follow E no more leaves than has arrived, the share E/J.  Or
+//! the cells hold light that the lines do not (a start's E): what is above J leaves with
+//! the cell's E at the lines' mean ratio H/J (EndOwn).  So at the row's own E the outflow
+//! is H/J E on both sides of E = J, linear in E as the light is, what does not follow E
+//! is at most the lines' own light and E stays > 0. (A share held at 1 above J left E > J
+//! by another law than E < J: E 11 % low beside the open face, order_time_cells.)  Both
+//! in one number carried on in time as the moments are: E/J up to 1, 2 - J/E above (0 .. 2)
 
 void RadiationVet::BathRows() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -672,12 +681,14 @@ void RadiationVet::BathRows() {
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     for (int s = 0; s < 2; ++s) {
       const int i = s ? ie : is;
-      const Real h = bc(m,k,j,s);
-      const bool on = (h != 0.0 && x.cs(m,CLN_J,k,j,i) > 0.0);   // (else the one ratio)
+      const Real jr = x.cs(m,CLN_J,k,j,i);
+      const bool on = (bc(m,k,j,s) != 0.0 && jr > 0.0);   // (else the one ratio)
+      const Real r = on ? EndOut(x, 0, m, k, j, i + s, s) : 0.0;
+      const Real h = on ? r + fmin(bc(m,k,j,2+s)/jr, 1.0)*(bc(m,k,j,s) - r) : 0.0;
       cs(m,b0,k,j,i) = on ? h : 0.0;
-      cs(m,b0+1,k,j,i) = on ? EndOut(x, 0, m, k, j, i + s, s) - h : 0.0;
-      cs(m,b0+2,k,j,i) = on ? fmin(fmax(iw_(m,VET_IW_EN,k,j,i), 0.0)/x.cs(m,CLN_J,k,j,i),
-                                   1.0) : 0.0;
+      cs(m,b0+1,k,j,i) = r - h;
+      const Real e = fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
+      cs(m,b0+2,k,j,i) = !on ? 0.0 : (e > jr) ? 2.0 - jr/e : e/jr;
     }
   });
 }

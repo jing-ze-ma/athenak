@@ -687,7 +687,7 @@ class RadiationVet {
   bool cln_bth = false;         // light falls on an x1 end (a bath, a beam): cln_s holds
   bool cln_bth_rst = false;     //   BathRows' slots; the file holds them; _ch: its channels
   int cln_bth_ch = 0;
-  DvceArray4D<Real> cln_bcf;    // RaysNoBath's end faces (m,k,j,end), read by BathRows
+  DvceArray4D<Real> cln_bcf;    // RaysNoBath's end faces (m,k,j,end; 2 + end: J)
   bool cln_nbon = false;        // in RaysNoBath; cln_nbe: the baths it leaves out (lines
   Real cln_nbe[2] = {0.0, 0.0};   // that move meanwhile take the light with them, TrkMove)
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
