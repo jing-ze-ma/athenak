@@ -475,14 +475,25 @@ inline void StarKtEval(const radvet::VetOpacTab &ot, const std::vector<Real> &d,
 }
 
 // f[i], i0 <= i <= i1: the depth between the centres of a column's cells i-1 and i (rho d, T t)
-// over the sum of their own half cells', by the run's own opacity (VetKirch)
+// over the sum of their own half cells', by the run's own opacity (VetKirch); lo, hi the
+// column's first and last cell with gas of its own (VetRhoPart)
 template <class X>
 void StarKirch(const radvet::RadiationVet *pv, const EOS_Data &eos,
                const std::vector<Real> &d, const std::vector<Real> &t, const X &xf,
-               const X &xv, const int i0, const int i1, std::vector<Real> &f) {
+               const X &xv, const int i0, const int i1, std::vector<Real> &f,
+               const int lo, const int hi) {
   const int n = i1 - i0 + 1;
   if (n < 1) {return;}
-  DvceArray2D<Real> a("star_kirch", n, 7);
+  auto part = [&](const int c) {
+    if (!pv->KirchSlope() || c < lo || c > hi) {return 0.0;}
+    Real s[2] = {0.0, 0.0};
+    const bool l = c > lo && d[c-1] > 0.0 && d[c] > 0.0;
+    const bool u = c < hi && d[c+1] > 0.0 && d[c] > 0.0;
+    if (l) {s[0] = std::log(d[c]/d[c-1])/(xv[c] - xv[c-1]);}
+    if (u) {s[1] = std::log(d[c+1]/d[c])/(xv[c+1] - xv[c]);}
+    return radvet::VetRhoPart(l ? s[0] : s[1], u ? s[1] : s[0]);
+  };
+  DvceArray2D<Real> a("star_kirch", n, 9);
   auto h = Kokkos::create_mirror_view(a);
   for (int q = 0; q < n; ++q) {
     const int i = i0 + q;
@@ -491,13 +502,15 @@ void StarKirch(const radvet::RadiationVet *pv, const EOS_Data &eos,
       h(q,3*e) = std::log(std::fmax(d[c], 1.0e-300));
       h(q,3*e+1) = 4.0*std::log(std::fmax(t[c], 1.0e-300));
       h(q,3*e+2) = d[c]*(e ? xv[i] - xf[i] : xf[i] - xv[i-1]);
+      h(q,7+e) = part(c);
     }
   }
   Kokkos::deep_copy(a, h);
   const radvet::VetKapLaw kap(pv, eos);
   par_for("star_kirch", DevExeSpace(), 0, n-1, KOKKOS_LAMBDA(const int q) {
     const Real k0 = kap(a(q,0), a(q,1)), k1 = kap(a(q,3), a(q,4));
-    a(q,6) = radvet::VetKirch(kap, {a(q,0), a(q,1), k0, k0}, {a(q,3), a(q,4), k1, k1},
+    a(q,6) = radvet::VetKirch(kap, {a(q,0), a(q,1), k0, k0, a(q,7)},
+                              {a(q,3), a(q,4), k1, k1, a(q,8)},
                               a(q,2)*exp(k0), a(q,5)*exp(k1));
   });
   Kokkos::deep_copy(h, a);

@@ -1341,6 +1341,7 @@ class RadiationVet {
   bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF)
   DvceArray5D<Real> cln_kd;  // ray_trk_sf: KirchFaces, over t_L + t_R, by face
   void KirchFaces();
+  bool KirchSlope() const {return trk_sf;}   // (VetKirch with rho's slope)
   void SourceSlope(DvceArray5D<Real> fz);
   int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (cln_sf_rst: the
   bool cln_sf_rst = false;   //   file's)

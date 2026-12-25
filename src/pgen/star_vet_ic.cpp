@@ -540,7 +540,7 @@ void StarIcPost(Mesh *pm) {
     std::vector<Real> fk(kd.size() + 1, 1.0);
     if (pvet->trk_sf) {
       std::vector<Real> g(ie + 1, 1.0);
-      StarKirch(pvet, eos, bd, tc, x1f, x1v, ia, ie, g);
+      StarKirch(pvet, eos, bd, tc, x1f, x1v, ia, ie, g, ia - 2, ie);
       std::copy(g.begin() + ia, g.end(), fk.begin() + 1);
     }
     chg = 0.0;

@@ -1012,7 +1012,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     auto chif = [&](const int i, const Real ki, const Real ku, const bool one = true) {
       if (foar) {
         const Real dl = gx1f[i+1] - gx1v[i], dr = gx1v[i+1] - gx1f[i+1];
-        if (kdf && one) {StarKirch(pvet, eos, bd, tc, gx1f, gx1v, i + 1, i + 1, fkd);}
+        if (kdf && one) {StarKirch(pvet, eos, bd, tc, gx1f, gx1v, i + 1, i + 1, fkd, is, ie);}
         return (bd[i]*ki*dl + bd[i+1]*ku*dr)/(dl + dr)*fkd[i+1];
       }
       const Real hl = gx1f[i+1] - gx1f[i], hr = gx1f[i+2] - gx1f[i+1];
@@ -1058,7 +1058,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
           thermo(i);
         }
         auto hk = kap(is, ia);
-        if (kdf) {StarKirch(pvet, eos, bd, tc, gx1f, gx1v, is + 1, ianc + 1, fkd);}
+        if (kdf) {StarKirch(pvet, eos, bd, tc, gx1f, gx1v, is + 1, ianc + 1, fkd, is, ie);}
         for (int i=is; i<=ianc; ++i) af[i+1] = chif(i, hk(i), hk(i+1), false)*ffc[i+1]/cl;
         af[is] = bd[is]*hk(is)*ffc[is]/cl;
         for (int i=ianc; i>=is; --i) {
@@ -1355,7 +1355,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     std::vector<Real> fw(NW + 1, 1.0);   // (ray_trk_sf: the faces' factors, 1 at the wall)
     if (NW > 0 && pvet->trk_sf) {
       std::vector<Real> g(is + NW + 1, 1.0);
-      StarKirch(pvet, eos, bd, tc, gx1f, gx1v, is + 1, is + NW, g);
+      StarKirch(pvet, eos, bd, tc, gx1f, gx1v, is + 1, is + NW, g, is, ie);
       std::copy(g.begin() + is + 1, g.end(), fw.begin() + 1);
     }
     wchg = 0.0;

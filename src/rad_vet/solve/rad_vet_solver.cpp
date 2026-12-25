@@ -506,6 +506,7 @@ void RadiationVet::KirchFaces() {
   if (cln_kd.extent_int(0) != nmb1 + 1) {
     cln_kd = DvceArray5D<Real>("cln_kd", nmb1 + 1, 3, n3, n2, n1);
   }
+  const bool sl = KirchSlope() && id.ng > 1;
   auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 3, n3, n2, n1);
   auto f = cln_kd;
   FluidRef fl = FluidRef::Get(pmy_pack);
@@ -519,9 +520,9 @@ void RadiationVet::KirchFaces() {
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
     c(m,2,k,j,i) = log(fmax(d, 1.0e-300));
   });
-  GhostFill(c, 0, 3, true);
-  Kokkos::deep_copy(DevExeSpace(), f, 1.0);
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  GhostFill(c, 0, 3, true);   // (two cells deep: the slopes)
+  Kokkos::deep_copy(DevExeSpace(), f, 1.0);
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
@@ -536,8 +537,24 @@ void RadiationVet::KirchFaces() {
       // (the ghosts' opacity is not filled yet: chi from c)
       // (opac is of this T: the opacity in use is the one at (rho, T))
       const Real xl = c(m,0,kl,jl,il), xr = c(m,0,k,j,i), dl = c(m,2,kl,jl,il), dr = c(m,2,k,j,i);
-      f(m,dir,k,j,i) = VetKirch(kap, {dl, c(m,1,kl,jl,il), xl - dl, xl - dl},
-                                {dr, c(m,1,k,j,i), xr - dr, xr - dr}, hw[0]*exp(xl),
+      Real pl = 0.0, pr = 0.0;   // (VetRhoPart; the slopes a length on a stretched x1)
+      if (sl && dl != dr) {
+        const bool g = (dir == 0 && x.geo);
+        const Real e = g ? (dr - dl)/(x.x1v(m,i) - x.x1v(m,i-1)) : dr - dl;
+        Real a = e, b = e;   // (a wall behind the cell: the face's own)
+        if (!IsBoundaryFace(x, dir, m, kl, jl, il)) {
+          a = dl - c(m,2,kl-dk,jl-dj,il-di);
+          if (g) {a /= x.x1v(m,i-1) - x.x1v(m,i-2);}
+        }
+        if (!IsBoundaryFace(x, dir, m, k + dk, j + dj, i + di)) {
+          b = c(m,2,k+dk,j+dj,i+di) - dr;
+          if (g) {b /= x.x1v(m,i+1) - x.x1v(m,i);}
+        }
+        pl = VetRhoPart(a, e);
+        pr = VetRhoPart(e, b);
+      }
+      f(m,dir,k,j,i) = VetKirch(kap, {dl, c(m,1,kl,jl,il), xl - dl, xl - dl, pl},
+                                {dr, c(m,1,k,j,i), xr - dr, xr - dr, pr}, hw[0]*exp(xl),
                                 hw[1]*exp(xr));
     });
   }
