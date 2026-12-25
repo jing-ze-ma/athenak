@@ -82,7 +82,7 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // ccol: the same for the lines from the base: first the lock's places of one direction go to different columns, then the
 // directions
 // fam: one family of tangents for fam shells (the mesh's shells fam q .. on), tangent to the lowest; its weight fills their
-// volume together, a cell's scale does the rest.  mix: the lock's lines of a stratum have a p and an azimuth of their own
+// volume together (at 2/3 of that shell's r^2 it fills it as much as the next), a cell's scale does the rest.  mix: the lock's lines of a stratum have a p and an azimuth of their own
 // (else lock starts of one direction).  Both leave one set for every column
 struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0; double um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
@@ -359,7 +359,7 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
     { for (int k = 0; k < no; ++k) { double c = 0; for (int q = 0; q < nl4; ++q) c += ch(k, tanp(k, q))/nl4; const double w = V[k]/c;
         if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shell %d full of core and inner lines\n", k); std::exit(1); }
         for (int q = 0; q < nl4; ++q) { const double y = tanp(k, q); for (int i = k; i < N; ++i) V[i] -= w/nl4*ch(i, y); } wp[k] = w/(R*R - rc*rc); } }
-    for (int k = 0; fm && k < nt; ++k) { const int i0 = sh(k), i1 = k + 1 < nt ? sh(k+1) : N; const double y = M.rf[i0]*M.rf[i0] + 0.25*(M.rf[i0+1]*M.rf[i0+1] - M.rf[i0]*M.rf[i0]); double v = 0, c = 0; for (int i = i0; i < i1; ++i) { v += V[i]; c += ch(i, y); }
+    for (int k = 0; fm && k < nt; ++k) { const int i0 = sh(k), i1 = k + 1 < nt ? sh(k+1) : N; const double y = M.rf[i0]*M.rf[i0] + 2.0/3*(M.rf[i0+1]*M.rf[i0+1] - M.rf[i0]*M.rf[i0]); double v = 0, c = 0; for (int i = i0; i < i1; ++i) { v += V[i]; c += ch(i, y); }
       const double w = v/c; if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shells %d on are full of core and inner lines\n", i0); std::exit(1); } for (int i = i0; i < N; ++i) V[i] -= w*ch(i, y); yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); }
     for (int k = fm ? nt : no; k < nt; ++k) { const int i = sh(k); const double y0 = M.rf[i]*M.rf[i], y1 = M.rf[i+1]*M.rf[i+1]; double y = 0.5*(y0 + y1);
       if (i + 1 < N) { double lo = y0, hi = y1; for (int t = 0; t < 100; ++t) { y = 0.5*(lo + hi); (ch(i+1, y)*V[i] < V[i+1]*ch(i, y) ? lo : hi) = y; } }
