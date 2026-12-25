@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <utility>
 
 #include "athena.hpp"
@@ -335,6 +336,7 @@ void RadiationVet::ClosureTrend() {
   auto ma = cln_mo, mb = cln_mn, mc = cln_mc;
   auto lc = cln_lc;
   const Real s = (cln_tm - cln_tn)/(cln_tn - cln_tp);
+  constexpr float tiny = std::numeric_limits<float>::min();
   const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
   Real sum = 0.0, nh = 0.0;
   Kokkos::parallel_reduce("cln_trend", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -353,7 +355,10 @@ void RadiationVet::ClosureTrend() {
       }
     }
     const Real r = (d11 > 0.0 && d01 > 0.0) ? fmin(d01/d11, 1.0) : 0.0;
-    lc(m,k,j,i) = static_cast<float>(r*(2.0 - r));
+    // (a share below the floats' normal range is none: the restart file's 5 bytes do not hold
+    // it, and RestartOutput stops at a value that it would change)
+    const float sh = static_cast<float>(r*(2.0 - r));
+    lc(m,k,j,i) = (sh < tiny) ? 0.0f : sh;
     sm += lc(m,k,j,i);
     nz += (d11 > 0.0 && !(d01 > 0.0)) ? 1.0 : 0.0;
   }, sum, nh);
