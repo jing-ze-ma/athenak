@@ -55,7 +55,7 @@ void RadiationVet::HrTdStart() {
 //! \fn void RadiationVet::HrTdRedo
 //! \brief a redo of a restart's first step (dt_retry, stage fallback): the checkpoints
 //! precede its load, so I^{n-1}'s flags (vgd_tdook, vgd_tdot; vgd_tdo is
-//! kept) are the file's again (TrkTdInit): else the redo ran without the one build's BDF2
+//! kept) are the file's again (TrkTdInit): else the redo ran without that
 //! history (cs moving gas, a retried first step: restart 3e5).
 
 void RadiationVet::HrTdRedo() {
@@ -134,60 +134,18 @@ bool RadiationVet::HrTdStage2Ok() const {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::HrTdLateReady
-//! \brief the one build, stage 1: no sweep. Its closure is ClosureExtrap's line
-//! through two t^{n+1} sets (cln_used1), and the BDF2 history I^{n-1} is valid and earlier
+//! \fn void RadiationVet::HrTdRstPrep
+//! \brief a restart's first stage 1 with a file that holds I^n and I^{n-1}: the lines, their
+//! cut and that light from the file, without a walk, before the stage's first pass, which
+//! finds them as the straight run's does
 
-bool RadiationVet::HrTdLateReady() const {
-  // never, each stage sweeps.  With one sweep a step stage 1 took the line through old sets
-  // whatever its own answer was: a memory of past steps, on which a steep front went to and
-  // fro by whole periods of 2, 3, 4 steps
-  return false;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::HrTdLatePrep
-//! \brief the one build, a restart's first stage 1 with a file that holds I^n and
-//! I^{n-1}: the lines, their cut, and I^n, I^{n-1} from the file without a walk, so the
-//! step takes the one build as the straight run does
-
-void RadiationVet::HrTdLatePrep() {
+void RadiationVet::HrTdRstPrep() {
   if (vgd_tds.is_allocated() || !HrTdFileFits()) return;
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
   if (!vray_ready) VetRayInit();
   // the file's ray cut (RayCut has not run yet)
   if (cln_rcut_on && cln_init && cln_rcut >= 0) {vray_icut = cln_rcut;}
   TrkTdInit();
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::HrTdLate2
-//! \brief the one build, stage 2: stage 1 did not sweep (no stage-1 stamp of this
-//! step), so stage 2's sweep is the rays' BDF2 step; so is a repeated one (the stage-2
-//! stamp), again from I^n, I^{n-1} (as a stage sweep it would run on from I^{n+1})
-
-bool RadiationVet::HrTdLate2() const {
-  const Mesh *pm = pmy_pack->pmesh;
-  return HrTdLateReady() &&
-         (!(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt) ||
-          (vgd_td2st[0] == pm->time && vgd_td2st[1] == pm->dt));
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::HrTdBdfVec
-//! \brief the one build: the BDF2 step as one sweep, I^{n+1} - dt/a0 R(I^{n+1}) = V,
-//! w = dt/dt_{n-1}, a0 = (1 + 2w)/(1 + w), V = ((1 + w) I^n - w^2/(1 + w) I^{n-1})/a0
-//! in vgd_tdp, q = a0/(c dt); stamps the step
-
-void RadiationVet::HrTdBdfVec() {
-  Mesh *pm = pmy_pack->pmesh;
-  const Real w = pm->dt/(pm->time - vgd_tdot);
-  const Real a0 = (1.0 + 2.0*w)/(1.0 + w);
-  const Real b1 = (1.0 + w)/a0, b2 = w*w/((1.0 + w)*a0);
-  TrkTdVec(true, -b2, b1);
-  vgd_tdq = a0/(c_light*pm->dt);
-  vgd_tdst[0] = pm->time;
-  vgd_tdst[1] = pm->dt;
 }
 
 //----------------------------------------------------------------------------------------
@@ -217,7 +175,7 @@ void RadiationVet::HrTdStage1Vec() {
   vgd_tds2ok = false;
   if (!vgd_tds2) return;
   const Real g = imex_sdirk2::Gamma();
-  TrkTdVec(false, (1.0 - g)/g, (2.0*g - 1.0)/g);
+  TrkTdVec((1.0 - g)/g, (2.0*g - 1.0)/g);
 }
 
 //----------------------------------------------------------------------------------------

@@ -4916,8 +4916,7 @@ void RadiationVet::TrkTdPoison() {
 //! \brief the held states of the cells, of I^n (vgd_tds), one more, x, and the one a build
 //! writes (chi and S: TrkMake).
 //! TrkTdVec: x (vgd_tdp) beside I^n for the second-order build, whose old light V = b0 x +
-//! b1 I^n gives the rates (TrkLoad): x = I^{n-1} (BDF2) or the stage 1 light
-//! (SDIRK2).  TrkTdSpare: where a build writes, never over I^n, x or I^{n-1}: a step tried
+//! b1 I^n gives the rates (TrkLoad): x = the stage 1 light.  TrkTdSpare: where a build writes, never over I^n, x or I^{n-1}: a step tried
 //! again takes the same light.  TrkTdCopy: the last build's light is I^{n+1}
 
 void RadiationVet::TrkTdCopy() {
@@ -4947,15 +4946,10 @@ void RadiationVet::TrkTdSpare() {
   trk_free = f;
 }
 
-void RadiationVet::TrkTdVec(const bool bdf, const Real b0, const Real b1) {
+void RadiationVet::TrkTdVec(const Real b0, const Real b1) {
   if (trk_old == 0) {vgd_tdp = vgd_tds; return;}   // (nothing to combine)
-  if (bdf) {
-    trk_cur = RayArr5D();
-    vgd_tdp = vgd_tdo;
-  } else {
-    vgd_tdp = trk_cur;
-    trk_cur = RayArr5D();
-  }
+  vgd_tdp = trk_cur;
+  trk_cur = RayArr5D();
   trk_b[0] = b0;
   trk_b[1] = b1;
 }
