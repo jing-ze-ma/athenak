@@ -1075,6 +1075,8 @@ void RadiationVet::TrkSetup(int i0) {
     if (rg.fam == 0) {   // (0: by the angle)
       rg.fam = -1;
       rg.fd = SQR(trk_ang)/8.0;
+      // (TEST TRK_CKA: the whole ladder so many times coarser, the edge as its light asks)
+      if (std::getenv("TRK_CKA") != nullptr) {rg.fd *= atof(std::getenv("TRK_CKA"));}
       // the star's edge finer (trk::Edges; TEST TRK_DI: the largest change of light, 0: none)
       trk_fd = rg.fd;
       trk_dI = (std::getenv("TRK_DI") != nullptr) ? atof(std::getenv("TRK_DI")) : 0.25;
