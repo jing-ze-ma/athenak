@@ -531,7 +531,7 @@ void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks'
 }
 
 // the mirrors' entering light from the last pass's exits; its largest change
-Real TrkTurn(TrkData &D, const bool first) {
+Real TrkTurn(TrkData &D, const bool first, const bool lag) {   // (lag: with old light)
   auto eo = D.eo, ei = D.ei, mw = D.mw;
   auto ms = D.ms, md = D.md;
   const TrkCells ce = D.ce;
@@ -552,9 +552,14 @@ Real TrkTurn(TrkData &D, const bool first) {
     d = fmax(d, first ? fabs(x) : fabs(x - ei(e,a)));
     v = fmax(v, fabs(x));
     ei(e,a) = x;
-    for (int q = 1; q < 4; ++q) {   // (its pasts and lag go with it)
+    // (its pasts and lag go with it, and must stay as well: where the static light is there at
+    // once, as in uniform gas, they are not.  Floats, differences of floats of the light's
+    // size: a change of a few of their last digits is none)
+    const Real y = 8*static_cast<Real>(Kokkos::Experimental::epsilon_v<float>)*fabs(x);
+    for (int q = 1; q < 4; ++q) {
       x = 0.0;
       for (int b = 0; b < 3; ++b) {x += mw(e,b)*eo(ms(e,b),q*n3+ce.Lane(a, md(e,b)));}
+      if (lag) {d = fmax(d, (first ? fabs(x) : fabs(x - ei(e,q*n3+a))) - y);}
       ei(e,q*n3+a) = x;
     }
   }, Kokkos::Max<Real>(dm), Kokkos::Max<Real>(vm));
@@ -3803,8 +3808,8 @@ void TrkLagTell(const TrkData &D, const int cyc) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkTurns
-//! \brief passes until the mirrors' light stays, from S each time (so that a restart repeats
-//! them)
+//! \brief passes until the mirrors' light, its pasts and its lag stay, from S each time (so that a
+//! restart repeats them)
 
 void RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td) {
   if (!D.mir[0] && !D.mir[1]) {return;}
@@ -3817,7 +3822,7 @@ void RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td) {
   TrkRanges(D);
   while (!ok && np < npm) {
     for (int b = 0; b < D.nb; ++b) {TrkWalkOn(D, dop, td, b, np == 0);}
-    const Real d = TrkTurn(D, np == 0);
+    const Real d = TrkTurn(D, np == 0, td);
     const Real g = (np > 1 && d0 > 0.0) ? std::min(d/d0, 0.999) : 0.5;
     ok = (np > 0 && d/(1.0 - g) < tol);
     d0 = d;
@@ -3827,6 +3832,7 @@ void RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td) {
     std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
                 pmy_pack->pmesh->ncycle, d0, np);
   }
+  if (std::getenv("TRK_NP") != nullptr) {std::printf("NP %d %.1e\n", np, d0);}
   Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
 }
 
