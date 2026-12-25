@@ -336,7 +336,8 @@ struct WbCell {
         // the cone of the floors: E gives the gas the energy beyond the solve's exchange
         // (rd < 0: a root at tfloor, or the linear solve's E-row residual) only down to
         // max(e_floor, |F|/c); what it keeps, rdl - rd, is taken from the radiation of
-        // the cell's radial column (pfd, as implicit_pos_floor_cons), not from the gas:
+        // the cell's radial column (pfd, as implicit_pos_floor_cons), not from the gas
+        // (which pays only what a column of beams cannot):
         // the gas still gets its root eg (the residual, ~1e-5 E, put on a floor-density
         // gas of eint ~1e-7 E would wipe it to tfloor in a free-streaming halo).  E keeps
         // the beam it carries, F untouched, no momentum
@@ -1066,8 +1067,28 @@ void RadiationVet::WriteBack() {
       }
       return def;
     };
+    // the last payer of a raise of E, where the whole column is at its beam |F|/c or at
+    // e_floor: the cell's own gas above e_min (as the gas raise's chain); du: the energy
+    // the column could not give; returns what is created
+    auto own_gas = [&](const int i, const Real du) {
+      if (!(du > 0.0) || !feedback || x.vzero) return fmax(du, 0.0);
+      Real ef = 0.0, pr, chi_rho, chi_t, cv;
+      if (eos.tfloor > 0.0) {
+        eos.ThermoAt(uh(m,IDN,k,j,i), eos.tfloor, ef, pr, chi_rho, chi_t, cv);
+      }
+      const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
+      const Real ex = ei + x.w(m,CLW_JV,k,j,i) - fmax(ef, pgf*fmax(ei, 0.0));
+      const Real dg = fmin(du/vol(i), fmax(ex, 0.0));
+      uh(m,IEN,k,j,i) -= dg;
+      x.w(m,CLW_JV,k,j,i) -= dg;
+      if (slopes) kk(m,VET_T2_EN,k,j,i) -= dg/h;
+      SlotAdd(psl, VET_POS_FLR_DE, m, k, j, i, dg*vol(i));
+      return fmax(du - dg*vol(i), 0.0);
+    };
     Real mv = 0.0, un = 0.0, gm = 0.0;
-    for (int i = is; i <= ie; ++i) un += fmax(column(i, pfd(m,k,j,i), false, mv), 0.0);
+    for (int i = is; i <= ie; ++i) {
+      un += own_gas(i, column(i, pfd(m,k,j,i), false, mv));
+    }
     if (mv > 0.0) SlotAdd(psl, VET_POS_FLR_MV, m, k, j, 0, mv);
     if (un > 0.0) SlotAdd(psl, VET_POS_FLR_UN, m, k, j, 0, un);
     // implicit_pos_gas_cons: the gas raise E could not cover; what the column cannot give
