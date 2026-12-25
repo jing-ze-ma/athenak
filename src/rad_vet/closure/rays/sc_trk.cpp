@@ -1070,6 +1070,7 @@ void RadiationVet::TrkSetup(int i0) {
   } else if (std::getenv("TRK_ONE") != nullptr) {
     if (std::sscanf(std::getenv("TRK_ONE"), "%d,%d,%d,%d", one, one+1, one+2, one+3) != 4) {TrkFatal("TRK_ONE");}
     rg.fam = one[0]; rg.mix = 1;
+    if (rg.fam == 0) {rg.fam = -1; rg.fd = SQR(trk_ang)/8.0;}   // (0: by the angle)
   }
   if ((rg.col & (rg.col - 1)) || (rg.ccol & (rg.ccol - 1))) {
     TrkFatal("TRK_COL, TRK_CCOL: a power of 2");
@@ -1150,7 +1151,7 @@ void RadiationVet::TrkSetup(int i0) {
       for (rg.col = 1; 2*rg.col*2.0*M_PI <= mlt*trk_ang*nf; ) {rg.col *= 2;}
     }
   }
-  if (rg.fam > 0) {trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];}
+  if (rg.fam != 0) {trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];}
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   // Every rank makes its share of the lines to count their crossings and forgets them; a
   // line's record (trk::Line) is on every rank, its crossings on the one that walks it

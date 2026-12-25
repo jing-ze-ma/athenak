@@ -84,7 +84,7 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // fam: one family of tangents for fam shells (the mesh's shells fam q .. on), tangent to the lowest; its weight fills their
 // volume together (at 2/3 of that shell's r^2 it fills it as much as the next), a cell's scale does the rest.  mix: the lock's lines of a stratum have a p and an azimuth of their own
 // (else lock starts of one direction).  Both leave one set for every column
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0; double um = 0, da = 0, dl = 0;
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0; double fd = 0, um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -328,14 +328,18 @@ void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me,
 template <class M_>
 std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, const Rungs &g_, int me, int nr) {
   const double rc = M.rf[0], R = M.rf[M.n1], om = M.Om();
-  const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm ? fm - g_.base%fm : 0; const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
+  const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm > 0 ? fm - g_.base%fm : 0;
+  // (fam < 0: a family where the ladder R exp(-n fd), the same for any base, has a step, or at every shell where those are thicker)
+  std::vector<int> fs, fn; auto lad = [&](int i) { return (int)floor(log(R/M.rf[i])/g_.fd + 1e-9); };
+  for (int i = 0; fm < 0 && i < M.n1; ++i) if (i == 0 || lad(i) > lad(i+1)) { fs.push_back(i); fn.push_back(lad(i) + (lad(i) == lad(i+1))); }
+  const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm < 0 ? (int)fs.size() : fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = nc*npsi*ncol, Nt = nt*npt*ncol, nl = Nc + Nt;
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
   std::vector<Line> S(nl);
   if (npsi < 4 || npsi%4 || npt < 2 || npt%2 || lock < 1 || nc%lock) { std::fprintf(stderr, "ray_trk: npsi, nta multiples of 4, nc of lock\n"); std::exit(1); }
   std::vector<double> yp(nt), wp(nt);
   // the first no shells have a family of their own, two shells share one above (Rungs::own).  sh: a family's (lower) shell; num: its number on the mesh
-  auto sh = [&](int k) { return fm ? (k ? f1 + (k - 1)*fm : 0) : k < no ? k : no + 2*(k - no); }; auto num = [&](int k) { return fm ? (g_.base + sh(k))/fm : k < no ? g_.base + k : (g_.base + sh(k))/2; };
+  auto sh = [&](int k) { return fm < 0 ? fs[k] : fm ? (k ? f1 + (k - 1)*fm : 0) : k < no ? k : no + 2*(k - no); }; auto num = [&](int k) { return fm < 0 ? fn[k] : fm ? (g_.base + sh(k))/fm : k < no ? g_.base + k : (g_.base + sh(k))/2; };
   const double rh = M.rf[g_.hang], dy = rh*rh*lock/(nc*(npsi/4)); auto width = [&](int ag, int qf) { return std::max(0.0, std::min(dy, rc*rc - dy*(ag*(npsi/4) + qf))); };   // a stratum's in p^2
   auto corep = [&](int ag, int qf) { const int h = npsi/4; if (g_.hang > 0) return (dy*(ag*h + qf) + 0.5*width(ag, qf))/(rc*rc);
     const double ya = rc*rc*lock*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*lock*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
