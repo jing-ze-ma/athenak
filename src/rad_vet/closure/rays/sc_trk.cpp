@@ -3424,7 +3424,7 @@ DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   bool in = false;
   for (auto &p : k) {in = in || SameLight(p.first, x);}
   if (in) {
-    for (auto &p : k) {if (SameLight(p.first, x)) {o = p.second; p.cut = trk->ic;}}
+    for (auto &p : k) {if (SameLight(p.first, x)) {o = p.second;}}
     trk_lags = k;
     Kokkos::deep_copy(o, 0.0f);
     return o;
@@ -3435,7 +3435,7 @@ DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   } else {
     o = DvceArray1D<float>("trk_lag", n);
   }
-  trk_lags.push_back({x, o, trk->ic, P.m});
+  trk_lags.push_back({x, o, P.m});
   return o;
 }
 
@@ -3455,7 +3455,7 @@ DvceArray1D<float> RadiationVet::TrkLagOver() {
     if (SameLight(p.first, trk_cur) || SameLight(p.first, vgd_tds)) {continue;}
     k.push_back(p);
   }
-  k.push_back({trk_cur, o, trk->ic, P.m});
+  k.push_back({trk_cur, o, P.m});
   trk_lags = k;
   return o;
 }
@@ -3507,7 +3507,24 @@ void RadiationVet::TrkHoldTo(const int m) {
   for (auto &p : trk_lags) {
     if (p.m != P.m) {continue;}
     auto u = p.second;
-    const int nu = u.size()/(4*nh), nv = D.pt.Up(p.cut);
+    const int nu = u.size()/(4*nh);
+    // (the rows: up to the last new stretch over an old one that is held.  By the ray cut of
+    // the light, a stretch below it lost what an old one across it had held there, and a lower
+    // cut then found none: not so after a restart, which has all rows)
+    int nv = 0;
+    Kokkos::parallel_reduce("trk_holdn", Kokkos::RangePolicy<DevExeSpace>(0, D.pt.n),
+    KOKKOS_LAMBDA(const int k, int &n) {
+      const int s = bs(k), l = sg(s).l, up = a0(l+1);
+      const int se = (k + 1 < b0(l+1)) ? bs(k+1) : s0(l+1);
+      int a = a0(l), b = up;
+      while (b - a > 1) {
+        const int j = (a + b)/2;
+        if (as(j) <= s) {a = j;} else {b = j;}
+      }
+      for (int j = a; j < up && (j == a || as(j) < se); ++j) {
+        if (aq(j).p < nu) {n = Kokkos::max(n, bq(k).p + 1); return;}
+      }
+    }, Kokkos::Max<int>(nv));
     DvceArray1D<float> v("trk_lag", 4*static_cast<size_t>(nv)*nh);
     Kokkos::parallel_for("trk_holdto", Kokkos::TeamPolicy<DevExeSpace>(D.pt.n, Kokkos::AUTO),
     KOKKOS_LAMBDA(const Kokkos::TeamPolicy<DevExeSpace>::member_type &t) {
@@ -3606,9 +3623,7 @@ void RadiationVet::TrkRedo(const bool save) {
   if (trk_0l.size() > 0) {
     DvceArray1D<float> e("trk_lag", trk_0l.size());
     Kokkos::deep_copy(e, trk_0l);
-    // (all rows, of a restart file: of an unknown cut)
-    const bool all = (e.size() == 4*static_cast<size_t>(trk->pt.n)*trk->nh);
-    trk_lags.push_back({vgd_tds, e, all ? 0 : trk_0[1], trk->pt.m});
+    trk_lags.push_back({vgd_tds, e, trk->pt.m});
   }
   TrkCut(*trk, trk_0[1]);
   if (cln_rcut_on) {
@@ -5040,7 +5055,7 @@ void RadiationVet::TrkLagRead() {
                              Kokkos::IndexType<int64_t>>(0, m),
         KOKKOS_LAMBDA(const int64_t t) {e(pq((c + t)/w).p*w + t % w) = d(t);});
       }
-      trk_lags.push_back({x, e, 0, D.pt.m});   // (all rows: its cut is not in the file)
+      trk_lags.push_back({x, e, D.pt.m});   // (all rows)
     }
     o += nt*z;
   }

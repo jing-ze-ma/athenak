@@ -1020,7 +1020,7 @@ class RadiationVet {
   // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
   Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)
   // (rows: those of the stretches that reach above the ray cut it was made with, TrkPts::up)
-  struct TrkLagOf {RayArr5D first; DvceArray1D<float> second; int cut, m;};
+  struct TrkLagOf {RayArr5D first; DvceArray1D<float> second; int m;};
   std::vector<TrkLagOf> trk_lags;
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
   DvceArray1D<float> TrkLagOver();
