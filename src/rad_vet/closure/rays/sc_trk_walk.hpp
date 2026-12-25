@@ -73,23 +73,39 @@ float TrkSqrt(const float x) {
 // quotients); l: what the ways' lengths count for beside S's changes (S level: no 0/0), alike
 // for both halves
 KOKKOS_INLINE_FUNCTION
-void TrkHalf(const float *g, const TrkReal *ri, const TrkReal *rm, const float *xi,
-             const float *xm, const TrkReal *l, TrkReal &phi, TrkReal &ds) {
-  TrkReal a = 0.0, b = 0.0, s = 0.0;
-  float lo = 1.0e30f, hi = 0.0f;
+void TrkHalves(const float *g, const TrkReal *r0, const TrkReal *r1, const TrkReal *rm,
+               const float *x0, const float *x1, const float *xm, const TrkReal *l,
+               TrkReal &f0, TrkReal &f1, TrkReal &d0, TrkReal &d1) {
+  // (both at once: the middle's side of the faces and its share are the same for the two, and
+  // one division serves both)
+  TrkReal a0 = 0.0, a1 = 0.0, b0 = 0.0, b1 = 0.0, s0 = 0.0, s1 = 0.0;
+  float o0 = 1.0e30f, o1 = 1.0e30f, h0 = 0.0f, h1 = 0.0f;
   for (int d = 0; d < 3; ++d) {
-    const float p = g[2*d + (xi[d] >= 0)], q = g[2*d + (xm[d] >= 0)];
-    const TrkReal pd = p, y = ri[d]*pd - rm[d]*static_cast<TrkReal>(q);
-    a += Kokkos::fabs(ri[d] - rm[d]) + l[d];
-    b += Kokkos::fabs(y) + l[d]*pd;
-    s += y;
-    lo = Kokkos::fmin(lo, Kokkos::fmin(p, q));
-    hi = Kokkos::fmax(hi, Kokkos::fmax(p, q));
+    const float u = g[2*d], v = g[2*d+1];
+    const float q = (xm[d] >= 0) ? v : u, p0 = (x0[d] >= 0) ? v : u, p1 = (x1[d] >= 0) ? v : u;
+    const TrkReal zm = rm[d]*static_cast<TrkReal>(q), e0 = p0, e1 = p1;
+    const TrkReal y0 = r0[d]*e0 - zm, y1 = r1[d]*e1 - zm;   // (0 where nothing changes)
+    a0 += Kokkos::fabs(r0[d] - rm[d]) + l[d];
+    a1 += Kokkos::fabs(r1[d] - rm[d]) + l[d];
+    b0 += Kokkos::fma(l[d], e0, Kokkos::fabs(y0));
+    b1 += Kokkos::fma(l[d], e1, Kokkos::fabs(y1));
+    s0 += y0;
+    s1 += y1;
+    o0 = Kokkos::fmin(o0, Kokkos::fmin(p0, q));
+    o1 = Kokkos::fmin(o1, Kokkos::fmin(p1, q));
+    h0 = Kokkos::fmax(h0, Kokkos::fmax(p0, q));
+    h1 = Kokkos::fmax(h1, Kokkos::fmax(p1, q));
   }
-  const TrkReal c = Kokkos::fmin(Kokkos::fmax(b, a*static_cast<TrkReal>(lo)),
-                                 a*static_cast<TrkReal>(hi));
-  phi = (c > 0.0) ? a*TrkInv(c) : TrkReal(1.0);
-  ds = phi*s;
+  const TrkReal c0 = Kokkos::fmin(Kokkos::fmax(b0, a0*static_cast<TrkReal>(o0)),
+                                  a0*static_cast<TrkReal>(h0));
+  const TrkReal c1 = Kokkos::fmin(Kokkos::fmax(b1, a1*static_cast<TrkReal>(o1)),
+                                  a1*static_cast<TrkReal>(h1));
+  const TrkReal w = c0*c1;
+  const TrkReal i = (w > 0.0) ? TrkInv(w) : TrkReal(0.0);
+  f0 = (w > 0.0) ? a0*c1*i : ((c0 > 0.0) ? a0*TrkInv(c0) : TrkReal(1.0));
+  f1 = (w > 0.0) ? a1*c0*i : ((c1 > 0.0) ? a1*TrkInv(c1) : TrkReal(1.0));
+  d0 = f0*s0;
+  d1 = f1*s1;
 }
 
 // of a depth d: t = e^-d, p = (1 - t)/d and h = (1 - p)/d.  d < .1: the series of h alone
@@ -486,8 +502,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           const TrkReal e = TrkReal(1.0e-9)*Kokkos::fabs(x.s);
           const TrkReal l[3] = {e*Kokkos::fabs(p[0] - r[0]), e*Kokkos::fabs(p[1] - r[1]),
                                 e*Kokkos::fabs(p[2] - r[2])};
-          TrkHalf(f, a, m, p, r, l, o.f1, s1);
-          TrkHalf(f, b, m, q, r, l, o.f2, s2);
+          TrkHalves(f, a, b, m, p, q, r, l, o.f1, o.f2, s1, s2);
           // At its ends S is the shared one, whatever the halves do: the cell across has the
           // same there, or opaque gas would send the step.  What a half's own change of S is
           // short of the way's (two axes with depth factors of their own) lies in the middle,
@@ -517,8 +532,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
               const TrkReal ev = TrkReal(1.0e-9)*Kokkos::fabs(x.s - d0);
               const TrkReal lv[3] = {ev*Kokkos::fabs(p[0] - r[0]), ev*Kokkos::fabs(p[1] - r[1]),
                                      ev*Kokkos::fabs(p[2] - r[2])};
-              TrkHalf(fo, da, dm, p, r, lv, g1, u1);
-              TrkHalf(fo, db, dm, q, r, lv, g2, u2);
+              TrkHalves(fo, da, db, dm, p, q, r, lv, g1, g2, u1, u2);
               const TrkReal vi = Kokkos::fmax(sv + (da[0] + da[1] + da[2]), TrkReal(0.0));
               const TrkReal vt = Kokkos::fmax(sv + (db[0] + db[1] + db[2]), TrkReal(0.0));
               di = static_cast<float>(o.sin - vi);

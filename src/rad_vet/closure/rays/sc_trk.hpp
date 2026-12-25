@@ -885,7 +885,7 @@ struct TrkData {
                                      // until the last TrkWindow), nge
   int nge = 2;                       // numbers; ld: + ln rho, 4 ln T
   bool ld = false;                   // (ray_trk_sf) the walks by dp (as wall)
-  DvceArray1D<float> dp;             // one over the six depth factors of a cell (TrkHalf), a
+  DvceArray1D<float> dp;             // one over the six depth factors of a cell (TrkHalves), a
                                      // slot's lanes side by side as nw's
   DvceArray1D<float> gs;             // with old light instead, for TrkWindow: a cell's rho and T
                                      // now and at the step's two past states
