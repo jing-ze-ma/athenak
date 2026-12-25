@@ -336,7 +336,7 @@ class RadiationVet {
   Real MlatMomentum(const DvceArray5D<Real> &old);
   void MlatSlopes(const DvceArray5D<Real> &k);
   DvceArray5D<Real> t2hs;
-  // K2 (t2k2, t2pf2) and U* live only while the spare moment set's
+  // the one build: K2 (t2k2, t2pf2) and U* live only while the spare moment set's
   // buffer holds nothing (a step's start .. its stage-2 sweep): there if they fit
   bool cln_hsmo = false;   // (t2hs there: ClosureExtrap must shift the sets)
   void StageScratch(const bool hs);   // hs: t2hs, before stage 1; else K2, in it
@@ -801,6 +801,7 @@ class RadiationVet {
   Real cln_tp = 1.0e300;   // cln_mo's time where it is a set the trend may read
   void ClosureTrend();
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
+  Real cln_to = 1.0e300;   // cln_mo's time, from stage 1's line on (1e300: no line)
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:
   // accepted, its HrTdAccept done)
@@ -1069,7 +1070,7 @@ class RadiationVet {
   void TrkTdCopy();
   void TrkTdSpare();
   void TrkTdPoison();
-  void TrkTdVec(const Real b0, const Real b1);
+  void TrkTdVec(const bool bdf, const Real b0, const Real b1);
   // of the last sweep, (m, k, j, i) interior cells, 0-based: fvc_dsb, the mean over the
   // lines of chi (S on them - S of the cell), which the E rows' emission takes up
   DvceArray4D<Real> fvc_dsb;
@@ -1149,11 +1150,17 @@ class RadiationVet {
   // order); its I^{n+1} kept in vgd_tdp until HrTdAccept takes it; vgd_td2st: its (t, dt)
   Real vgd_td2st[2] = {-1.0, -1.0};
   bool HrTdStage2Ok() const;
-  // I^{n-1}, at vgd_tdot: the cells' rates of a build that is no step's (TrkLoad)
-  bool vgd_tdook = false;
+  // one ray build per step:
+  // the one build is stage 2's sweep, the rays BDF2 from I^n, I^{n-1} (vgd_tdo, at
+  // vgd_tdot; HrTdBdfVec) with stage 2's source; stage 1 takes ClosureExtrap's line
+  // through the last two t^{n+1} sets (cln_used1)
+  bool cln_used1 = false, vgd_tdook = false;
   RayArr5D vgd_tdo;
   Real vgd_tdot = -1.0;
-  void HrTdRstPrep();
+  bool HrTdLateReady() const;
+  bool HrTdLate2() const;
+  void HrTdBdfVec();
+  void HrTdLatePrep();
   bool vgd_tds1 = false;  // a stage-1 build: HrTdKeep makes the stage vector
   void HrTdKeep();
   void HrTdStage1Vec();

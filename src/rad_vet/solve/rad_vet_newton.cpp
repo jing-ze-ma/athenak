@@ -176,18 +176,20 @@ SolvePass RadiationVet::PassSetup() {
   SolvePass p;
   // Newton iteration on the gas coupling, Picard passes on the lagged slopes; one linear
   // solve without these.  closure_form = extrap1: the stage-1 solve takes the closure
-  // of its own iterate once (pass cpass), else the step is first order in time; so
+  // of its own first iterate once (pass 1), else the step is first order in time; so
   // does the stage-2 solve (a stage that follows its closure quasi-statically takes the
   // line's O(dt^2) every step: first order), its sweep the rays' stage 2 (I^{n+1}).
   // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
   // TD stage 1 or 2 (ClosureIterate).
   // An SDIRK2 stage iterates without feedback too: the lagged pieces the passes refresh
   // (donor q, nda w, cross flux) at the first iterate left it first order.
-  // Each stage sweeps once, both at the same pass: stage 1's answer, and K1 with it, rests
-  // on this stage's light.  On the line through old sets alone it is a memory of past steps,
-  // on which a steep front goes to and fro by whole periods of 2, 3, 4 steps
-  p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1 ||
-                           (t2_solve == VET_T2S_STAGE2 && HrTdStage2Ok()));
+  const bool l1 = !HrTdLateReady();   // (the one build is stage 2's: no sweep)
+  p.clos1 = cln_extrap && ((t2_solve == VET_T2S_STAGE1 && l1) ||
+                           (t2_solve == VET_T2S_STAGE2 && (HrTdStage2Ok() ||
+                                                           HrTdLate2())));
+  // (a stage 1 that sweeps has no valid line in time: its closure goes as soon as there is
+  // an iterate)
+  p.cpass = (t2_solve == VET_T2S_STAGE1) ? 1 : 2;
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
@@ -322,7 +324,7 @@ void RadiationVet::FirstIterate() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PassClosure
 //! \brief pass p.n: closure, opacities and donor fluxes of the iterate, in the passes
-//! that take them.  There is one sweep a stage, so its state must be the stage's to
+//! that take them.  There is one sweep per step, so its state must be the stage's to
 //! O(dt^2).  Pass 0's is not where gas moves fast (its E row takes the force's work and
 //! the lagged pieces of the first iterate): E, T and F were first order in time there.
 //! One pass follows the sweep's: the pieces lagged in that pass, F's most of
