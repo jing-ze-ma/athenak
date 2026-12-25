@@ -3525,13 +3525,15 @@ void RadiationVet::TrkThin() {
 
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::TrkLower
-//! \brief static lines, a fresh start's first step: has the ray cut fallen below the lines the
-//! try began with?  Two bases have two sets of lines through the gas above (the light between
-//! their radii comes along other ones), so the closure the try took is not that of the lines
-//! it ended with; the first step then begins again on the lower ones
+//! \brief a fresh start's first step: has the ray cut fallen below the lines the try began
+//! with?  Two bases have two sets of lines through the gas above (the light between their
+//! radii comes along other ones), so the closure the try took is not that of the lines it
+//! ended with; the first step then begins again on the lower ones.  (Not if I^0 has a lag:
+//! it lies on the lines it was made on)
 
 bool RadiationVet::TrkLower() {
-  if (trk_old != 0 || trk == nullptr || pmy_pack->pmesh->ncycle != 0) {return false;}
+  if (trk == nullptr || pmy_pack->pmesh->ncycle != 0) {return false;}
+  if (trk_old != 0 && !trk_low0) {return false;}
   const int j0 = (trk_low >= 0) ? trk_low : trk_i00;
   if (j0 < 0 || trk->i0 >= j0) {return false;}
   trk_low = trk_0[0] = trk->i0;
@@ -3557,6 +3559,11 @@ void RadiationVet::TrkRedo(const bool save) {
     auto e = TrkLag(vgd_tds, false);
     trk_0l = HostArray1D<float>("trk_0l", e.size());
     Kokkos::deep_copy(trk_0l, e);
+    bool lag = e.size() > 0;
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &lag, 1, MPI_CXX_BOOL, MPI_LOR, MPI_COMM_WORLD);
+#endif
+    trk_low0 = !lag;
     return;
   }
   trk_lags.clear();
@@ -3902,9 +3909,9 @@ void RadiationVet::TrkPass() {
     TrkRungSet(k);
   }
   if (vgd_slab != 1) {TrkRimMove();}
-  // (the cut near the lines' base, or far above it; static lines: the base a repeated step
-  // began with, the first step the lowest one its tries needed, TrkLower)
-  const bool low = trk_old == 0 && trk_low >= 0 && pmy_pack->pmesh->ncycle == 0;
+  // (the cut near the lines' base, or far above it; the first step the lowest one its tries
+  // needed, TrkLower; static lines: the base a repeated step began with)
+  const bool low = trk_low >= 0 && pmy_pack->pmesh->ncycle == 0;
   const int j0 = low ? trk_low : (trk_old == 0 && trk_i0 >= 0) ? trk_i0 : trk->i0;
   const bool base = (j0 > 0 && vray_icut < j0 + 2) ||
                     (!low && TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1));

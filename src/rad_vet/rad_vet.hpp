@@ -990,6 +990,7 @@ class RadiationVet {
   int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
   int trk_i00 = -1, trk_low = -1;   // that of the run's first lines; the lowest one the
                           // first step's tries needed (TrkLower; in no copy)
+  bool trk_low0 = false;   // I^0 has no lag: the first step can begin on other lines
   // (the lines know the photosphere's rung; a box has no tangents, no ladder of radii)
   bool TrkPhoto() const {return vgd_slab != 1;}
   ParameterInput *pin_trk_ = nullptr;
