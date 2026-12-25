@@ -4420,7 +4420,6 @@ void RadiationVet::TrkClosure() {
     }
   }
   const bool rz = (std::getenv("TRK_RZ") != nullptr);   // (TEST)
-  const bool b2 = kn && (std::getenv("TRK_B2") != nullptr);
   const SolveArgs *px = DevArgs(MakeArgs(), 3);
   auto x3v = pmy_pack->pcoord->x3v;
   const Real ic_ = 1.0/c_light;
@@ -4573,14 +4572,12 @@ void RadiationVet::TrkClosure() {
     const Real jm = ut(TRK_J)/iso(TRK_J,c);   // (the shares' float sum taken out)
     // (a moment: the sampled one of I - J, J's exact)
     // (ray_trk_shell: less what the lines add to the shell-mean light's)
-    // (of the star's light the cell holds what its darkest pair of half ranges does, TrkUniform:
-    // a cell lit from one side took the correction of both)
-    const Real b_ = kn ? TrkCommon(ut(TRK_J), ke(TRK_J,c)) : 0.0;
-    // TEST TRK_B2: each half range takes off its own share of the star's error: in clear gas the
-    // little light that comes back in, darker than the round star's, else held the correction
-    // of all the light back, and the faces took theirs whole
-    Real sh_[3][2] = {}, ck[3] = {0.0, 0.0, 0.0}, bw = 0.0;
-    if (b2 && b_ > 0.0) {
+    // (each half range takes off the share of the round star's error that it holds of that
+    // star's light, TrkCommon.  One share for all, the darkest pair's, fell from .04 to .004 in
+    // the clear cells above a star, where next to no light comes back in, with any small change of
+    // that: J 12 % off with the lines' own light right)
+    Real sh_[3][2] = {}, ck[3] = {0.0, 0.0, 0.0}, b = 0.0;   // (up, down; K's part; J's share)
+    if (kn && TrkCommon(ut(TRK_J), ke(TRK_J,c)) > 0.0) {
       Real w = 0.0;
       for (int a = 0; a < 3; ++a) {
         const int p = TRK_KP + 4*a, z = (a == 0) ? TRK_KM : TRK_K + a - 1;
@@ -4589,15 +4586,13 @@ void RadiationVet::TrkClosure() {
         sh_[a][0] = TrkCommon(ut(p), gp);
         sh_[a][1] = fmax(TrkCommon((a == 0) ? ut(z) : ut(z) - ut(p), gm_), 0.0);
         ck[a] = sh_[a][0]*kp + sh_[a][1]*km_;
-        bw += sh_[a][0]*gp + sh_[a][1]*gm_;
+        b += sh_[a][0]*gp + sh_[a][1]*gm_;
         w += gp + gm_;
       }
-      bw = (w > 0.0) ? bw/w : 0.0;
+      b = (w > 0.0) ? b/w : 0.0;
     }
-    const Real b = b2 ? bw : (b_ > 0.0) ? TrkUniform(ut, [&](const int s) {return ke(s,c);}, b_) : b_;
     // (what a moment loses of the star's error)
     auto off = [&](const int s) {
-      if (!b2) {return b*kt(s,c);}
       if (s == TRK_K || s == TRK_K + 1) {return ck[s-TRK_K+1];}
       Real f = b;
       if (s >= TRK_HP && s < TRK_HP + 3) {f = sh_[s-TRK_HP][0];}
@@ -4606,7 +4601,6 @@ void RadiationVet::TrkClosure() {
       if (s >= TRK_KM && s < TRK_KM + 3) {f = sh_[0][1];}
       return f*kt(s,c);
     };
-    const Real bi = b2 ? sh_[0][1] : b, bo = b2 ? sh_[0][0] : b;
     // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
     // so that D's trace is 1 and the flux in thick gas is S's own difference)
     const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
@@ -4616,7 +4610,7 @@ void RadiationVet::TrkClosure() {
       const Real y = ut(s) + ju*(TrkEven(s) - iso(s,c)) - xk*TrkEven(s);
       return kn ? y - off(s) : y;
     };
-    q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? (b2 ? ck[0] + ck[1] + ck[2] : b*kt(TRK_J,c)) - b*kt(TRK_X,c) : 0.0);
+    q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? ck[0] + ck[1] + ck[2] - b*kt(TRK_X,c) : 0.0);
     if (rz && jm > 0.0) {   // TEST TRK_RZ: half ranges below 0 after each step they are made in
       const int is_[9] = {TRK_HP, TRK_HP+1, TRK_HP+2, TRK_HM, TRK_HM+1, TRK_HM+2, TRK_KM,
                           TRK_KP, TRK_KP+4};
@@ -4663,9 +4657,9 @@ void RadiationVet::TrkClosure() {
       }
       const Real v = kn ? ke(TRK_F+2,c)/iso(TRK_F+2,c) : 0.0;
       if (v > 0.0) {
-        q[CLN_HM] += bi*w4*(ke(TRK_F+1,c)/A.r0 - a0);
+        q[CLN_HM] += sh_[0][1]*w4*(ke(TRK_F+1,c)/A.r0 - a0);
         for (int a = 0; a < 3; ++a) {
-          km[a] -= bi*((a == 0) ? (v - b0)/6.0 :
+          km[a] -= sh_[0][1]*((a == 0) ? (v - b0)/6.0 :
                              w4*(ke(TRK_F+2+a,c) - v*iso(TRK_F+2+a,c))/A.r0);
         }
       }
@@ -4679,9 +4673,9 @@ void RadiationVet::TrkClosure() {
       }
       const Real v = kn ? kh(2,y)/bis(2,y) : 0.0;
       if (v > 0.0) {
-        q[CLN_HP] -= bo*w4*(kh(1,y)/A.r1 - a1);
+        q[CLN_HP] -= sh_[0][0]*w4*(kh(1,y)/A.r1 - a1);
         for (int a = 0; a < 3; ++a) {
-          q[kb+a] -= bo*((a == 0) ? (v - b1)/6.0 :
+          q[kb+a] -= sh_[0][0]*((a == 0) ? (v - b1)/6.0 :
                         w4*(kh(2+a,y) - v*bis(2+a,y))/A.r1);
         }
       }

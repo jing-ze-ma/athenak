@@ -588,8 +588,6 @@ Real TrkEven(const int s) {
 // m(s): the raw moment, g(s) uniform light's by the same lines, a unit J; j: J.  Each pair of
 // opposite half ranges (of H and of K, along the three axes) holds 2/(1/p + 1/q), p and q their
 // brightness: J less the square of what a gradient puts between them; the least of the six.
-// With the shell-mean star's own moments as g, j the share of J alone (TrkCommon): the share of
-// that star's light that the cell holds
 template <class F, class G> KOKKOS_INLINE_FUNCTION
 Real TrkUniform(const F &m, const G &g, const Real j) {
   Real b = j;
