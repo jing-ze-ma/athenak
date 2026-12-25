@@ -247,5 +247,5 @@ defaults are safe for any star; the decks name what is chosen for theirs.
   12 quiet steps the luminosity at the top is the same to 1e-6; longer runs have not been compared.
   `ray_trk_past` then has no effect.
 
-`prod/t9l62` names `ray_trk_ang = 0.3` alone. `star3d_cs_small` (the tests' star), `star3d_sp` and
-`star_t9l62` name none of these; `star_t9l62`, on a grid as fine, needs the angle to start.
+`prod/t9l62` and `star_t9l62` name `ray_trk_ang = 0.3` alone: their fine grids need it to start.
+`star3d_cs_small` (the tests' star) and `star3d_sp` name none of these.

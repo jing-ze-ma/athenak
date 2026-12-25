@@ -70,6 +70,7 @@ sp_x2_periodic_image = true
 etotgrav             = true
 
 <rad_vet>
+ray_trk_ang  = 0.3   # radians between the lines a cell sees near its horizon
 steady_tol = 1.0e-11  # pinned: the default before cleanup 12-14
 floorcap_v = 3e7
 floorcap_rho = 1e-14
