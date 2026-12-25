@@ -217,14 +217,15 @@ void TrkGHWas(const float d, const float e, const float t, const float p, const 
 // themselves (A, B: of y S at the ends):
 //   W' = B + u dt + (W - A) t_V - dT dp - (B - A) p_V, the mean's (A + B)/2 + u dp + (W - A) p_V
 //   - dT dh - (B - A) h_V
-//! c, x, di, dt, W and what is returned: of the two past states
+//! c, x, di, dt, W and what is returned: of the two past states (TWO; else .b is not to be read)
+template <bool TWO>
 KOKKOS_INLINE_FUNCTION
 TrkTwo TrkCrossWas(const float d, const float t, const float p, const float h, const float y,
                    const float Sa, const float Sb, const float u, const float dT,
                    const TrkTwo c, const TrkTwo x, const TrkTwo di, const TrkTwo dt,
                    TrkTwo &W) {
   using Kokkos::fma;
-  const TrkTwo e = c*(-d), dv = {d*(1.0f - c.a), d*(1.0f - c.b)};
+  const TrkTwo e = c*(-d), dv = {d*(1.0f - c.a), d*(1.0f - (TWO ? c.b : c.a))};
   TrkTwo tv, pv, hv, et, ep, eh;
   if (Kokkos::fmax(d, Kokkos::fmax(dv.a, dv.b)) < 0.1f) {
     // (all thin, as nearly every crossing: TrkGHWas's series as far as the floats' digits go
@@ -343,7 +344,10 @@ bool TrkOldMix(const float old, const float in, const float v0, const float v1, 
 //! of a crossing, and S_V likewise: L and L_V are walked half by half, the lag's balance is the
 //! whole crossing's, whose means and exits they are
 
-template <int GW, bool DOP, bool TD, bool RUNG>
+//! TWO: the time formula has two pasts, I^n and x (or E stands in the second's place, D.loc);
+//! else one, whose numbers alone are read: the second one's weight is 0
+
+template <int GW, bool DOP, bool TD, bool RUNG, bool TWO>
 void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   constexpr int G = GW % TRK_WALL;
   constexpr bool WALL = (GW >= TRK_WALL);   // (ray_trk_wall)
@@ -543,7 +547,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
               c2 = static_cast<float>(1 - g2/o.f2);
             };
             was(0, y.a.s, o.di.a, o.dh.a, o.dg.a, o.dt.a, o.c1.a, o.c2.a);
-            was(1, y.b.s, o.di.b, o.dh.b, o.dg.b, o.dt.b, o.c1.b, o.c2.b);
+            if (TWO) {was(1, y.b.s, o.di.b, o.dh.b, o.dg.b, o.dt.b, o.c1.b, o.c2.b);}
           }
         } else {
         const TrkReal a = TrkNodeAt(w, n3, p[0], p[1], p[2]);
@@ -635,7 +639,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       Vm = Vg = {0.0f, 0.0f};
       if (held) {
         if (y.p < n0) {Vm.a = la0(r); Vg.a = la0(r + nh);}
-        if (y.p < n1) {Vm.b = la1(r); Vg.b = la1(r + nh);}
+        if (TWO && y.p < n1) {Vm.b = la1(r); Vg.b = la1(r + nh);}
       }
       Le = Lz = 0.0f;
     };
@@ -650,14 +654,14 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const TrkCell z = stt(sl);
       Dp = z.chi;
       Sa = z.s;
-      if constexpr (TD) {W0 = sr(2*sl); W1 = sr(2*sl+1);
+      if constexpr (TD) {W0 = sr(2*sl); W1 = TWO ? sr(2*sl+1) : 0.0f;
         El = se(3*sl); Le = se(3*sl+1); Lz = se(3*sl+2);}
     } else if (RUNG && kind == 3) {   // (the port's own S: one for all that meet there)
       const TrkEnd z = pn(2*P.l + dir);
       const int k = st_.To(a, z.dk);
       Sa = co(static_cast<int64_t>(pp(z.g))*n3 + k).s;
       Dp = px.D(xi + z.g, k);
-      if constexpr (TD) {W0 = px.F(xi + z.g, 0, k); W1 = px.F(xi + z.g, 1, k); El = px.F(xi + z.g, 2, k);}
+      if constexpr (TD) {W0 = px.F(xi + z.g, 0, k); W1 = TWO ? px.F(xi + z.g, 1, k) : 0.0f; El = px.F(xi + z.g, 2, k);}
     } else {
       const int l = P.l;
       const bool fresh = (kind == 2), cut = !fresh && dir == 0 && core(l);   // (cut: it
@@ -675,7 +679,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         if constexpr (TD) {
           if ((cut ? m0 : m1) && !mf) {
             W0 = static_cast<float>(ei(2*(la + l) + dir,n3 + a));
-            W1 = static_cast<float>(ei(2*(la + l) + dir,2*n3 + a));
+            W1 = TWO ? static_cast<float>(ei(2*(la + l) + dir,2*n3 + a)) : 0.0f;
             El = static_cast<float>(ei(2*(la + l) + dir,3*n3 + a));
           }
         }
@@ -709,7 +713,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
             return (TD && GW >= TRK_WALL) ? TrkReal(2)*(dh - di) : static_cast<TrkReal>(dt) - static_cast<TrkReal>(di);
           };
           W0 = start(cs_.a, c.xv.a, c.di.a, dR(c.di.a, c.dh.a, c.dt.a));
-          W1 = two ? start(cs_.b, c.xv.b, c.di.b, dR(c.di.b, c.dh.b, c.dt.b)) : 0.0f;
+          W1 = (TWO && two) ? start(cs_.b, c.xv.b, c.di.b, dR(c.di.b, c.dh.b, c.dt.b)) : 0.0f;
           // (the time term is the crossing's: by the means of this light and the pasts')
           auto mean = [&](const TrkReal x_, const TrkReal di, const TrkReal dh, const TrkReal dt) {
             if constexpr (TD && GW >= TRK_WALL) {
@@ -723,11 +727,11 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
             return (GW >= 2*TRK_WALL) ? 0.5f*(u_ + v_) : u_;
           };
           const TrkReal Ma = W0 + mean(c.xv.a, c.di.a, mid(c.dh.a, c.dg.a), c.dt.a);
-          const TrkReal Mb = two ? W1 + mean(c.xv.b, c.di.b, mid(c.dh.b, c.dg.b), c.dt.b) :
+          const TrkReal Mb = (TWO && two) ? W1 + mean(c.xv.b, c.di.b, mid(c.dh.b, c.dg.b), c.dt.b) :
                                    TrkReal(0.0);
-          const TrkReal ql = now ? TrkReal(0.0) : tq*c.l, ev = w0*hv.a + w1*hv.b;
+          const TrkReal ql = now ? TrkReal(0.0) : tq*c.l, ev = TWO ? w0*hv.a + w1*hv.b : TrkReal(hv.a);
           El = loc ? c.cv.b*static_cast<float>(Sa) - static_cast<float>(Dp) : now ? hv.a : static_cast<float>(
-            Kokkos::fmax((ql*ev - qr*c.l*(w0*Ma + w1*Mb))/(ql + dw), -(Sa + Dp)));
+            Kokkos::fmax((ql*ev - qr*c.l*(TWO ? w0*Ma + w1*Mb : Ma))/(ql + dw), -(Sa + Dp)));
         }
         if (fresh) {put(b, Sa + Dp + El, Dp + El, Sa);}   // (through the cut face: the cell below's exit)
       }
@@ -819,29 +823,29 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           const float qb = static_cast<float>(p2), rb_ = static_cast<float>(h2);
           const float ma = static_cast<float>(c.t1), mb = static_cast<float>(c.t2),
                       um = fma(1.0f - yf, mb, static_cast<float>(d1));
-          const TrkTwo a_ = TrkCrossWas(da, fma(-da, qa, 1.0f), qa, ra, yf, af, ma, uf,
+          const TrkTwo a_ = TrkCrossWas<TWO>(da, fma(-da, qa, 1.0f), qa, ra, yf, af, ma, uf,
                                         yf*(ma - af), c.c1, c.xv, c.di, c.dh, W);
-          const TrkTwo b_ = TrkCrossWas(db, fma(-db, qb, 1.0f), qb, rb_, yf, mb, bf, um,
+          const TrkTwo b_ = TrkCrossWas<TWO>(db, fma(-db, qb, 1.0f), qb, rb_, yf, mb, bf, um,
                                         yf*(bf - mb), c.c2, c.xv, c.dg, c.dt, W);
           Wm_ = {0.5f*(a_.a + b_.a), 0.5f*(a_.b + b_.b)};
         } else if constexpr (TD && GW >= TRK_WALL) {
           const float d2 = 0.5f*df, ph = static_cast<float>(p2), hh = static_cast<float>(h2);
           const float mf_ = static_cast<float>(c.sm), t2 = fma(-d2, ph, 1.0f);
-          const TrkTwo a_ = TrkCrossWas(d2, t2, ph, hh, yf, af, mf_, uf, yf*(mf_ - af), c.cv, c.xv,
+          const TrkTwo a_ = TrkCrossWas<TWO>(d2, t2, ph, hh, yf, af, mf_, uf, yf*(mf_ - af), c.cv, c.xv,
                                         c.di, c.dh, W);
           const float um = fma(1.0f - yf, mf_, static_cast<float>(d1));
-          const TrkTwo b_ = TrkCrossWas(d2, t2, ph, hh, yf, mf_, bf, um, yf*(bf - mf_), c.cv, c.xv,
+          const TrkTwo b_ = TrkCrossWas<TWO>(d2, t2, ph, hh, yf, mf_, bf, um, yf*(bf - mf_), c.cv, c.xv,
                                         c.dh, c.dt, W);
           Wm_ = {0.5f*(a_.a + b_.a), 0.5f*(a_.b + b_.b)};
         } else {
-          Wm_ = TrkCrossWas(df, tf, pf, hf, yf, af, bf, uf, gf, c.cv, c.xv, c.di, c.dt, W);
+          Wm_ = TrkCrossWas<TWO>(df, tf, pf, hf, yf, af, bf, uf, gf, c.cv, c.xv, c.di, c.dt, W);
         }
         W0 = W.a;
-        W1 = two ? W.b : 0.0f;
-        const float Wa = Wm_.a, Wb = two ? Wm_.b : 0.0f;
+        W1 = (TWO && two) ? W.b : 0.0f;
+        const float Wa = Wm_.a, Wb = (TWO && two) ? Wm_.b : 0.0f;
         // (by the first and the step to the second: w0 + w1 = 1 to the last bit, or what does
         // not change would grow by the floats' digits every step)
-        const float Wm = fma(v1, Wb - Wa, Wa);
+        const float Wm = TWO ? fma(v1, Wb - Wa, Wa) : Wa;
         // (the light itself: its sum in doubles, in a thin cell it is far below S)
         const float M = static_cast<float>(mn), X = static_cast<float>(Tb + dn);
         if (loc) {   // (E - L: cv.b is E/S - 1 there, TrkLoad)
@@ -853,12 +857,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           // (what enters of the lag: ep and et close its balance, d ep + et = El, by themselves)
           const float ep = El*pf, et = fma(-df, ep, El), M0 = ep + M, o0 = et + X;
           const TrkTwo hv = lag();
-          eo_ = fma(v1, hv.b - hv.a, hv.a);
+          eo_ = TWO ? fma(v1, hv.b - hv.a, hv.a) : hv.a;
           float c0 = fma(qp*c.l, Wm, ql*(ep - eo_));
           bool same = !rest;   // (the formula's own past, nowhere cut at 0)
           const float in = M - Wa + hv.a, old = M - Wb + hv.b;
           // (in nearly every crossing neither past is dark nor much brighter: one question)
-          if (two && !(in >= 0 && old >= 0 && fma(v1, old, v0*in) >= rf*in)) {
+          if (TWO && two && !(in >= 0 && old >= 0 && fma(v1, old, v0*in) >= rf*in)) {
             const bool neg = (in < 0 || old < 0);
             float io;
             const bool mix = TrkOldMix(Kokkos::fmax(old, 0.0f), Kokkos::fmax(in, 0.0f), v1, v0,
@@ -869,7 +873,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           }
           // light >= 0 (two: round-off alone)
           const float qm = ql*M0, ct = qm + (rest ? fma(df, M0, o0) : 0.0f);
-          if (!two) {c2_ += (c0 > ct) ? 0x10000u : 0u;}
+          if (!(TWO && two)) {c2_ += (c0 > ct) ? 0x10000u : 0u;}
           same = same && (c0 <= ct);
           c0 = Kokkos::fmin(c0, ct);
           const float qi = qm - c0;
@@ -918,8 +922,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           // (the pasts' own line and what its change adds: a stretch's rounded 1/length would
           // multiply the lag itself by the same number not quite 1 in every step.  The two
           // changes first: the lag, thousands of times them at a short step, is rounded once)
-          lac(r) = Vm.b + Kokkos::fma(v1 - 1.0f, Vm.b - Vm.a, Le*y.v);
-          lac(r + nh) = Vg.b + Kokkos::fma(v1 - 1.0f, Vg.b - Vg.a, Lz*y.w);
+          lac(r) = TWO ? Vm.b + Kokkos::fma(v1 - 1.0f, Vm.b - Vm.a, Le*y.v) : Vm.a + Le*y.v;
+          lac(r + nh) = TWO ? Vg.b + Kokkos::fma(v1 - 1.0f, Vg.b - Vg.a, Lz*y.w) :
+                              Vg.a + Lz*y.w;
         }
         if (s == he && nxt) {
           X += pq(h1).e;
@@ -977,7 +982,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   });
 }
 
-// the walk's kernels: with the frame shifts, with the rates; what a
+// the walk's kernels: with the frame shifts, with the rates, of two pasts; what a
 // kernel does not do costs it no registers
 template <int G>
 void RadiationVet::TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
@@ -985,28 +990,31 @@ void RadiationVet::TrkWalkAs(TrkData &D, const bool dop, const bool td, const in
   if (D.rg[ib].p1 == D.rg[ib].p0) {return;}
   using W = void (RadiationVet::*)(TrkData &, const int, const bool);
   using R = RadiationVet;
-  static const W w[8] = {
-    &R::TrkWalk<G, false, false, false>, &R::TrkWalk<G, false, true, false>,
-    &R::TrkWalk<G, true, false, false>, &R::TrkWalk<G, true, true, false>,
-    &R::TrkWalk<G, false, false, true>, &R::TrkWalk<G, false, true, true>,
-    &R::TrkWalk<G, true, false, true>, &R::TrkWalk<G, true, true, true>};
+  static const W w[12] = {
+    &R::TrkWalk<G, false, false, false, false>, &R::TrkWalk<G, false, true, false, false>,
+    &R::TrkWalk<G, false, true, false, true>, &R::TrkWalk<G, true, false, false, false>,
+    &R::TrkWalk<G, true, true, false, false>, &R::TrkWalk<G, true, true, false, true>,
+    &R::TrkWalk<G, false, false, true, false>, &R::TrkWalk<G, false, true, true, false>,
+    &R::TrkWalk<G, false, true, true, true>, &R::TrkWalk<G, true, false, true, false>,
+    &R::TrkWalk<G, true, true, true, false>, &R::TrkWalk<G, true, true, true, true>};
   constexpr int GW = G + TRK_WALL;
-  static const W s[8] = {
-    &R::TrkWalk<GW, false, false, false>, &R::TrkWalk<GW, false, true, false>,
-    &R::TrkWalk<GW, true, false, false>, &R::TrkWalk<GW, true, true, false>,
-    &R::TrkWalk<GW, false, false, true>, &R::TrkWalk<GW, false, true, true>,
-    &R::TrkWalk<GW, true, false, true>, &R::TrkWalk<GW, true, true, true>};
+  static const W s[12] = {
+    &R::TrkWalk<GW, false, false, false, false>, &R::TrkWalk<GW, false, true, false, false>,
+    &R::TrkWalk<GW, false, true, false, true>, &R::TrkWalk<GW, true, false, false, false>,
+    &R::TrkWalk<GW, true, true, false, false>, &R::TrkWalk<GW, true, true, false, true>,
+    &R::TrkWalk<GW, false, false, true, false>, &R::TrkWalk<GW, false, true, true, false>,
+    &R::TrkWalk<GW, false, true, true, true>, &R::TrkWalk<GW, true, false, true, false>,
+    &R::TrkWalk<GW, true, true, true, false>, &R::TrkWalk<GW, true, true, true, true>};
   constexpr int GL = G + 2*TRK_WALL;
-  static const W l[8] = {
-    &R::TrkWalk<GL, false, false, false>, &R::TrkWalk<GL, false, true, false>,
-    &R::TrkWalk<GL, true, false, false>, &R::TrkWalk<GL, true, true, false>,
-    &R::TrkWalk<GL, false, false, true>, &R::TrkWalk<GL, false, true, true>,
-    &R::TrkWalk<GL, true, false, true>, &R::TrkWalk<GL, true, true, true>};
-  if (D.ld) {
-    (this->*l[4*(D.rn.n > 0) + 2*dop + td])(D, ib, first);
-  } else {
-    (this->*(D.wall ? s : w)[4*(D.rn.n > 0) + 2*dop + td])(D, ib, first);
-  }
+  static const W l[12] = {
+    &R::TrkWalk<GL, false, false, false, false>, &R::TrkWalk<GL, false, true, false, false>,
+    &R::TrkWalk<GL, false, true, false, true>, &R::TrkWalk<GL, true, false, false, false>,
+    &R::TrkWalk<GL, true, true, false, false>, &R::TrkWalk<GL, true, true, false, true>,
+    &R::TrkWalk<GL, false, false, true, false>, &R::TrkWalk<GL, false, true, true, false>,
+    &R::TrkWalk<GL, false, true, true, true>, &R::TrkWalk<GL, true, false, true, false>,
+    &R::TrkWalk<GL, true, true, true, false>, &R::TrkWalk<GL, true, true, true, true>};
+  const int k = 6*(D.rn.n > 0) + 3*dop + (td ? 1 + (D.wv != 0.0 || D.loc) : 0);
+  (this->*(D.ld ? l : D.wall ? s : w)[k])(D, ib, first);
 }
 
 // a place's crossing (all lanes have the same)
