@@ -816,7 +816,8 @@ struct TrkData {
   double ev = 0.0;            // the lines' worst volume error of a cell row
   std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
   int rgc = -1;
-  int64_t rgq = 0;
+  int64_t rgq = 0, rgl = 0, rgb = -1;   // (for the store as it was)
+  bool rgw = false;          // (all cells' shared values in the store too: nt)
   std::vector<unsigned> pe;   // (2*leaf + go)*(n1 + 1) + shell: its first place
   std::vector<int> hz;        // a shell's first row of hc
   std::vector<double> rf, tf;
@@ -882,6 +883,12 @@ struct TrkData {
   int nws = TRK_NW;                  // (or nwt)
   int nwt = TRK_NT;                  // (ray_trk_sf: TRK_NTD)
   int wi[2] = {-1, -1};
+  // the store: nqb Reals from q on, the light, from nqs (TrkReals) on the mean S; or with all
+  // cells' values from shell nti on (nt, made once a pass) at its end (TrkRanges)
+  int64_t nqb = 0, nqs = 0;
+  DvceArray1D<float> nt;
+  int nti = 0;
+  int whole = -1;                    // (what was said of it)
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
   int nge = 2;                       // numbers; ld: + ln rho, 4 ln T
