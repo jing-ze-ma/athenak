@@ -162,14 +162,13 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 //! (a28ad916b344f0794's face law, KB7): between two centres E is linear in the optical depth,
 //! E_f = (t_R E_L + t_L E_R)/(t_L + t_R), a cell's S follows it by its s = dS/dE up to the
 //! face; the light at a centre, J + 3 mu H + 5/4 (3 mu^2 - 1)(3 K - J) >= 0, goes on to the
-//! face over the half cell.  hl, hr >= 0: that light's half fluxes there; gl, gr: the
-//! emission's per E of its cell (an opaque cell's follows its E one to one: in the solve),
-//! fe = gl E_L - gr E_R; gc the part moving gas carries (CarryShare), fc what the lines'
-//! own sum holds of that already.  The face's whole flux is the lines' own sum at every
-//! depth
+//! face over the half cell.  hl, hr >= 0: that light's half fluxes there; el, er: the
+//! emission's (an opaque cell's follows its E one to one: in the solve); gc the part moving
+//! gas carries (CarryShare), fc what the lines' own sum holds of that already.  The face's
+//! whole flux is the lines' own sum at every depth
 
 struct FaceLight {
-  Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, gc = 0.0, fc = 0.0;
+  Real hl = 0.0, hr = 0.0, el = 0.0, er = 0.0, gc = 0.0, fc = 0.0;
 };
 
 template <typename SA>
@@ -239,9 +238,8 @@ bool FaceLightOf(const SA &x, const int n, const int m, const int k,
   // and the beam's half flux then exceeds its J)
   o.hl = (ql > 0.0) ? hl*fmax(ol, 0.0)/ql*jl : 0.0;
   o.hr = (qr > 0.0) ? hr*fmax(or_, 0.0)/qr*jr : 0.0;
-  o.gl = fmax(gl, 0.0);
-  o.gr = fmax(gr, 0.0);
-  o.fe = o.gl*el - o.gr*er;
+  o.el = fmax(gl, 0.0)*el;
+  o.er = fmax(gr, 0.0)*er;
   return true;
 }
 
@@ -299,7 +297,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
                      FaceLightOf(x, n, m, k, j, i, jl, jr, fs);
     if (sfl) {
       x.fc[n](m,CLF_GC,k,j,i) = fs.gc;
-      fy -= fs.fe + fs.fc;
+      fy -= fs.el - fs.er + fs.fc;
     }
     // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
     // tilted into the face half ranges in proportion to their sizes (the shrinking one
@@ -336,8 +334,11 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
       ClampCount(x.ccnt, VET_CC_G);
     }
     if (sfl) {
-      gp += fs.gl;
-      gm -= fs.gr;
+      // (the emission per the same E as the light, dl: per its own cell's E it left (gl - gr)
+      // E (1 - E/J) of a level E, a flux out of nothing wherever two neighbours' dS/dE differ
+      // and the lines' J is not the solve's E)
+      gp += fs.el/dl;
+      gm -= fs.er/dr;
     }
     if (jl > 0.0) x.fc[n](m,CLF_HP,k,j,i) = gp;
     if (jr > 0.0) x.fc[n](m,CLF_HM,k,j,i) = gm;
