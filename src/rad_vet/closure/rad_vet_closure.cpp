@@ -245,8 +245,15 @@ void RadiationVet::ClosureExtrap() {
         q.Sizes();
       }
       // the extrapolated moments must be those of a non-negative intensity
-      const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
-                      Realizable(x, q, m, k, j, i, hk);
+      bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
+                Realizable(x, q, m, k, j, i, hk);
+      // (unless the last set's own are not: no weight mends that, the cell goes with its shell.
+      // It asked for all halvings, and one cell off by 1e-12 J held the shell a step back)
+      if (line && !ok && both && q[CLN_J] > 0.0) {
+        MomentLine y = q;
+        y.Weight(0.0);
+        ok = !Realizable(x, y, m, k, j, i, hk);
+      }
       // (a cell the halvings are for: rays in both sets, not realisable at wm)
       if (line && !ok && both) {
         ++nb;
