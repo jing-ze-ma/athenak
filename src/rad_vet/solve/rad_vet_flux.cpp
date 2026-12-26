@@ -424,7 +424,7 @@ VET_HR_ROW(StarCase<true>);
 //! the levers and curvature of HrLever, HrCurv.  sdirk2: F^n is the stage's old vector
 //! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
 //! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
-//! h chi_T/c).  No L_z goes back to the gas or the rings (USER 12-12, lz_return
+//! h chi_T/c).  No L_z goes back to the gas or the rings (the key lz_return is
 //! removed): the L_z ledger (LzBook, the write-back's dlz) holds the thin share's and
 //! flux_cone's; HRFLUX's "L_z to the rings" (verbose) is the thin share's sum (measured).
 //! F_phi is bounded by flux_cone.

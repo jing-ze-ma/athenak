@@ -530,7 +530,7 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   }
   integ_ = pin->GetString("time", "integrator");
   fac_ = pin->GetOrAddReal("time", "dt_retry_fac", 0.5);
-  // (the regrowth of USER 12-13, the same for fresh and restarted runs; the old keys
+  // (the regrowth is the same for fresh and restarted runs; the old keys
   // dt_retry_grow / dt_retry_ngood, which restart files store, are not read)
   for (const char *k : {"dt_retry_grow", "dt_retry_ngood"}) {
     if (pin->DoesParameterExist("time", k) && global_variable::my_rank == 0) {

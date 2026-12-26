@@ -218,9 +218,7 @@ The notebook in the repository was executed on the 4-MI300A runs above.
 The production decks (`inputs/stars/prod/`, [RUN.md](RUN.md) section 2) differ from these decks in
 resolution, MeshBlock size (`layout_tile` must equal the lateral MeshBlock size), run length and
 outputs, and in the inner boundary: attached cells or layers, a damping layer, and a start balanced
-on the grid ([SCHEME.md](SCHEME.md), sections 3 and 4). They all use the Gauss-Legendre 7 x 18 ray
-set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). The phi walls
-of the wedge are mirror-paired for any width ([KEYS.md](KEYS.md), the wedge rule).
+on the grid ([SCHEME.md](SCHEME.md), sections 3 and 4). The lines of light: section 6.
 The decks of m35mms, bsg, m35zams and t9l62 name `newton_conv_max = 1e-8`: a step's passes end when none changes
 a cell's energy by more than this part of its budget (the code's default is 1e-9); a step takes 5 % longer than with 1e-7
 for m35mms, 0 to 9 % for the others.
@@ -253,6 +251,21 @@ defaults are safe for any star; the decks name what is chosen for theirs.
   than with stored light (hot stars: `ray_trk_past = 3`), and 1.5 to 6 GB less GPU memory. Over 10 to
   12 quiet steps the luminosity at the top is the same to 1e-6; longer runs have not been compared.
   `ray_trk_past` then has no effect.
+
+GPU memory with stored light on four H200 (143 771 MiB each), the fullest card, evolved stars, 18 steps:
+
+| star | step dt [s] | peak per card [MiB] |
+|---|---|---|
+| t9l62 | 87.2 | 139 299 |
+| t9l62 | 43.6 | does not fit: the run stops |
+| m35mms | 12.0 | 33 551 |
+| m35mms | 6.0 | 33 797 |
+| bsg | 169 | 33 609 |
+| m35zams | 3.48 | 13 309 |
+| red supergiant | | not measured on four cards |
+
+**t9l62 with stored light therefore has no room for a smaller time step on four such cards.** When dt falls the run
+stops with an out-of-memory message (`trk_lag`); [TRACKS.md](TRACKS.md), Known limits.
 
 `star_t9l62` names `ray_trk_ang = 0.3` alone.
 `star3d_cs_small` (the tests' star) and `star3d_sp` name none of these.

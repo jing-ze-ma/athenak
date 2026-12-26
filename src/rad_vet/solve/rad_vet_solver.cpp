@@ -159,7 +159,7 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 //----------------------------------------------------------------------------------------
 //! \struct FaceLight
 //! \brief the light through an inner face by the source that the lines take
-//! (a28ad916b344f0794's face law, KB7): between two centres E is linear in the optical depth,
+//! the faces' own rows are built with: between two centres E is linear in the optical depth,
 //! E_f = (t_R E_L + t_L E_R)/(t_L + t_R), a cell's S follows it by its s = dS/dE up to the
 //! face; the light at a centre, J + 3 mu H + 5/4 (3 mu^2 - 1)(3 K - J) >= 0, goes on to the
 //! face over the half cell.  hl, hr >= 0: that light's half fluxes there; el, er: the

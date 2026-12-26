@@ -530,7 +530,7 @@ void Hydro::DflMomentum(const Real bdt) {DflMomentumT(*this, pmy_pack, bdt);}
 //! gas: all of it; dense gas: s -> 0 continuously, no density switch), E fixed (the
 //! kinetic energy taken is heat), and the L_z X the capped cells lose is
 //! booked in rad_vet's L_z ledger (exact sums, GlobalSums), times w, the stage's share of
-//! the step: no other gas takes any (USER 12-13, local momentum).  Nothing changes where
+//! the step: no other gas takes any (local momentum).  Nothing changes where
 //! no cell is above the cap.
 
 void Hydro::VphiCap(const Real w) {

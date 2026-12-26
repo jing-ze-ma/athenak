@@ -16,7 +16,7 @@ git submodule update --init kokkos       # Kokkos 4.6.2, pinned by the repositor
 
 On a cluster, build inside a compute job (`srun`/`salloc`), not on a login node: many sites
 limit login-node CPU time, and one file
-of a CUDA build (`rays/sc_sph_sweep.cpp`) takes about 12 min of nvcc alone.
+of a CUDA build (`rays/sc_trk_sp.cpp`) takes several minutes of nvcc alone.
 
 ## 2. Options that matter for this scheme
 
@@ -26,7 +26,6 @@ of a CUDA build (`rays/sc_sph_sweep.cpp`) takes about 12 min of nvcc alone.
 | `CMAKE_CXX_FLAGS` | `-ffp-contract=off` | No fused multiply-add contraction. CPU and GPU binaries then agree to round-off, and runs are reproducible across builds. On CUDA the top-level `CMakeLists.txt` also adds `--fmad=false` for the device code. Set `-D Athena_DEVICE_FMA=ON` to keep device FMA. |
 | `Athena_ENABLE_MPI` | `ON` | Multi-rank runs. The CPU test suite also runs fine with MPI on. |
 | `Athena_ENABLE_OPENMP` | `ON` on CPU | OpenMP threads inside a rank (the test suite uses 4 per run). |
-| `Athena_VET_VGD_NMAX` | `4096` on CPU, default (432) or `512` on GPU | The largest number of ray directions of the VET closure. The star decks use 126; the test decks use up to 512. |
 | `Athena_VET_RAY_FLOAT` | `OFF` | `ON`: smaller ray storage (arithmetic stays double): the rays kept between steps and the closure's moment history in 5 bytes (2e-10 relative). Plain float rays are not offered: they lose the second order in time at small steps. Results differ from the double build by round-off. The production stars use `ON`. Choose it at the start of a run: a double run cannot be continued with it ([SCHEME.md](SCHEME.md), section 6) |
 | `PROBLEM` | unset (built-in problem generators) or `star_vet` | The test suite uses only built-in generators (`rad_vet_beam`). The star decks need `-D PROBLEM=star_vet`. |
 
@@ -42,7 +41,7 @@ You need a C++17 compiler (GCC 11 or newer; GCC 13 is used here), MPI and CMake 
 ```bash
 cmake -S . -B build_cpu -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=mpicxx \
   -D Athena_ENABLE_MPI=ON -D Athena_ENABLE_OPENMP=ON \
-  -D CMAKE_CXX_FLAGS=-ffp-contract=off -D Athena_VET_VGD_NMAX=4096
+  -D CMAKE_CXX_FLAGS=-ffp-contract=off
 make -C build_cpu -j 16 athena             # -> build_cpu/src/athena
 ```
 
@@ -67,13 +66,11 @@ cmake -S . -B build_cuda -D CMAKE_BUILD_TYPE=Release \
   -D Kokkos_ENABLE_CUDA=On -D Kokkos_ARCH_<ARCH>=On \
   -D Kokkos_ENABLE_IMPL_CUDA_MALLOC_ASYNC=OFF \
   -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off \
-  -D Athena_VET_VGD_NMAX=512 -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
+ -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 make -C build_cuda -j 32 athena
 ```
 
 `<ARCH>` is `AMPERE80` for A100, `HOPPER90` for H100 / H200 / GH200.
-On both architectures the gd sweep's shell kernel uses launch bounds `<128, 5>` (`VET_VGD_CUDA_LB=2`). The results are bitwise identical to plain launches (`-D CMAKE_CXX_FLAGS="... -DVET_VGD_CUDA_LB=0"`), and faster: 1.6-1.7x on A100, 12 % on an H200 run of the BSG.
-The shell kernel's upwind-corner prefetch (`VET_VGD_SHELL_PREFETCH`) defaults to 2 on Hopper and 1 elsewhere, which is the faster form on each architecture (1-4 % on H200). All forms are bitwise identical.
 `Kokkos_ENABLE_IMPL_CUDA_MALLOC_ASYNC=OFF` turns off the stream-ordered allocator, as in every
 production build (the same for HIP below). Check that `--fmad=false` appears in the build commands
 (`grep fmad build_cuda/build.ninja` or the make log); it is what makes GPU and CPU agree.
@@ -107,15 +104,13 @@ cmake -S . -B build_hip -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=$(whic
   -D Kokkos_ENABLE_HIP=On -D Kokkos_ARCH_AMD_GFX942_APU=On \
   -D Kokkos_ENABLE_IMPL_HIP_MALLOC_ASYNC=OFF \
   -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off \
-  -D Athena_VET_VGD_NMAX=512 -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
+ -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 make -C build_hip -j 32 athena
 ```
 
 Tested on MI300A APUs with `module load gcc/16 rocm/7.2 openmpi_gpu/5.0 cmake/4.0`.
 `GFX942_APU` treats host and device memory as one pool. For a discrete MI300X use
-`Kokkos_ARCH_AMD_GFX942`, for MI250 / MI250X `Kokkos_ARCH_AMD_GFX90A` (not tested). On ROCm 7.2, more than 2 MPI ranks per GPU on a cubed-sphere mesh
-hang in the ray-sweep halo exchange unless `GPU_MAX_HW_QUEUES=2` is set; the code stops
-with a FATAL message that says so.
+`Kokkos_ARCH_AMD_GFX942`, for MI250 / MI250X `Kokkos_ARCH_AMD_GFX90A` (not tested).
 With one MPI rank per APU the default UCX settings are bitwise and fastest on MI300A; no
 extra environment is needed.
 
@@ -157,8 +152,7 @@ the first diagnostics.
 
 ## 7. Build time
 
-The longest translation units are `rays/sc_sph_sweep.cpp` (about 12 min with nvcc, mostly one
-`ptxas` process), then `rad_vet_params_implicit.cpp` and `hydro_fluxes.cpp`. With Ninja (`-G Ninja`) and
+The longest translation units are the walks (`rays/sc_trk_sp.cpp`, `sc_trk_cs.cpp`, `sc_trk_cart.cpp`), then `rad_vet_params_implicit.cpp` and `hydro_fluxes.cpp`. With Ninja (`-G Ninja`) and
 `ccache` (`-D CMAKE_CXX_COMPILER_LAUNCHER=ccache`), a rebuild after a one-file change takes
 1-2 min on A100 and well under a minute on CPU. A cold CPU build takes 1.5 min on 72 cores.
 

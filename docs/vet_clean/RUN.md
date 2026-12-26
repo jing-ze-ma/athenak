@@ -37,8 +37,8 @@ from the defaults (the start of the log lists both).
 | `m35zams.athinput` | 35 Msun, zero-age main sequence | 424 x 128 x 128 | 4 of 424 x 64 x 64 | 40 attached cells |
 
 The layers, the attached cells, the damping and the start are explained in
-[SCHEME.md](SCHEME.md), sections 3 and 4. All four run `ray_jiang_lean`, the default ray
-scheme on 3-D spherical polar (126 local directions, [RAY_JIANG.md](RAY_JIANG.md)), start with
+[SCHEME.md](SCHEME.md), sections 3 and 4. All four take their light from shared straight
+lines ([TRACKS.md](TRACKS.md)), start with
 `star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds,
 and keep their state on the GPU (`time/dt_retry_host = false`). The launch
 build has `-D Athena_VET_RAY_FLOAT=ON`. All four write packed restart files. t9l62 also writes its snapshots packed and, except density and
@@ -71,10 +71,6 @@ MeshBlock smaller and set `<mesh>/layout_tile` to the new lateral MeshBlock size
 with tiles of N x N cells gives the same answer, bit for bit, for every layout of whole-tile
 MeshBlocks. Different N give answers that differ at the solver tolerance.
 
-On a 3-D spherical-polar wedge the ray set is turned to have a mirror plane on the wedge
-centre and the walls are mirror-paired, for any width; a set turning about z needs a wedge of
-whole azimuthal periods of the set (GL 7 x 18: 20 deg), else the run stops with a FATAL.
-
 `<rad_vet>/verbose = 1` prints the per-solve `CLEAN` diagnostic lines (useful context for any
 `CLEAN WARNING`); the production decks leave it at the default 0 ([OUTPUTS.md](OUTPUTS.md), section
 4.2).
@@ -106,12 +102,8 @@ file stores, so such a file cannot be restarted.
 
 ### Size of the restart and snapshot files
 
-- A restart file of the whole t9l62 star has 108 GB with `-D Athena_VET_RAY_FLOAT=ON` (after 6
-  steps; 60 GB at step 0); a file of an earlier double run had 198 GB. Most of it is the ray
-  intensities of the last two steps. Packed (`compress = true`), evolved pieces of
-  the star had 0.41 of the plain double size with that build, and 0.69-0.70 in double.
-- With `-D Athena_VET_RAY_FLOAT=ON` each array is written as it is held in memory: the ray
-  intensities and the kept closure moments in 5 bytes per value, the rest in double. This is
+- With `-D Athena_VET_RAY_FLOAT=ON` each array is written as it is held in memory: the cells' past
+  states and the kept closure moments in 5 bytes per value, the lines' light in flight in floats, the rest in double. This is
   exact, so the restart is bitwise. A double build of the same code reads such a file and goes on
   in double.
 - **Do not go the other way.** A double file read by the `ON` build is rounded at the start, without
@@ -132,8 +124,6 @@ file stores, so such a file cannot be restarted.
   `round_exact` (default `dens,eint`) stay exact: take gradients and
   small differences from those. The file header names the bits and the exact variables
   (`round_bits`, `exact_vars` in `bin_convert.read_binary`).
-- A full restart file of a fresh t9l62 (3 steps) on 4 H200 shrank from 107.57 to 66.89 GB and was written in 89 s instead of
-  108 s; the run restarted from it was identical. An evolved star packs less well.
 - The packing uses the cores the rank may run on (at most 16): give each rank several cores.
 
 ### Time step and retries
@@ -169,24 +159,12 @@ that sets dt, its r, rho, T, pressure, sound speed and velocity (`Mesh::NewTimeS
 `mesh/mesh.cpp`). If that cell sits at the poles or in hot floor gas, change the mesh or the
 floors there rather than the radiation keys.
 
-## 6. GPU memory on spherical-polar wedges
+## 6. GPU memory
 
-The stored ray intensities are most of the memory ([SCHEME.md](SCHEME.md), sections 5 and 6). If
+The lines' tables, their light in flight and the whole mesh's source are most of the memory ([TRACKS.md](TRACKS.md)). If
 a star does not fit, in this order (1 changes no bit of the result):
 
 1. `time/dt_retry_host = true`: the checkpoint for a retried step in the host's memory;
-2. more GPUs with smaller lateral MeshBlocks (`layout_tile` with them: a round-off change);
-3. a build with `-D Athena_VET_RAY_FLOAT=ON`, chosen at the start of the run.
-
-If an A100 run with `vet_gd` on a spherical-polar wedge stops with an out-of-memory error
-(often at a ray-cut change, `vet_vgdgb_keep`), name
-
-```
-<rad_vet>
-vet_gd_band_ring = true
-```
-
-It lends the band intensities per shell from a few wide slabs instead of keeping every
-shell's band: the same results bit for bit, less memory, a few per cent slower. Unnamed, it
-is on where it applies (also on the raw global band and with several MeshBlocks along x1);
-the cubed sphere with several MeshBlocks along x1 has none (naming it there is FATAL).
+2. fewer parts of the old light: `ray_trk_past = 0` ([STARS.md](STARS.md), section 6);
+3. more GPUs with smaller lateral MeshBlocks (`layout_tile` with them: a round-off change);
+4. a build with `-D Athena_VET_RAY_FLOAT=ON`, chosen at the start of the run.

@@ -28,7 +28,7 @@ if [ -z "$EXE" ]; then
     [ -f "$REPO/kokkos/CMakeLists.txt" ] || git -C "$REPO" submodule update --init kokkos
     cmake -S "$REPO" -B "$B" -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=mpicxx \
       -D Athena_ENABLE_MPI=ON -D Athena_ENABLE_OPENMP=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off \
-      -D Athena_VET_VGD_NMAX=4096 > "$B.cmake.log" 2>&1 || { echo "cmake failed: $B.cmake.log"; exit 2; }
+      > "$B.cmake.log" 2>&1 || { echo "cmake failed: $B.cmake.log"; exit 2; }
     make -C "$B" -j "$(nproc)" athena > "$B.make.log" 2>&1 || { echo "build failed: $B.make.log"; exit 2; }
   fi
 fi

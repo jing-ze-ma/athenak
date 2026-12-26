@@ -5,7 +5,7 @@
 //========================================================================================
 //! \file sc_trk.cpp
 //! \brief rad_vet/ray_trk: the rays as shared straight tracks through a spherical-polar
-//! wedge (periodic phi, any MeshBlock layout, lines over ranks: sc_trk.hpp), in place of the sweep.
+//! wedge (periodic phi, any MeshBlock layout, lines over ranks: sc_trk.hpp).
 //!
 //! The discrete E row with them (h: the stage's c dt; V, A: the true volumes and areas,
 //! which a cell's crossings sample exactly; <> the mean over them; T the lines' source):
