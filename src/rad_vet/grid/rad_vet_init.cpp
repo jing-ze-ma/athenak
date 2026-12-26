@@ -133,6 +133,9 @@ void RadiationVet::InitArrays() {
     RV_REALLOC(cln_st, nmb, marena_on ? 7 : CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
   }
   if (cln_ysum) RV_REALLOC(cln_yl, nmb, LatSlots(pmy_pack->pmesh), n3, n2, n1);
+  if (marena_on && pmy_pack->pmesh->multi_d) {   // (as cln_fc*.o, and made with them)
+    cln_ps = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, 6, n3, n2, n1);
+  }
   // multigrid levels of the preconditioner: halve x2 and x3 where the tile's are even
   // (>= 4), solver_mg_levels coarse levels at most (x1 is never halved)
   std::array<int, 3> nc = {indcs.nx1, indcs.nx2, indcs.nx3};
@@ -601,6 +604,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
     bind(cln_yl, "cln_yl");
     // (the closure built once per stage: no pass keeps the faces' coefficients over one)
     for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) bind(f->o, "cln_fc.o");
+    bind(cln_ps, "cln_ps");
     // (the write-back's: their first use makes them, here already over the arena)
     auto &id = pmy_pack->pmesh->mb_indcs;
     const int n1 = id.nx1 + 2*id.ng, n2 = (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1;
@@ -809,7 +813,7 @@ void *RadiationVet::ScratchCarve(const std::string &k, const std::size_t b) {
 //! did not go over the intensities
 
 void RadiationVet::MemArenaOwn() {
-  for (DvceArray5D<Real> *a : {&cln_fc1.o, &cln_fc2.o, &cln_fc3.o, &cln_st}) {
+  for (DvceArray5D<Real> *a : {&cln_fc1.o, &cln_fc2.o, &cln_fc3.o, &cln_ps, &cln_st}) {
     // (a new View: Kokkos::realloc to the shape's own extents keeps the null pointer)
     if (a->data() == nullptr && a->span() > 0) {
       *a = DvceArray5D<Real>("vet_arena_own", a->extent(0), a->extent(1), a->extent(2),
