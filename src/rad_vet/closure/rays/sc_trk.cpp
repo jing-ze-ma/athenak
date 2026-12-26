@@ -3899,7 +3899,8 @@ bool RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td, const Rea
       how = 2;
       d0 = std::numeric_limits<Real>::max();
     } else {
-      on = s ? !D.loc : (d > tol && !(how == 2 && d >= d0));
+      // (a second pass has the answer to more digits where the light is spent on its way)
+      on = s ? !D.loc : (d > ((np == 1 && np1 == 2) ? cln_tol : tol) && !(how == 2 && d >= d0));
       d0 = d;
       if (!on && !s) {   // (the light walked last is that of the x before)
         Kokkos::parallel_for("trk_endx", all, KOKKOS_LAMBDA(const int q) {
