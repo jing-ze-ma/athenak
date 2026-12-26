@@ -382,9 +382,13 @@ void TrkTreeHost(const TrkData &D, const std::vector<DvceArray2D<Real>> &a) {
 // x1 mirrors: a line enters with the light that left the same surface cell towards the
 // mirrored direction ((mu, -t) beside its own (mu, t) outwards), here the mean of the
 // three nearest exits.  Inner face: the line of the same p, psi + pi, exactly.  A periodic
-// x1: with the light that left the same cell of the other end in its own direction (of its
-// twin, so what leaves an end enters at the other to round-off)
-void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks' lines)
+// x1: with the light that left the other end in its own direction, as far across the box as
+// that has come: the lines of a direction are a finest cell apart and it comes between
+// them, so each feeds the (up to three) lines beside it by its place among them.  The light
+// of a direction is kept and does not drift; to the nearest line alone it would run in rings
+// that close after a few rounds and never meet a body beside them
+void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln,
+                const trk::MeshBox &Mb) {   // (all ranks' lines)
   if (!D.mir[0] && !D.mir[1]) {return;}
   const int nl = ln.size(), n3 = D.n3;
   D.eo = DvceArray2D<TrkReal>("trk_eo", 2*nl, 4*n3);
@@ -395,25 +399,52 @@ void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks'
   D.md = DvceArray2D<int>("trk_md", 2*nl, 3);
   auto mw = Kokkos::create_mirror_view(D.mw);
   auto ms = Kokkos::create_mirror_view(D.ms), md = Kokkos::create_mirror_view(D.md);
-  std::vector<std::vector<int>> at(D.nct + D.nc);   // the ends in a surface cell's slot
-  for (int e = 0; e < 2*nl; ++e) {
+  for (int e = 0; e < 2*nl && D.per; ++e) {
+    // (a line's id: its direction, then its finest cell in the lane's.  The box's length is no
+    // whole number c of cells across: it comes from c and c + 1 cells away, the split the same
+    // for a direction and its mirror images)
+    const int m[2] = {Mb.Coarse(0), Mb.Coarse(1)}, l = ln[e/2].id, per = m[0]*m[1];
+    const int s[2] = {(l % per)/m[1], l % m[1]}, ring[2] = {Mb.Lanes(0), Mb.Lanes(1)};
+    const double *u = ln[e/2].ue[1];
+    int c[2], g[2];
+    double f[2];
+    for (int d = 0; d < 2; ++d) {
+      const double z = (Mb.n[d] == 1) ? 0.0 :
+                       (Mb.rf[Mb.n1] - Mb.rf[0])*u[1+d]/(u[0]*Mb.h[d]);
+      c[d] = static_cast<int>(fabs(z)); f[d] = fabs(z) - c[d];
+      g[d] = ((z < 0.0) == (e % 2 == 0)) ? 1 : -1;
+    }
+    const int b = (f[1] > f[0]);   // (the direction with the larger rest)
+    const double w[3] = {1.0 - f[b], f[b] - f[1-b], f[1-b]};
+    for (int a = 0; a < 3; ++a) {
+      int q[2], t[2];
+      for (int d = 0; d < 2; ++d) {
+        const int x = s[d] + g[d]*(c[d] + ((a == 2 || (a == 1 && d == b)) ? 1 : 0));
+        q[d] = ((x % m[d]) + m[d]) % m[d];
+        t[d] = ((((x - q[d])/m[d]) % ring[d]) + ring[d]) % ring[d];
+      }
+      // (lanes: an upper end's are counted from its line's at the lower one)
+      const int o = l - l % per + q[0]*m[1] + q[1], up = (e % 2 == 0) ? 1 : 0;
+      mw(e,a) = w[a]; ms(e,a) = 2*o + up;
+      md(e,a) = (t[0] << trk::kBoxBits) | t[1];
+    }
+  }
+  std::vector<std::vector<int>> at(D.per ? 0 : D.nct + D.nc);   // (a surface cell's ends)
+  for (int e = 0; e < 2*nl && !D.per; ++e) {
     const bool in = (e % 2 == 0 && ln[e/2].core);
     const int *c = ln[e/2].e[e % 2];
     at[(in ? 0 : D.nct) + D.hs[c[0]].c0 + c[1]].push_back(e);
   }
   for (size_t x = 0; x < at.size(); ++x) {
     // (the cells whose exits feed cell x's ends; way: the exit's lateral direction, turned)
-    const int nc0 = D.hs[D.n1-1].c0, up = D.nct + nc0;
-    if (D.per && static_cast<int>(x) >= D.nct && static_cast<int>(x) < up) {continue;}
-    const auto &v = at[!D.per ? x : (static_cast<int>(x) < D.nct ? x + up : x - up)];
-    const double way = D.per ? -1.0 : 1.0;
-    for (int e : at[x]) {
+    const auto &v = at[x];
+    for (int e : v) {
       const double *u = ln[e/2].ue[e % 2];
       int b[3] = {e, e, e};
       double d[3] = {1.0e300, 1.0e300, 1.0e300};
       for (int o : v) {
         const double *w = ln[o/2].ue[o % 2];
-        double q = SQR(w[0] - way*u[0]) + SQR(w[1] + u[1]) + SQR(w[2] + u[2]);
+        double q = SQR(w[0] - u[0]) + SQR(w[1] + u[1]) + SQR(w[2] + u[2]);
         int c = o;
         for (int a = 0; a < 3; ++a) {
           if (q < d[a]) {std::swap(q, d[a]); std::swap(c, b[a]);}
@@ -451,6 +482,7 @@ Real TrkTurn(TrkData &D, const bool td, const int how, const TrkReal tm, Real &p
   auto ms = D.ms, md = D.md;
   const TrkCells ce = D.ce;
   const int n3 = D.n3, ne = D.eo.extent(0);
+  const bool per = D.per;
   if (D.nr > 1) {   // (the ends of all lines)
     std::vector<int64_t> o;
     for (int l : D.lr) {o.push_back(static_cast<int64_t>(8*l)*n3);}
@@ -480,11 +512,14 @@ Real TrkTurn(TrkData &D, const bool td, const int how, const TrkReal tm, Real &p
     Real dm = 0.0;
     Kokkos::parallel_for("trk_round", all, KOKKOS_LAMBDA(const int q) {
       const int e = q/n3, a = q % n3;
-      TrkReal z = 0.0;
+      TrkReal z = 0.0, z0 = 0.0;
       for (int b = 0; b < 3; ++b) {
         const int f = ms(e,b)^1, l = ce.Lane(a, md(e,b));
-        z += mw(e,b)*(en(f,n3 + l) + en(f,2*n3 + l)*(x(f,l) - en(f,l)));
+        const TrkReal y = en(f,n3 + l) + en(f,2*n3 + l)*(x(f,l) - en(f,l));
+        if (per && b == 0) {z0 = y;}   // (as a change of the first: uniform light stays it)
+        z += mw(e,b)*(y - z0);
       }
+      z += z0;
       en(e,3*n3 + a) = z;
     });
     Kokkos::parallel_reduce("trk_roundx", all, KOKKOS_LAMBDA(const int q, Real &d) {
@@ -1185,7 +1220,7 @@ void RadiationVet::TrkSetup(int i0) {
     D.per = D.mir[0] = D.mir[1] = true;
     if (M.F(0) != M.F(n1-1)) {TrkFatal("a periodic x1: both ends of one layer");}
   }
-  TrkMirrors(D, all);
+  TrkMirrors(D, all, Mb);
   // the lines' deepest shells, and the places of their crossings (TrkSeg)
   std::vector<int> tu(nl), tv(nl);
   for (int l = 0; l < nl; ++l) {
