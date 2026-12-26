@@ -158,7 +158,7 @@ class RadiationVet {
   DvceArray4D<Real> ibm_i;
   DvceArray3D<Real> ibm_f;
   DvceArray4D<Real> ibm_s;   // beams' stress column c sum w Omega_b mu1 I
-  std::vector<std::array<Real, 4>> ibm_t;   // (ray_trk: a beam's direction, intensity, y0, y1)
+  std::vector<std::array<Real, 5>> ibm_t;   // (a beam's direction, intensity, y0, y1, its lines' place in a cell)
   void ImplBeamInit(ParameterInput *pin);
   void TrkBoxSet();   // (rays/sc_trk.cpp: a Cartesian mesh's mu and azimuths)
   DvceArray4D<Real> f0x1;       // x1 face F (m,k,j,i), lab frame, last stage; restart
