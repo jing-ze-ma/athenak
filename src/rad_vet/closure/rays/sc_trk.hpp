@@ -933,9 +933,11 @@ struct TrkData {
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
   // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I what it is above its two pasts, then the
-  // lag; en: TrkTurn's.  xa, xb, xc: the light that entered at I^n, at x and now (TrkEnds)
+  // lag; en: TrkTurn's.  xa, xb, xc: the light that entered at I^n, at x and now (TrkEnds).
+  // npl: the passes of the build before
   // (per: a periodic x1, Cartesian: the ends as mirrors, each fed by the other's exits)
   bool mir[2] = {false, false}, per = false;
+  int npl = 0;
   DvceArray2D<TrkReal> eo, ei, en, mw;
   DvceArray1D<Real> xa, xb, xc;
   DvceArray2D<TrkReal> bm;    // (own line, lane): the beams' light at its start (none: empty)

@@ -3808,10 +3808,13 @@ void TrkLagTell(const TrkData &D, const int cyc) {
 //! own.  Settled light then has no lag, uniform gas its own light to the last bit, and a round
 //! of the box takes exp(-(depth + q length)) of an error of x, also where the box is empty and
 //! the steady light alone would go round until it meets matter.  From I^n's x each time, so
-//! that a step tried again and a restart repeat the passes
+//! that a step tried again and a restart repeat the passes.  The light, the lag and x are those
+//! of the last pass, whose x no round changes by more than the tolerance.  top >= 0: a pass
+//! that may be the last (the build before took as many) is booked as it is walked (TrkLeaves);
+//! true: the sums are there
 
-void RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td) {
-  if (!D.mir[0] && !D.mir[1]) {return;}
+bool RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td, const Real top) {
+  if (!D.mir[0] && !D.mir[1]) {return false;}
   D.wi[0] = D.wi[1] = -1;
   TrkRanges(D);
   auto x = D.ei;
@@ -3838,16 +3841,30 @@ void RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td) {
   const int npm = 64;
   Real d = 0.0, d0 = 0.0;
   int np = 0;
+  bool put = false;
   // (the moments of I^n itself: nothing to find)
-  for (bool on = !(td && vgd_tdq < 0.0 && !D.rest && in); on && np < npm; ++np) {
-    for (int b = 0; b < D.nb; ++b) {TrkWalkOn(D, dop, td, b, np == 0 && !in);}
+  for (bool on = !(td && vgd_tdq < 0.0 && !D.rest && in); on;) {
+    const bool s = (np == 0 && !in);   // (the first pass of all: with S; no light to keep)
+    put = (top >= 0.0 && !s && np + 1 >= D.npl);
+    Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
+    if (put) {
+      TrkLeaves(D, top, [&](const int b) {TrkWalkOn(D, dop, td, b, false);});
+    } else {
+      for (int b = 0; b < D.nb; ++b) {TrkWalkOn(D, dop, td, b, s);}
+    }
     d = TrkTurn(D, td, np - (in ? 0 : 1), cln_tol);
-    was();
+    ++np;
     // (the lag is a float: where its round-off is above the tolerance, until nothing is gained)
-    on = !D.loc && !((np > 0 || in) && d < cln_tol) && !(np > 2 && d >= d0);
+    on = s ? !D.loc : (np < npm && d >= cln_tol && !(np > 3 && d >= d0));
     d0 = d;
-    if (!on) {++np; break;}
+    if (!on && !s) {   // (the light walked last is that of the x before)
+      auto en = D.en;
+      Kokkos::parallel_for("trk_endx", Kokkos::RangePolicy<DevExeSpace>(0, ne*n3),
+      KOKKOS_LAMBDA(const int q) {x(q/n3,q % n3) = en(q/n3,q % n3);});
+    }
+    was();
   }
+  if (np > 0) {D.npl = np;}
   if (cln_verbose > 0 && D.me == 0 && np > 0) {
     std::printf("RAYTRK cycle %d: x1 ends, last change %.1e after %d passes%s\n",
                 pmy_pack->pmesh->ncycle, d, np, (np == npm) ? ", NOT SETTLED" : "");
@@ -3857,7 +3874,8 @@ void RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td) {
     Kokkos::parallel_for("trk_endk", Kokkos::RangePolicy<DevExeSpace>(0, ne*n3),
     KOKKOS_LAMBDA(const int q) {xc(static_cast<int64_t>(q/n3)*nh + ah + q % n3) = x(q/n3,q % n3);});
   }
-  Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
+  if (!put) {Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);}
+  return put;
 }
 
 // the light that entered at the x1 ends with the state x of the cells, (end, lane) of all lines
@@ -3908,7 +3926,7 @@ bool RadiationVet::TrkLagNew() {
     D.xc = TrkEnds(x, true);
     D.loc = false;
     D.rest = true;
-    TrkTurns(D, dop, true);
+    TrkTurns(D, dop, true, -1.0);
     TrkRanges(D);
     for (int q = 0; q < D.nb; ++q) {TrkWalkOn(D, dop, true, q, false);}
     if (D.mn != nullptr) {
@@ -3920,7 +3938,7 @@ bool RadiationVet::TrkLagNew() {
       M.xc = D.xc;
       M.loc = false;
       M.rest = true;
-      TrkTurns(M, dop, true);
+      TrkTurns(M, dop, true, -1.0);
       TrkRanges(M);
       for (int q = 0; q < M.nb; ++q) {TrkWalkOn(M, dop, true, q, false);}
       M.rest = false;
@@ -4050,16 +4068,18 @@ void RadiationVet::TrkPass() {
     }
   }
   const bool dop = ScDop(), td = trk_old != 0 && (vgd_tdq != 0.0 || D.loc);
-  TrkTurns(D, dop, td);
-  if (D.mn != nullptr) {TrkTurns(*D.mn, dop, td);}   // (before the count of the crossings)
+  if (D.mn != nullptr) {TrkTurns(*D.mn, dop, td, -1.0);}   // (before D's sums and counts)
+  const bool put = TrkTurns(D, dop, td, cln_laydbg ? -1.0 : top);
   DvceArray1D<Real> own;   // (dbg_lay_book)
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
   }
-  TrkLeaves(D, top, [&](const int b) {
-    TrkWalkOn(D, dop, td, b, false);
-    if (own.size() > 0) {TrkLayOwn(b, own);}
-  });
+  if (!put) {
+    TrkLeaves(D, top, [&](const int b) {
+      TrkWalkOn(D, dop, td, b, false);
+      if (own.size() > 0) {TrkLayOwn(b, own);}
+    });
+  }
   if (cln_verbose > 0 && D.lac.size() > 0) {TrkLagTell(D, pmy_pack->pmesh->ncycle);}
   TrkPhase("ph:trk_reduce");
   TrkReduce(D);

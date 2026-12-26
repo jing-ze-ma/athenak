@@ -1007,7 +1007,7 @@ class RadiationVet {
   void TrkMove(const int i0);
   bool TrkLagNew();   // (false: no second state to make it from)
   int trk_nnew[2] = {0, 0};   // (new lines whose old light was made anew; lost)
-  void TrkTurns(TrkData &D, const bool dop, const bool td);
+  bool TrkTurns(TrkData &D, const bool dop, const bool td, const Real top);
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
   // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
   int trk_past = 0;   // (ray_trk_past: TrkPts::k)
