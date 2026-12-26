@@ -51,39 +51,28 @@ nx3 = 64
 dt_retry_host = false   # dt_retry checkpoint in GPU memory
 nlim = -1
 tlim = 4.9248e6
-ndiag = 10
+ndiag = 50
 <units>
 mu = 0.615
 <hydro>
 eos                        = general
 gamma                      = 1.6666666666666667
 dfloor                     = 6.15245e-16   # his / 100: at his floor the held gas took 0.26 L/c of push
-pfloor                     = 8.9014e-5     # his / 100 (his: 1e-12 x rho_unit c_s,unit^2)
-vceil                      = 1.0e8
-dfloor_flux_wall           = true   # gas held at the floor does not press on or pull at the cell below
+pfloor                     = 1.0e-12
+vceil                      = 3.0e8
 tfloor                     = 134104228155.32465
 wb_rmax                    = 4.231839e+12
-dt_floor_courant           = 0   # the default
-<rad_m1>
-ray_trk_ang  = 0.3   # radians between the lines a cell sees near its horizon
-ray_trk_past = 3     # old light by one walk (hot stars: 9-11 % faster; its error far below a step's)
+<rad_vet>
+floorcap_v                  = 3e7
+floorcap_rho                = 1e-14
 c_light                     = 2.99792458e10
 arad                        = 2.2647217272e-47
 temp_unit_kelvin            = 7.3967502555e-09
 time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck; the old name hesdirk2 retired 11-27)
 implicit_flux_x1min         = 2.279110626602e13
-implicit_bc_x1max           = auto   # the default (marshak: ox1_bc = user)
-force_reference_work        = split
-solver_maxit                = 800
 newton_conv_max             = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
-solver_mg_levels            = 2   # the default
-wb_level_nbin               = 256   # the default
+solver_mg_levels            = 4
 <problem>
-star_seed_band             = n2   # the default: the band is the code's own, from the column (r 3.473e12 .. 3.571e12)
-star_seed                  = 0.001   # the default
-star_seed_lmin             = 16   # the default
-star_seed_lmax             = 64   # the default
-star_ic_linhao       = false   # the R or C column file, not the Linhao profile
 star_ic_eint_from_t        = true   # eint from the column's T with the EOS, as the other stars
 star_gm                    = 2.6165572683e27
 star_ic_file         = IC_FILE   # the R or C column file (header)
@@ -92,21 +81,14 @@ star_planck_table          = /scratch/jma/auditfm/in/fp/bsg/planck_ext2_gs98_x0.
 star_gm_column = true
 star_damp_n = 3.0e-5
 star_damp_gmax = 1   # (3 reflects waves more: amplitude 0.067 against 0.020)
-star_damp_d = 1.5
-star_damp_l = 16
-star_ic_balance_pin = anchor
-star_ic_balance_ghost = false   # (the fresh default is true; bsg started without it)
-star_ic_aref_share = true
 star_ic_equil = true
 star_ic_equil_last_march = true
-star_ic_equil_accel = true
 star_ic_equil_maxit = 8   # (3 rounds still changed rho by 10 % in the last one)
 <output1>
 file_type   = hst
 data_format = %24.16e
 dcycle = 1
 <output2>
-bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = hydro_w
 compress = true    # packed; read by bin_convert.py, athpack.py
@@ -114,9 +96,8 @@ round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 4.32e4                      # 0.5 d
 # dt set on the command line
 <output3>
-bin_double = false   # float bins, as the other stars
 file_type = bin
-variable  = m1
+variable  = vet
 compress = true    # packed; read by bin_convert.py, athpack.py
 round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 # dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
@@ -130,18 +111,23 @@ file_type = rst
 compress = true    # lossless packed file
 dt = 8.64e4
 <output6>
-bin_double = false   # float bins, as the other stars
 file_type = bin
-variable  = m1_vet
+variable  = vet_vet
 compress = true    # packed; read by bin_convert.py, athpack.py
 round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 # dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
 dt = 172800
 
 <output7>
-bin_double = false   # float bins, as the other stars
 file_type = bin
-variable  = m1_face       # face fluxes fx1/fx1o/fx2/fx3: the thin-atmosphere check (TRUEREPRO.md sect. atm)
+variable  = vet_face       # face fluxes fx1/fx1o/fx2/fx3: the thin-atmosphere check (TRUEREPRO.md sect. atm)
 compress = true    # packed; read by bin_convert.py, athpack.py
 round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 172800
+
+<output9>
+file_type = bin
+variable  = vet_face
+id = vet_face_d   # (else it overwrites the files of output7)
+dt = 1e30
+bin_double = true

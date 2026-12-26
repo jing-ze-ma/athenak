@@ -47,8 +47,8 @@ internal energy, rounded to 14 bits (below).
 `inputs/stars/star_bsg.athinput`, `star_m35mms.athinput` and `star_t9l62.athinput` are older
 templates of the same stars, without attached cells, damping or layers.
 
-The m35mms, m35zams and bsg decks name `ray_trk_past = 3`, t9l62's names 1, a red supergiant takes 192 lines of light from
-each base cell ([STARS.md](STARS.md), section 6).
+The four decks take the code's own lines of light; a red supergiant takes 192 lines from each base cell
+([STARS.md](STARS.md), section 6).
 
 The decks need:
 
@@ -165,6 +165,6 @@ The lines' tables, their light in flight and the whole mesh's source are most of
 a star does not fit, in this order (1 changes no bit of the result):
 
 1. `time/dt_retry_host = true`: the checkpoint for a retried step in the host's memory;
-2. fewer parts of the old light: `ray_trk_past = 0` ([STARS.md](STARS.md), section 6);
+2. fewer parts of the old light where the deck names some: `ray_trk_past = 0` ([STARS.md](STARS.md), section 6);
 3. more GPUs with smaller lateral MeshBlocks (`layout_tile` with them: a round-off change);
 4. a build with `-D Athena_VET_RAY_FLOAT=ON`, chosen at the start of the run.

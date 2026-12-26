@@ -62,6 +62,10 @@ The lag is what a line holds between steps. It is kept as a mean and a slope ove
 line, whose length follows the way that light travels in a step (at most a share of the radius there), which
 needs far less memory than one value per crossing. It is exactly 0 where nothing changes. A retried step takes the same lag again.
 
+A step needs the light of the last two. `ray_trk_past = 0` (default, and in all star decks) walks each of them on its
+own. With k > 0 one walk does for the newer, and the change since the older is kept as k parts a stretch: 5 to 8 % less
+time a step, a larger error. Prices and errors are in [STARS.md](STARS.md), section 6.
+
 `ray_trk_old = 0` (steady light) drops the lag. The moment equations keep dE/dt and dF/dt. Not for light
 fronts such as a shock breakout.
 

@@ -49,27 +49,22 @@ nx3 = 64
 dt_retry_host = false   # dt_retry checkpoint in GPU memory
 nlim = -1
 tlim = 8.64e5
-ndiag = 10   # M35Z
+ndiag = 50
 # ---- UNISET IA9-validated <time> keys (all three stars; D8, D14: dt_retry_t2_be 0 named) ----
 <units>
 mu                       = 0.6220                 # [IC] ic_m35zams_ideal.txt (build_ic_ideal.py, total-pressure HSE fit); NOT stated in S22
 <hydro>
-dt_floor_courant           = 0.6                    # floor gas does not set dt
 eos                        = general
 gamma                      = 1.6666666666666667
 dfloor                     = 1.0e-17                # [NS] = the IC density floor above the photosphere (r > 8.007 Rsun)
 pfloor                     = 1.0e-12                # [NS]
 vceil                      = 3.0e8                  # [NS] > escape speed at the base (1.4e+08)
-dfloor_flux_wall           = true   # gas held at the floor does not press on or pull at the cell below
 tfloor                     = 133673032492.78598     # 1000 K / temp_unit_kelvin (as M35MMS)
 wb_rmax                    = 6.691526e+11           # 1.25 x he_ic_balance_rmax; > x1max
 merge_lat_rc = 4.7294e11
 merge_lat_f = 2
-merge_lat_one = true   # a merged group is one cell of the radiation solve too (second order in time)
 <rad_vet>
-ray_trk_ang  = 0.3   # radians between the lines a cell sees near its horizon
-ray_trk_past = 3     # old light by one walk (hot stars: 9-11 % faster; its error far below a step's)
-solver_mg_levels            = 2
+solver_mg_levels            = 4
 floorcap_v                  = 3e7
 floorcap_rho                = 1e-14
 c_light                     = 2.99792458e10
@@ -77,30 +72,16 @@ arad                        = 2.3696042497e-47                                  
 temp_unit_kelvin            = 7.4809404811e-09                                                           # mu 0.6220
 time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck)
 implicit_flux_x1min         = 2.8098291450e14
-implicit_bc_x1max           = marshak
-force_reference_work        = split
-solver_maxit                = 200                                                                        # UNISET IA9: IA9 all three 200 (FLAG: deck had 800; fresh start may need more -> see FLAGS) (was 800)
 newton_conv_max             = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
 <problem>
-star_seed_band       = n2                                                                             # [NS] seed not stated: AthenaK default n2 band seed (amplitude 1e-3)
 star_ic_eint_from_t  = true                                                                           # eint from the IC T with the code EOS
 star_gm              = 4.6449357021e+27                                                               # [PAPER] 35 Msun point mass (G 6.6743e-8, Msun 1.98841e33)
 star_ic_file         = IC_FILE   # the R or C column file (header)
 star_opac_table      = /scratch/jma/auditfm/in/fp/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt # [PAPER/IC] OPAL via MESA kap gs98 (r15140 defaults), X 0.70 Z 0.02 = the MESA envelope; table/MESA kappa 0.994-1.005
 star_planck_table    = /scratch/jma/auditfm/in/fp/tables/planck_ext2_gs98_x0.70_z0.02.txt       # [NS] Planck mean source not stated (TOPS/Ferguson X 0.70 Z 0.02)
-star_sponge_r0       = 549120819221.77563   # the default
-star_seed            = 0.001   # the default
-star_seed_rlo        = 472940000000   # the default
-star_seed_rhi        = 549120819221.77563   # the default
-star_seed_lmin       = 16   # the default
-star_seed_lmax       = 64   # the default
-star_ic_balance_pin = anchor
-star_ic_aref_share = true
-star_ic_balance_ghost = true
 star_ic_equil = true
 star_ic_equil_last_march = true
-star_ic_equil_accel = true
-star_ic_equil_maxit = 3
+star_ic_equil_maxit = 8   # (3 rounds still changed rho by 2.5 % in the last one)
 star_damp_head = true
 star_damp_gmax = 3
 star_damp_n = 3.74e-4
