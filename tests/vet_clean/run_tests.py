@@ -4618,10 +4618,11 @@ def t_star_smoke(c):
     the limit unchanged): cycles 3-8 measure the start-up (the light of the noise start
     settling, where the ray scheme alone moves L_top by a share that flips sign with the
     resolution), not the scheme; today's rays' own L_top error is below the limit from
-    about cycle 9.  The earlier cycles are printed by cycle, not judged.  Stored on the
-    lean ray with the fresh star defaults (12-19), so the bound guards against change, not
-    accuracy."""
-    d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro'})
+    about cycle 9.  The earlier cycles are printed by cycle, not judged.  Stored with
+    the tracks (angle .3, stored light, named here; 12-25, an H200), so the bound guards
+    against change, not accuracy."""
+    d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro', 'rad_vet/ray_trk_ang': 0.3,
+                            'rad_vet/ray_trk_old': 3})
     out = {'warnings': warn(d)}
     out['dev'], out['worst'] = star_dev(d, None, row0=9)
     for n in range(3, 9):
