@@ -176,7 +176,10 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
       const int qq = ibm_nr++;
       ibm_ray[qq] = rs[q];
       const Real wr = ah(rs[q],3);
-      ibm_t.push_back({static_cast<Real>(rs[q]), eb/(nr*wr), y0, y1});
+      double at[2];
+      trk::Start(rs[q]/trk_set[1], rs[q] % trk_set[1], trk_set[1], !trans_x3, !trans_x3, at);
+      const Real pl = at[0];
+      ibm_t.push_back({static_cast<Real>(rs[q]), eb/(nr*wr), y0, y1, pl});
       for (int m = 0; m < nmb; ++m) {
         // beams enter through the x1min face of the mesh
         auto bf = pmy_pack->pmb->mb_bcs.h_view(m,BoundaryFace::inner_x1);
@@ -187,10 +190,14 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
         const int j0 = one ? pm->lloc_eachmb[pmy_pack->gids + m].lx2*nx2 : 0;
         const Real x2a = one ? pm->mesh_size.x2min : msz.h_view(m).x2min;
         const Real dx2 = one ? MeshBlock0Dx(1) : msz.h_view(m).dx2;
+        const Real xa = pm->mesh_size.x2min;
+        const int n2 = static_cast<int>(std::lround((pm->mesh_size.x2max - xa)/dx2));
+        const int jb = j0 + static_cast<int>(std::lround((x2a - xa)/dx2));
+        const bool per = (pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic);
         for (int k = 0; k < nx3; ++k) {
           for (int j = 0; j < nx2; ++j) {
-            const Real ya = x2a + (j0 + j)*dx2, yb = ya + dx2;
-            const Real fr = std::fmax(std::fmin(yb, y1) - std::fmax(ya, y0), 0.0)/dx2;
+            // (what the cell's own line of this direction carries: TrkBeams)
+            const Real fr = trk::BeamShare(jb + j, n2, dx2, per, pl, y0 - xa, y1 - xa);
             if (!(fr > 0.0)) continue;
             hi(m,qq,k,j) += fr*eb/(nr*wr);
             hf(m,k,j) += c_light*wr*ah(rs[q],0)*fr*eb/(nr*wr);

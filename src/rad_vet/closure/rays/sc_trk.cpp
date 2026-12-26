@@ -661,9 +661,9 @@ void RadiationVet::TrkBoxSet() {
 }
 
 // the beams (ImplBeamInit) on the lines of their directions: the light a line starts with,
-// from the share of its first cell's bottom face inside the beam's x2 patch
+// from the share of its own cell-wide strip of the bottom face inside the beam's x2 patch
 void TrkBeams(TrkData &D, const std::vector<trk::Line> &ln, const Mesh *pm,
-              const std::vector<std::array<Real, 4>> &bt, const int per) {   // (per: lines a direction)
+              const std::vector<std::array<Real, 5>> &bt, const int per) {   // (per: lines a direction)
   if (bt.empty()) {return;}
   const int nl = D.lr[D.me+1] - D.lr[D.me], n3 = D.n3, la = D.lr[D.me];
   const int f = pm->LayF(0);
@@ -673,21 +673,22 @@ void TrkBeams(TrkData &D, const std::vector<trk::Line> &ln, const Mesh *pm,
   auto sg = D.sg;
   const TrkCells ce = D.ce;
   const TrkStep<TRK_CART> st = TrkLaneStep<TRK_CART>(D);
-  const Real xa = pm->mesh_size.x2min, dx = (pm->mesh_size.x2max - xa)/(pm->mesh_indcs.nx2/f);
+  const int n2 = pm->mesh_indcs.nx2/f;
+  const Real xa = pm->mesh_size.x2min, dx = (pm->mesh_size.x2max - xa)/n2;
+  const bool wr = (pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic);
   for (const auto &b : bt) {
     std::vector<int> on(nl);
     for (int l = 0; l < nl; ++l) {on[l] = (ln[la+l].id/per == static_cast<int>(b[0]));}
     DvceArray1D<int> o;
     Put(o, "trk_bmo", on);
-    const Real in = b[1], y0 = b[2], y1 = b[3];
+    const Real in = b[1], y0 = b[2] - xa, y1 = b[3] - xa, p = b[4];
     par_for("trk_beam", DevExeSpace(), 0, nl - 1, 0, n3 - 1,
     KOKKOS_LAMBDA(const int l, const int a) {
       if (!o(l)) {return;}
       const TrkSeg g = sg(s0(l));
       const int64_t t = static_cast<int64_t>(g.c)*n3 + st.To(a, g.dk);
       if (ce.Off(ce.Pos(t))) {return;}
-      const Real ya = xa + ce.Mesh(t).j*dx, yb = ya + dx;
-      bm(l,a) += in*fmax(fmin(yb, y1) - fmax(ya, y0), 0.0)/dx;
+      bm(l,a) += in*trk::BeamShare(ce.Mesh(t).j, n2, dx, wr, p, y0, y1);
     });
   }
 }

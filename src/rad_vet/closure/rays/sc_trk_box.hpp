@@ -77,6 +77,42 @@ inline void Gauss01(const int n, std::vector<double> &x, std::vector<double> &w)
 // else a line along x1 alone has no end, and past the only body of a box it would never meet it
 inline double Azimuth(const bool axis, const int q, const int npsi) {return 2.0*M_PI*(q + (axis ? 0.0 : 0.5))/npsi;}
 
+// where in its bottom cell (x2, x3 from 0 to 1) the line of mu im and azimuth q starts
+inline void Start(const int im, const int q, const int npsi, const bool flat, const bool axis, double p[2]) {
+  const double q1 = 0.7548776662466927, q2 = 0.5698402909980532;
+  auto fr = [](const double x) {return x - floor(x);};
+  // (the azimuth folded into the first quarter; the place with it)
+  const int h = npsi/4, o1 = axis ? 0 : 1;
+  int qf = q, st = 0, sf = 0;
+  if (q >= npsi/2 + 1 - o1) {qf = npsi - o1 - q; sf = 1;}
+  if (qf >= h + 1 - o1) {qf = npsi/2 - o1 - qf; st = 1;}
+  // (x2 and x3 are alike: psi and 90 deg - psi, one of the two exchanged, have each
+  // other's places)
+  const int qs = flat ? qf : std::min(qf, h - 1 - qf), nq = flat ? h + 1 : (h + 1)/2;
+  const int fb = im*nq + qs;
+  p[0] = fr(0.5 + q1*fb);
+  p[1] = fr(0.5 + q2*fb);
+  if (qf != qs) {std::swap(p[0], p[1]);}
+  if (!flat && 2*qf == h - 1) {p[1] = p[0];}
+  if (st) {p[0] = 1.0 - p[0];}
+  if (sf) {p[1] = 1.0 - p[1];}
+}
+
+// a beam that enters the bottom face between y0 and y1 (x2 from the mesh's corner): its share in the line that starts at
+// p (Start) in cell j of n, each dx wide.  A line stands for the light one cell wide about itself, not for its cell's:
+// the cell's share would set the whole beam p - 1/2 cells off.  At a wall it stands for all light up to the wall
+KOKKOS_INLINE_FUNCTION
+Real BeamShare(const int j, const int n, const Real dx, const bool per, const Real p, const Real y0, const Real y1) {
+  const bool lo = !per && j == 0, hi = !per && j == n - 1;
+  const Real a = (j + p - 0.5)*dx, b = a + dx;
+  Real w = 0.0;
+  for (int s = per ? -1 : 0; s <= (per ? 1 : 0); ++s) {
+    const Real o = s*n*dx;
+    w += fmax((hi ? y1 : fmin(b, y1 + o)) - (lo ? y0 : fmax(a, y0 + o)), 0.0);
+  }
+  return w/dx;
+}
+
 // a line from the bottom face at y0 (x2, x3 from the mesh's corner) along u (u[0] > 0): its crossings
 inline void March(const MeshBox &M, const double u[3], const double y0[2], std::vector<Raw> &out) {
   int c[2], e = 0;   // (the cell; the face entered)
@@ -136,12 +172,10 @@ inline Set BoxLines(const MeshBox &M, const int nmu, const int npsi, const int n
     std::fprintf(stderr, "ray_trk: ray_trk_npsi a multiple of 4\n");
     std::exit(1);
   }
-  const int m2 = M.Coarse(0), m3 = M.Coarse(1), nl = nmu*npsi*m2*m3, h = npsi/4;
+  const int m2 = M.Coarse(0), m3 = M.Coarse(1), nl = nmu*npsi*m2*m3;
   const bool flat = (M.n[1] == 1), axis = flat && !M.ring;
   std::vector<double> mu, wm;
   Gauss01(nmu, mu, wm);
-  const double q1 = 0.7548776662466927, q2 = 0.5698402909980532;
-  auto fr = [](const double x) {return x - floor(x);};
   Set S;
   if (want) {
     S.ln = *want;
@@ -160,20 +194,8 @@ inline Set BoxLines(const MeshBox &M, const int nmu, const int npsi, const int n
       for (int o = want ? t : all + t*nr; o < no; o += want ? nthr : nthr*nr) {
         Line &ln = S.ln[o];
         const int l = want ? ln.id : o, q = (l/(m2*m3)) % npsi, im = l/(m2*m3*npsi);
-        // (the azimuth folded into the first quarter; the place with it)
-        const int o1 = axis ? 0 : 1;
-        int qf = q, st = 0, sf = 0;
-        if (q >= npsi/2 + 1 - o1) {qf = npsi - o1 - q; sf = 1;}
-        if (qf >= h + 1 - o1) {qf = npsi/2 - o1 - qf; st = 1;}
-        // (x2 and x3 are alike: psi and 90 deg - psi, one of the two exchanged, have each
-        // other's places)
-        const int qs = flat ? qf : std::min(qf, h - 1 - qf), nq = flat ? h + 1 : (h + 1)/2;
-        const int fb = im*nq + qs;
-        double p[2] = {fr(0.5 + q1*fb), fr(0.5 + q2*fb)};
-        if (qf != qs) {std::swap(p[0], p[1]);}
-        if (!flat && 2*qf == h - 1) {p[1] = p[0];}
-        if (st) {p[0] = 1.0 - p[0];}
-        if (sf) {p[1] = 1.0 - p[1];}
+        double p[2];
+        Start(im, q, npsi, flat, axis, p);
         const double v = Azimuth(axis, q, npsi), sn = sqrt((1.0 - mu[im])*(1.0 + mu[im]));
         const double u[3] = {mu[im], sn*cos(v), sn*sin(v)};
         const double y[2] = {((l % (m2*m3))/m3 + p[0])*M.h[0], (l % m3 + p[1])*M.h[1]};
