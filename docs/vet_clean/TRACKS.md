@@ -16,6 +16,9 @@ star: [STARS.md](STARS.md), section 6.
     their families and azimuths.
 - **Cartesian.** Every cell of the bottom x1 face starts the same set: Gauss-Legendre angles to x1
   times azimuths. An open side sends no light in unless a bath or a beam is set there.
+  On a mesh of one cell along x3 the azimuths start in the plane of the mesh, where a beam points; with no
+  open x1 end they start half a step off it, because a line along x1 alone would come back to its own
+  place for ever and never meet a body beside it.
 - **Weights.** Uniform, isotropic light is exact in every cell and through every face. A line's
   length in a cell is scaled so that the crossings add up to the cell's true volume.
 - **Symmetry.** The mesh maps onto itself by steps in phi (spherical polar), by the 24 rotations of the
@@ -58,7 +61,8 @@ The lag is what a line holds between steps. It is kept as a mean and a slope ove
 line, whose length follows the way that light travels in a step (at most a share of the radius there), which
 needs far less memory than one value per crossing. It is exactly 0 where nothing changes. A retried step takes the same lag again.
 
-**Periodic and reflecting x1 ends.** What leaves one end has to enter again. Only the whole light, steady plus
+**Periodic and reflecting x1 ends.** What leaves one end has to enter again. At a periodic end it comes
+between the lines of its direction, and the lines beside it share it by its place. Only the whole light, steady plus
 lag, must be the same on both sides, so all of it enters in the steady part and the lag enters as 0. That is one
 unknown number for each line and direction. The lines are walked, the entering light is set from what
 came out, and the second walk ends it where light is spent on its way through the box, in the step or in the gas
