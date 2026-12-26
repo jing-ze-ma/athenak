@@ -515,6 +515,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const int k = st_.To(a, g.dk);
       const unsigned c = static_cast<unsigned>(g.c)*n3 + k;
       const TrkOne x = co(c);
+      TrkRate rw_;   // (!WALL: asked for with the cell, so that one wait serves both)
+      if constexpr (TD && GW < TRK_WALL) {rw_ = rt(c);}
+      (void) rw_;
       // (this way's ends, picked once and not from every sum)
       const float p[3] = {dir ? g.xi[3] : g.xi[0], dir ? g.xi[4] : g.xi[1],
                           dir ? g.xi[5] : g.xi[2]};
@@ -595,10 +598,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         o.sin = at(p[0], p[1], p[2]);
         o.sout = at(q[0], q[1], q[2]);
       }
-      // (read only now: held through the pasts' halves these numbers would cost 20 registers)
-      const unsigned ca = TrkAnew(c);
-      const TrkSeg ga = sg(TrkAnew(s));
-      const TrkOne xa = co(ca);
+      // (WALL: read only now, held through the pasts' halves these numbers would cost 20
+      // registers)
+      auto anew = [](const auto i) {if constexpr (GW >= TRK_WALL) {return TrkAnew(i);} else {return i;}};
+      const unsigned ca = anew(c);
+      const TrkSeg ga = (GW >= TRK_WALL) ? sg(anew(s)) : g;
+      const TrkOne xa = (GW >= TRK_WALL) ? co(ca) : x;
       const float n[3] = {dir ? -ga.n[0] : ga.n[0], dir ? -ga.n[1] : ga.n[1],
                           dir ? -ga.n[2] : ga.n[2]};
       (void) n;
@@ -620,7 +625,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       o.d = cl*ga.len;
       if constexpr (GW >= TRK_WALL) {o.sm = TrkReal(0.5)*(o.t1 + o.t2);}
       if constexpr (TD) {
-        const TrkRate r = rt(ca);
+        const TrkRate r = (GW >= TRK_WALL) ? rt(ca) : rw_;
         const float xs = static_cast<float>(x.s);
         auto dv = [&](const float a0, const float a1, const float a2) {
           const float b0 = gs*a0, b1 = gs*a1, b2 = gs*a2;
