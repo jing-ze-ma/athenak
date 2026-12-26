@@ -138,6 +138,9 @@ int TrkShare(TrkData &D) {
       up.pop_back();
     }
   }
+  for (; up.size() > 1; up.pop_back()) {   // (a leaf a rank, no power of two: what is left)
+    D.ts.a[k] = up[up.size()-2][2]; D.ts.b[k++] = up.back()[2];
+  }
   int n = 0, open = 0;   // (this rank's stack, TrkLeaves)
   for (int f = D.lo[D.me]; f < D.lo[D.me+1]; ++f) {
     open = std::max(open, ++n);
@@ -632,8 +635,11 @@ void RadiationVet::TrkSetup(int i0) {
   if (cub && (n2/fm) % 2 != 0) {TrkFatal("an even number of cells along a panel's edge");}
   D.n1 = n1; D.n3 = n3;
   D.nr = global_variable::nranks; D.me = global_variable::my_rank;
-  D.ng = trk_leaves;
-  if (D.ng < 1 || (D.ng & (D.ng - 1)) != 0) {TrkFatal("ray_trk_leaves a power of two");}
+  const bool own = (trk_leaves == 0);   // (a leaf a rank: round-off between numbers of ranks)
+  D.ng = own ? D.nr : trk_leaves;
+  if (!own && (D.ng < 1 || (D.ng & (D.ng - 1)) != 0)) {
+    TrkFatal("ray_trk_leaves a power of two, or 0: one a rank");
+  }
   if (D.nr > D.ng) {   // (more ranks than leaves: as many as they need; a restart keeps them)
     while (D.ng < D.nr) {D.ng *= 2;}
     if (D.me == 0) {
@@ -646,15 +652,16 @@ void RadiationVet::TrkSetup(int i0) {
     if (pin_rcut_ != nullptr) {pin_rcut_->SetInteger("rad_vet", "ray_trk_leaves", D.ng);}
   }
   static bool told = false;
-  if (!told && D.me == 0 && (D.nr & (D.nr - 1)) != 0) {
+  if (!told && !own && D.me == 0 && (D.nr & (D.nr - 1)) != 0) {
     std::printf("### NOTE ray_trk: %d ranks are no power of two: every rank sends its sums of "
                 "the whole star to all others, and a step can take longer than on fewer GPUs "
                 "(m35: .53 s on 8, .56 to .77 s on 12): take 4, 8, 16 .. GPUs\n", D.nr);
   }
   told = true;
   const int nop = TrkShare(D);
-  // (a node's ranks' sums are a branch of the tree where the ranks are a power of two)
-  D.np = ((D.nr & (D.nr - 1)) == 0) ? TrkNode(D.nr, trk_node) : D.nr;
+  // (a node's ranks' sums are a branch of the tree where the ranks are a power of two; a leaf
+  // a rank: any order)
+  D.np = (own || (D.nr & (D.nr - 1)) == 0) ? TrkNode(D.nr, trk_node) : D.nr;
   D.ce.g = cub ? TRK_CS : (box ? TRK_CART : TRK_SP);
   D.ce.l3 = l3; D.ce.flat = flat;
   for (int d = 0; d < 2; ++d) {D.ce.op[d] = box && Mb.open[d];}
