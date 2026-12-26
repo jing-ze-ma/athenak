@@ -53,7 +53,8 @@ SAME_ON_RANKS = (
     'mhd_vet', 'mhd_rkg', 'mhd_geneos', 'dfl_cs_mhd', 'geo_ranks_cart', 'geo_ranks_sp',
     'geo_ranks_spf', 'geo_ranks_cs', 'geo_ranks_own', 'geo_x1_sp', 'geo_layer_cart',
     'geo_layer_sp', 'geo_layer_cs', 'geo_poison_cart', 'geo_poison_sp', 'geo_poison_cs',
-    'geo_poison_lay')
+    'geo_poison_lay', 'geo_noise_sp', 'geo_noise_cs', 'layer_face', 'state_reject',
+    'ray_foot_layers', 'ray_cut_restart', 'cart_stretch', 'advect_face_all')
 
 
 class Ctx:
