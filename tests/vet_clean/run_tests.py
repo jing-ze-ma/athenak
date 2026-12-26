@@ -1714,8 +1714,9 @@ def t_order_time_cells(c):
     7.6e-5).  Values of the lag at points with a curve between them blew up here (max_E 0.96)
     and passed order_time; without the past velocity in the lag's source max_E is 3.3e-3.
     old_: against ref/order_time_cells.txt, the stored run of another set of lines (16 12)
-    at dt 1/1024, the reference until 12-25: reported without a limit, for it holds the
-    difference between two sets of lines on this grid, a hundred times the error in time."""
+    at dt 1/1024, the reference until 12-25: NOT an exact solution.  It compares two sets of
+    lines on this grid, whose difference is a hundred times the error in time: reported
+    without a limit."""
     n = {'nx1': 64, 'nx2': 16, 'nx3': 16}
     o = {'%s/%s' % (b, k): v for b in ('mesh', 'meshblock') for k, v in n.items()}
     o.update({'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc', 'time/tlim': 0.5625,
