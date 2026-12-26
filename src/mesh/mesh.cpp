@@ -1432,8 +1432,9 @@ void Mesh::NewTimeStep(const Real tlim) {
 
   // cycle over all MeshBlocks on this rank and find minimum dt
   // Requires at least ONE of the physics modules to be defined.
-  // limit increase in timestep to 2x old value
-  dt = 2.0*dt;
+  // (at most 2x the old value: below, after the modules' own limits)
+  const Real dt_grow = 2.0*dt;
+  dt = std::numeric_limits<Real>::max();
 
   // A dt that falls off a cliff is nearly always one physics module going unstable, and
   // the cycle line alone does not say which. Keep each candidate so a collapse can name
@@ -1540,6 +1541,8 @@ void Mesh::NewTimeStep(const Real tlim) {
     }
   }
 #endif
+  dt_cfl = dt;
+  dt = std::min(dt, dt_grow);
 
   // A non-finite fluid state (hydro and MHD NewTimeStep flag it with dtnew = -1, see the
   // NON-FINITE GUARD there) or any non-finite / non-positive dt: stop here, with the

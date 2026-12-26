@@ -422,8 +422,9 @@ class Mesh {
 
   Real time, dt, dtold, cfl_no;
   // fin4-dtretry: cap on dt after a dt-retry (driver/dt_retry.cpp; < 0 = none) and the
-  // dt NewTimeStep found before the cap (the recovery compares against it)
-  Real dt_cap = -1.0, dt_uncapped = 0.0;
+  // dt NewTimeStep found before the cap (the recovery compares against it); dt_cfl: of the
+  // state alone, before the growth limit too
+  Real dt_cap = -1.0, dt_uncapped = 0.0, dt_cfl = 0.0;
   Real dt_diff;
   int ncycle;
   EventCounters ecounter;
