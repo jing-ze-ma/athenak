@@ -645,6 +645,7 @@ void RadiationVet::TrkSetup(int i0) {
   trk::MeshBox Mb;
   Mb.n1 = n1; Mb.n[0] = n2; Mb.n[1] = n3f; Mb.m = fm;
   Mb.open[0] = vet_x2open; Mb.open[1] = vet_x3open;
+  Mb.ring = vet_x1per || (ibc_x1min == VET_IBC_REFLECT && ibc_x1max == VET_IBC_REFLECT);
   auto f3 = [&](const int f) {return flat ? 1 : f;};   // (x3 of one cell: no layers there)
   const int l3 = box ? Mb.Lanes(1) : 1;
   const int n3 = cub ? 24 : (box ? Mb.Lanes(0)*l3 : n3f/fm);   // (lanes)
