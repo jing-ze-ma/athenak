@@ -918,11 +918,12 @@ the first time step.
    `star_ic_balance_pin = anchor` keeps the column's density and temperature at the anchor and
    lets the wall adjust. `star_ic_aref_share = true` takes the radiative acceleration exactly as the
    run will apply it to a cell; with the plain mean of the two faces the attached cells started
-   with a net force of 1.6e-2 g, with this key 7e-5 g. `star_ic_balance_ghost = true` (t9 and the
-   two m35 decks) lets the ghost cells follow, which balances the first face above the wall.
+   with a net force of 1.6e-2 g, with this key 7e-5 g. `star_ic_balance_ghost = true` lets
+   the ghost cells follow, which balances the first face above the wall. All three are what a fresh star start
+   takes by itself.
 2. `star_ic_equil = true`: the radiation is relaxed in the given gas, its force on every cell is
    measured, and the density is integrated again from the wall outward against this force. The decks
-   do three rounds (`star_ic_equil_maxit = 3`; t9l62 and bsg eight) and end on an integration
+   do eight rounds (`star_ic_equil_maxit = 8`) and end on an integration
    (`star_ic_equil_last_march = true`). `star_ic_equil_accel = true` holds the measured
    acceleration and not the force per volume, which matters in the optically thin top.
 
