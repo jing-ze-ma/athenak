@@ -70,7 +70,6 @@ wb_rmax                    = 1.097072e+12
 merge_lat_rc = 6.74635e11
 merge_lat_f = 4
 <rad_vet>
-ray_trk_past = 3     # old light by one walk (hot stars: 9-11 % faster; its error far below a step's)
 solver_mg_levels           = 4
 floorcap_v                 = 3e7
 floorcap_rho               = 1e-14

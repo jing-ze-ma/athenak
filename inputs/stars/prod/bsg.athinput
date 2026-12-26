@@ -63,7 +63,6 @@ vceil                      = 3.0e8
 tfloor                     = 134104228155.32465
 wb_rmax                    = 4.231839e+12
 <rad_vet>
-ray_trk_past = 3     # old light by one walk (hot stars: 9-11 % faster; its error far below a step's)
 floorcap_v                  = 3e7
 floorcap_rho                = 1e-14
 c_light                     = 2.99792458e10
