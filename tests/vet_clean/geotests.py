@@ -1736,47 +1736,6 @@ def trk_ranks(c, g):
     return out
 
 
-def trk_merge(c, g='sp', first=27):
-    """static tracks merged on their way out (ray_trk_merge), the first rung named far out
-    (ray_trk_rung_now), so that it comes in a rung a step: moves, the steps in which it did
-    (rst_moves: after the restart).  bits' run on 1 rank against 2 and 4 (r2, r4), against
-    blocks of half the cells along x1 (sp: x2, x3 too), against 4 + 4 steps with a restart
-    (rst; the file holds the rung: it is not named again) and against a run whose 4th step is
-    made twice (retry)."""
-    n, t = BITS_N[g], {'mesh/layout_tile_x1': 8}
-    o = dict(t, **{'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_old': 0,
-                   'rad_vet/ray_trk_ang': 0.3, 'rad_vet/ray_trk_leaves': 4,
-                   'rad_vet/ray_trk_merge': 'true', 'rad_vet/verbose': 1,
-                   'time/dt_retry': 'true'})
-    p = dict(o, **{'rad_vet/ray_trk_rung_now': first*n//32})
-    if g == 'sp':
-        p.update({'meshblock/nx2': n//2, 'meshblock/nx3': n//2})
-
-    def moves(d):
-        return len(re.findall(r'CLEAN ray merge cycle \d+ first rung',
-                              open(os.path.join(d, 'run.log')).read()))
-    a = bits_run(c, g, 'np1', p)
-    out = {'moves': moves(a),
-           'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
-    for r in (2, 4):
-        out['r%d' % r] = vett.compare_dirs(a, bits_run(c, g, 'np%d' % r, p, ranks=r),
-                                           last_only=True)[1]
-    for k in ('1' if g == 'cs' else '123'):
-        q = dict(p, **{'meshblock/nx' + k: n//2 if k == '1' else n})
-        out['blocks_x' + k] = vett.compare_dirs(a, bits_run(c, g, 'x' + k, q),
-                                                last_only=True)[1]
-    b = bits_run(c, g, 'retry', dict(p, **{'time/dt_retry_force_cycle': 3,
-                                           'time/dt_retry_force_fac': 1.0}))
-    out['retry'] = vett.compare_dirs(a, b, last_only=True)[1]
-    out['retries'] = open(os.path.join(b, 'run.log')).read().count('DT_RETRY cycle=')
-    h = bits_run(c, g, 'half', dict(p, **{'time/nlim': 4, 'output9/file_type': 'rst',
-                                          'output9/dcycle': 4}))
-    f = os.path.abspath(vett.glob_rst(h)[-1])
-    d = c.run('', 'rst', {'time/nlim': 8, 'output9/dcycle': 1000}, restart=f)
-    out['rst'], out['rst_moves'] = vett.compare_dirs(a, d, last_only=True)[1], moves(d)
-    return out
-
-
 def x1(c, g='sp'):
     """bits' run with several MeshBlocks along x1 (layout_tile_x1 8 in every run; the
     sweep level by level, a level's first shell from its x1 ghost shell, ScX1Hand): one

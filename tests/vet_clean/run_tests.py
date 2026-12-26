@@ -716,37 +716,6 @@ def t_layer_spin(c, add=None):
     return out
 
 
-def t_trk_merge_star(c):
-    """static tracks merged on their way out on layer_spin's star (three layers, the star
-    history's luminosity sums on), the first rung named far out (ray_trk_rung_now), so that
-    it comes in: more lines, for which the shared scratch is made anew in the middle of a
-    step (grows: how often), under the arrays that lie in it.  8 cycles on 1 rank against 4
-    with dbg_poison = nan (ranks; the merged lines' light too), and against 4 + 4 with a
-    restart (rst): dumps and histories bitwise."""
-    o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
-         'hydro/merge_lat_diag': None, 'hydro/merge_lat_one': None,
-         'problem/star_ic_profile_seed_group': 'false',
-         'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
-         'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
-         'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
-         'mesh/layout_tile_x1': 64, 'output2/dcycle': 4, 'output3/dcycle': 4,
-         'rad_vet/verbose': 1, 'time/nlim': 8, 'rad_vet/ray_trk': 'true',
-         'rad_vet/ray_trk_old': 0, 'rad_vet/ray_trk_ang': 0.3, 'rad_vet/ray_trk_leaves': 4,
-         'rad_vet/ray_trk_merge': 'true', 'rad_vet/ray_trk_rung_now': 250}
-    a, b = star_run(c, 'np1', o), star_run(c, 'np4', dict(o, **{
-        'rad_vet/dbg_poison': 'nan'}), ranks=4)
-    h = star_run(c, 'half', dict(o, **{'time/nlim': 4, 'output9/file_type': 'rst',
-                                       'output9/dcycle': 4}))
-    r = star_run(c, 'rst', {'time/nlim': 8, 'output9/dcycle': 1000},
-                 restart=os.path.abspath(sorted(vett.glob_rst(h))[-1]))
-    log = open(os.path.join(a, 'run.log')).read()
-    return dict(moves=log.count('CLEAN ray merge cycle'),
-                grows=log.count('solver and hydro scratch over the intensities') - 1,
-                finite=bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e']))),
-                ranks=vett.compare_dirs(a, b)[1],
-                rst=vett.compare_dirs(a, r, last_only=True)[1])
-
-
 def t_ray_start(c):
     """tracks that start a step without a stored light: it must be the steady light of the
     present state.  Every run with dbg_poison = nan, which fills an old light no build has
@@ -1707,7 +1676,7 @@ def t_order_time_cells(c):
 
 
 def t_trk_store(c):
-    """tracks with old light, merged, gas in motion: 4 ranks against 1 where a batch's
+    """tracks with old light, gas in motion: 4 ranks against 1 where a batch's
     light takes less memory than the cells on their way between the ranks (order_time's
     deck, 0.5 M cells, ray_trk_store 0.001): largest difference of E, F_r"""
     n = {'nx1': (128, 64), 'nx2': (64, 32), 'nx3': (64, 32)}
@@ -1717,8 +1686,7 @@ def t_trk_store(c):
         'mesh/layout_tile': 32, 'mesh/layout_tile_x1': 64, 'time/evolution': 'dynamic',
         'hydro/rsolver': 'hllc', 'time/dt_fixed': 0.00390625, 'time/tlim': 0.01171875,
         'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3, 'rad_vet/ray_trk_old': 3,
-        'rad_vet/ray_trk_leaves': 4, 'rad_vet/ray_trk_merge': 'true',
-        'rad_vet/ray_trk_store': 0.001}), ranks=r), 'vet') for r in (1, 4)]
+        'rad_vet/ray_trk_leaves': 4, 'rad_vet/ray_trk_store': 0.001}), ranks=r), 'vet') for r in (1, 4)]
     x = [np.array([a['vet_e'], a['vet_f1']]) for a in m]
     return {'finite': bool(np.all(np.isfinite(x))), 'ranks': float(np.abs(x[0] - x[1]).max())}
 
@@ -5232,7 +5200,6 @@ TESTS = [  # name, function, in --quick
     ('layer_rays', t_layer_rays, False),
     ('layer_spin', t_layer_spin, False),
     ('ray_start', t_ray_start, False),
-    ('trk_merge_star', t_trk_merge_star, False),
     ('layer_face', t_layer_face, False),
     ('layer_limits', t_layer_limits, False),
     ('advect_face', t_advect_face, False),
@@ -5384,8 +5351,6 @@ TESTS = [  # name, function, in --quick
     ('trk_leaves', geotests.trk_leaves, True),
     ('trk_ranks_sp', functools.partial(geotests.trk_ranks, g='sp'), True),
     ('trk_ranks_cs', functools.partial(geotests.trk_ranks, g='cs'), True),
-    ('trk_merge', geotests.trk_merge, True),
-    ('trk_merge_cs', functools.partial(geotests.trk_merge, g='cs'), False),
     ('flux_edge', geotests.flux_edge, False),
     ('flux_edge_short', functools.partial(geotests.flux_edge, taus=(1000.0,),
                                           arms=('3', '9')), False),
@@ -5552,7 +5517,7 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('layer_spin', 'ray_start', 'trk_merge_star', 'advect_face', 'star_smoke', 'star_walk', 'star_wave', 'star_stop',
+        for n in ('layer_spin', 'ray_start', 'advect_face', 'star_smoke', 'star_walk', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
                   'wb_star', 'wb_ref_cell', 'mlt_time', 'order_star_column',

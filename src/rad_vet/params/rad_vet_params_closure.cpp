@@ -129,15 +129,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
         trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
       }
-      // ray_trk_merge (read only when named, false): lines merge on their way
-      // out above the photosphere, on faces ang^2 apart in ln r (rays/sc_trk_geo.hpp, Merge)
-      if (pin->DoesParameterExist("rad_vet","ray_trk_merge")) {
-        trk_merge = pin->GetBoolean("rad_vet","ray_trk_merge");
-      }
-      if (TrkPhoto()) {
+      if (vgd_slab != 1) {
         pin_trk_ = pin;
-        trk_rung = pin->GetOrAddInteger("rad_vet","ray_trk_rung_now",-2);
-        trk_rungl = pin->GetOrAddInteger("rad_vet","ray_trk_rung_line",-2);
         if (pin->DoesParameterExist("rad_vet", "ray_trk_rim_now")) {   // (at_12_15: shells)
           std::string s = pin->GetString("rad_vet", "ray_trk_rim_now");
           for (size_t a = s.find('_'); a != std::string::npos; a = s.find('_', a + 1)) {

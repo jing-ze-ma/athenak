@@ -420,7 +420,7 @@ bool TrkOldMix(const float old, const float in, const float v0, const float v1, 
 //! that it keeps.  Written by the walk before, crossing by crossing from the light it has of
 //! both (dI); I^n's cells alone are walked
 
-template <int GW, bool DOP, bool TD, bool RUNG, int PA>
+template <int GW, bool DOP, bool TD, int PA>
 void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   constexpr int G = GW % TRK_WALL;
   constexpr bool WALL = (GW >= TRK_WALL);
@@ -474,21 +474,6 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const TrkSer ks;
   const int nq = 3*n3;
   auto cnt = D.cnt;   // (no reduction: its cost is a thread's, not a count's)
-  // the rungs at the batch's layer: the row of the first port where the light that starts there
-  // lies, and where what ends there goes, by port (the ends up: by row)
-  const TrkRungs &N = D.rn;
-  auto pn = N.e;
-  auto pp = N.c;
-  const TrkPort px(N.x.data(), n3, TD);
-  int64_t xi = 0, xo = 0;
-  if (RUNG) {
-    const int lo = R.y - 1, hi = R.y;
-    const int64_t own = (lo >= 0) ? N.p[lo] + N.o[lo*(D.nr + 1) + D.me] : 0;
-    xi = R.go ? N.Up(1) - own : ((hi < N.n) ? N.Dn(hi, 1) - N.p[hi] : 0);
-    xo = R.go ? ((hi < N.n) ? -static_cast<int64_t>(N.m[hi]) : 0) :
-                ((lo >= 0) ? N.Dn(lo, 1) - N.p[lo] : 0);
-  }
-  const int go = R.go;
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t) {
     constexpr bool TWO = (PA == 1), ONE = (PA == 2), MIX = (PA > 0);
@@ -497,7 +482,6 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) rb; (void) held; (void) keep; (void) pq; (void) xu; (void) nh;
     (void) ah; (void) n0; (void) n1; (void) loc; (void) cc; (void) kp;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
-    (void) pn; (void) pp; (void) px; (void) go;
     (void) wn; (void) wd; (void) qs; (void) ks; (void) cw; (void) nws;
     (void) tq;   // (captured outside the constexpr branches)
     (void) bm; (void) beam;
@@ -743,12 +727,6 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (TD) {W0 = sr(2*sl); W1 = TWO ? sr(2*sl+1) : 0.0f;
         El = se(5*sl); Le = se(5*sl+1); Lz = se(5*sl+2);
         Lu = se(5*sl+3); Ll = se(5*sl+4);}
-    } else if (RUNG && kind == 3) {   // (the port's own S: one for all that meet there)
-      const TrkEnd z = pn(2*P.l + dir);
-      const int k = st_.To(a, z.dk);
-      Sa = co(static_cast<int64_t>(pp(z.g))*n3 + k).s;
-      Dp = px.D(xi + z.g, k);
-      if constexpr (TD) {W0 = px.F(xi + z.g, 0, k); W1 = TWO ? px.F(xi + z.g, 1, k) : 0.0f; El = px.F(xi + z.g, 2, k);}
     } else {
       const int l = P.l;
       const bool fresh = (kind == 2), cut = !fresh && dir == 0 && core(l);   // (cut: it
@@ -1001,14 +979,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (TD) {   // (the next one lies in the stretch's next part)
         if (nxt && Ll > 0.0f && TrkPart(X + 2*st*n.j, Vu, kp) != jp) {keepp();}
       }
-      TrkReal Sb = nxt ? cross(c, n) : c.sout;
-      TrkEnd z = {-1, 0, 0};
-      if constexpr (RUNG) {   // (at a port: its own S)
-        if (!nxt) {
-          z = pn(2*l + 1 - dir);
-          if (z.g >= 0) {Sb = co(static_cast<int64_t>(pp(z.g))*n3 + st_.To(a, z.dk)).s;}
-        }
-      }
+      const TrkReal Sb = nxt ? cross(c, n) : c.sout;
       Dp = dn + (Tb - Sb);
       c1_ += (Sb < 0) ? 0x10000u : 0u;
       v[0] = Dp + El;
@@ -1020,10 +991,6 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           if constexpr (TD) {sr(2*sl) = W0; sr(2*sl+1) = W1;
             se(5*sl) = El; se(5*sl+1) = Le; se(5*sl+2) = Lz;
             se(5*sl+3) = Lu; se(5*sl+4) = Ll;}
-        } else if (RUNG && z.g >= 0) {
-          const int64_t r = xo + (go ? z.w : z.g);
-          px.D(r, a) = Dp;
-          if constexpr (TD) {px.F(r, 0, a) = W0; px.F(r, 1, a) = W1; px.F(r, 2, a) = El;}
         } else if (m0 || m1) {
           eo(2*(la + l) + 1 - dir,a) = Sb + Dp;
           if constexpr (TD) {
@@ -1055,26 +1022,18 @@ void RadiationVet::TrkWalkAs(TrkData &D, const bool dop, const bool td, const in
   if (D.rg[ib].p1 == D.rg[ib].p0) {return;}
   using W = void (RadiationVet::*)(TrkData &, const int, const bool);
   using R = RadiationVet;
-  static const W w[16] = {
-    &R::TrkWalk<G, false, false, false, 0>, &R::TrkWalk<G, false, true, false, 0>,
-    &R::TrkWalk<G, false, true, false, 1>, &R::TrkWalk<G, false, true, false, 2>,
-    &R::TrkWalk<G, true, false, false, 0>, &R::TrkWalk<G, true, true, false, 0>,
-    &R::TrkWalk<G, true, true, false, 1>, &R::TrkWalk<G, true, true, false, 2>,
-    &R::TrkWalk<G, false, false, true, 0>, &R::TrkWalk<G, false, true, true, 0>,
-    &R::TrkWalk<G, false, true, true, 1>, &R::TrkWalk<G, false, true, true, 2>,
-    &R::TrkWalk<G, true, false, true, 0>, &R::TrkWalk<G, true, true, true, 0>,
-    &R::TrkWalk<G, true, true, true, 1>, &R::TrkWalk<G, true, true, true, 2>};
+  static const W w[8] = {
+    &R::TrkWalk<G, false, false, 0>, &R::TrkWalk<G, false, true, 0>,
+    &R::TrkWalk<G, false, true, 1>, &R::TrkWalk<G, false, true, 2>,
+    &R::TrkWalk<G, true, false, 0>, &R::TrkWalk<G, true, true, 0>,
+    &R::TrkWalk<G, true, true, 1>, &R::TrkWalk<G, true, true, 2>};
   constexpr int GW = G + TRK_WALL;
-  static const W s[16] = {
-    &R::TrkWalk<GW, false, false, false, 0>, &R::TrkWalk<GW, false, true, false, 0>,
-    &R::TrkWalk<GW, false, true, false, 1>, &R::TrkWalk<GW, false, true, false, 2>,
-    &R::TrkWalk<GW, true, false, false, 0>, &R::TrkWalk<GW, true, true, false, 0>,
-    &R::TrkWalk<GW, true, true, false, 1>, &R::TrkWalk<GW, true, true, false, 2>,
-    &R::TrkWalk<GW, false, false, true, 0>, &R::TrkWalk<GW, false, true, true, 0>,
-    &R::TrkWalk<GW, false, true, true, 1>, &R::TrkWalk<GW, false, true, true, 2>,
-    &R::TrkWalk<GW, true, false, true, 0>, &R::TrkWalk<GW, true, true, true, 0>,
-    &R::TrkWalk<GW, true, true, true, 1>, &R::TrkWalk<GW, true, true, true, 2>};
-  const int k = 8*(D.rn.n > 0) + 4*dop +
+  static const W s[8] = {
+    &R::TrkWalk<GW, false, false, 0>, &R::TrkWalk<GW, false, true, 0>,
+    &R::TrkWalk<GW, false, true, 1>, &R::TrkWalk<GW, false, true, 2>,
+    &R::TrkWalk<GW, true, false, 0>, &R::TrkWalk<GW, true, true, 0>,
+    &R::TrkWalk<GW, true, true, 1>, &R::TrkWalk<GW, true, true, 2>};
+  const int k = 4*dop +
                 (td ? 1 + (D.loc ? 1 : D.wv == 0.0 ? 0 : D.one ? 2 : 1) : 0);
   (this->*(D.wall ? s : w)[k])(D, ib, first);
 }

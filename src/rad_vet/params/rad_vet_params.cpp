@@ -198,6 +198,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/closure_builds", "=1"}, {"rad_vet/closure_one", "=late"},
     {"rad_vet/vet_gd_wall_flux", "=true"},
     {"rad_vet/ray_trk_wall", "=true"}, {"rad_vet/ray_trk_sf", "=true"},
+    {"rad_vet/ray_trk_merge", "=false"}, {"rad_vet/ray_trk_rung_now", "~"},
+    {"rad_vet/ray_trk_rung_line", "~"},
     {"rad_vet/face_in", "~"}, {"rad_vet/ray_slope", "~"},
     {"problem/star_top_diag_rmin", ""}, {"problem/star_top_diag_rmax", ""} };
   // the old defaults of removed keys a restart file records whose default was not one

@@ -981,32 +981,22 @@ class RadiationVet {
   bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
   RayArr5D trk_cur;
   int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
-  // ray_trk_merge (rays/sc_trk.hpp, TrkRungs): lines merged on their way out above the
-  // photosphere, from the mesh's shell trk_rung on (-1: nowhere, -2: not known yet, the
-  // first lines wait for the first build's opacity; in the restart file)
-  bool trk_merge = false;
-  int trk_rung = -2;
-  int trk_rungl = -2;     // (a restart: that of the file's lines, on which its lag lies)
   int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
   int trk_i00 = -1, trk_low = -1;   // that of the run's first lines; the lowest one the
                           // first step's tries needed (TrkLower; in no copy)
   bool trk_low0 = false;   // I^0 has no lag: the first step can begin on other lines
-  // (the lines know the photosphere's rung; a box has no tangents, no ladder of radii)
-  bool TrkPhoto() const {return vgd_slab != 1;}
   ParameterInput *pin_trk_ = nullptr;
-  std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
-  void TrkRungMove();
+  std::vector<int> trk_faces;   // the ladder that core lines hang on, on whole mesh's shells
   // where a family of tangents starts (trk::Edges), on the whole mesh's shells (in the restart
   // file), known or not; the mesh's radial faces
   std::vector<int> trk_rim, trk_0e;
   bool trk_rimk = false;
+  // (the first lines wait for the first build's opacity; a box has no tangents)
+  bool TrkNoRim() const {return vgd_slab != 1 && !trk_rimk;}
   std::vector<Real> trk_rfa;
   std::vector<Real> TrkEdgeLight();
   void TrkRimMove();
   void TrkRimTell();
-  std::vector<Real> TrkShellChi(const int nsh);
-  void TrkRungStart(const std::vector<Real> &rf);
-  void TrkRungSet(const int k);
   bool trk_put = false;   // (TrkLoad: this build's cells are kept)
   std::vector<RayArr5D> trk_free;
   RayArr5D TrkMake(const char *n) const;
@@ -1035,8 +1025,8 @@ class RadiationVet {
   bool trk_rst1 = false;
   void TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
   void TrkLagRead();
-  // I^0's lines (first shell), cut, first rung, points and lag, for the first step's redos
-  int trk_0[4] = {0, 0, -1, 0};
+  // I^0's lines (first shell), cut, points and lag, for the first step's redos
+  int trk_0[3] = {0, 0, 0};
   HostArray1D<float> trk_0l;
   void TrkRedo(const bool save);
   bool TrkLower();
@@ -1055,7 +1045,7 @@ class RadiationVet {
   struct TrkPast {RayArr5D x, y; Real q;};
   void TrkLoad(const TrkPast *o = nullptr);
   void TrkPass();
-  template <int G, bool DOP, bool TD, bool RUNG, int PA>
+  template <int G, bool DOP, bool TD, int PA>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
   void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
