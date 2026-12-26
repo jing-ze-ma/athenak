@@ -399,6 +399,11 @@
   "cpus": 4,
   "mem_gb": 4
  },
+ "fast_end": {
+  "wall": 15,
+  "cpus": 4,
+  "mem_gb": 4
+ },
  "init_flux_cs": {
   "wall": 15,
   "cpus": 4,

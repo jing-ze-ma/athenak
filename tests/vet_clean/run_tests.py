@@ -3523,6 +3523,25 @@ def t_stall_retry(c):
     return dict(out, xt=max(xt), solves=len(xt))
 
 
+def t_fast_end(c):
+    """thin shell at rest around strong light (depth 2 a cell, E up to 1e3 rho c^2), one step
+    of .012: it ends with gas at |v|/c = .519, which no solve inside it sees.  The rays'
+    O(v/c) source ends at 1/2: the step must be judged before it is accepted and taken again
+    with a smaller dt (cuts >= 1, reason gas_speed; the run stopped in HrTdAccept, where
+    nothing can be taken again), and then ends below 1/2 (beta)."""
+    d = c.run('shell_sp.athinput', 'run', {
+        'time/nlim': 1, 'time/dt_fixed': 0.012, 'time/cfl_number': 1.0e6,
+        'time/evolution': 'kinematic', 'time/kinematic_momentum': 'hold',
+        'hydro/rsolver': 'advect', 'problem/gas_rot': 0, 'problem/gas_rho': 1.0,
+        'problem/gas_temp': 1.0e-3, 'problem/lat_amp': 0.0, 'problem/e_amp': 1.0e5,
+        'problem/e_out': 1.0e2, 'rad_vet/implicit_ebath_x1max': 1.0e2, 'rad_vet/kappa_s': 16,
+        'rad_vet/implicit_cfl': -1.0})
+    h, log = vett.last_bin(d, 'hydro_u'), open(os.path.join(d, 'run.log')).read()
+    v = np.sqrt(h['mom1']**2 + h['mom2']**2 + h['mom3']**2)/h['dens']/10.0
+    return dict(cuts=len(re.findall('DT_RETRY cycle=.*reason=gas_speed', log)),
+                beta=float(v.max()), finite=bool(np.isfinite(v).all()))
+
+
 def t_cmdline_keys(c):
     """a fresh run's command line names keys its deck does not: one that the code reads is
     taken (a NOTE; its value is used: the hst rows equal those of the deck that names it),
@@ -5408,6 +5427,7 @@ TESTS = [  # name, function, in --quick
     ('dfl_cs_mhd', t_dfl_cs_mhd, True),
     ('inf_reject', t_inf_reject, False),
     ('stall_retry', t_stall_retry, True),
+    ('fast_end', t_fast_end, True),
     ('cmdline_keys', t_cmdline_keys, True),
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),

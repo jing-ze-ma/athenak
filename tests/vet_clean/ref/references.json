@@ -1341,6 +1341,18 @@
    "retries": 1
   }
  },
+ "fast_end": {
+  "_about": "one step that ends with gas at |v|/c = .519: judged before it is accepted and taken again with a smaller dt; the rays' source ends at 1/2",
+  "max": {
+   "beta": 0.5
+  },
+  "min": {
+   "cuts": 1
+  },
+  "equal": {
+   "finite": 1
+  }
+ },
  "cmdline_keys": {
   "_about": "a fresh run's command line names a key its deck does not: taken with a NOTE; a misspelt one or a missing block: return code 1",
   "equal": {
