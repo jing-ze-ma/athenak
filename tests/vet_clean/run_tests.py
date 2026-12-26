@@ -5412,6 +5412,7 @@ TESTS = [  # name, function, in --quick
     ('flux_heat', geotests.flux_heat, False),
     ('trk_leaves', geotests.trk_leaves, True),
     ('trk_own', geotests.trk_own, True),
+    ('trk_own_cs', functools.partial(geotests.trk_own, g='cs'), True),
     ('trk_ranks_sp', functools.partial(geotests.trk_ranks, g='sp'), True),
     ('trk_ranks_cs', functools.partial(geotests.trk_ranks, g='cs'), True),
     ('flux_edge', geotests.flux_edge, False),

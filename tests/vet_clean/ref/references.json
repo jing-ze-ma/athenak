@@ -2820,6 +2820,42 @@
    "said": 1
   }
  },
+ "trk_own": {
+  "_about": "ray_trk with a leaf a rank (ray_trk_leaves = 0): bitwise on the same number of ranks, round-off between numbers (bound as geo_layer's blocks_lat)",
+  "equal": {
+   "again": 0.0,
+   "tree": 0.0,
+   "rst4": 0.0,
+   "read": 1
+  },
+  "max": {
+   "r1": 1e-08,
+   "r2": 1e-08,
+   "r3": 1e-08,
+   "rst1": 1e-08,
+   "rst3": 1e-08,
+   "old1": 1e-08
+  }
+ },
+ "trk_own_cs": {
+  "_about": "ray_trk with a leaf a rank (ray_trk_leaves = 0): bitwise on the same number of ranks, round-off between numbers (bound as geo_layer's blocks_lat)",
+  "equal": {
+   "again": 0.0,
+   "tree": 0.0,
+   "rst4": 0.0,
+   "read": 1
+  },
+  "max": {
+   "r1": 1e-08,
+   "r2": 1e-08,
+   "r3": 1e-08,
+   "rst1": 1e-08,
+   "rst3": 1e-08,
+   "old1": 1e-08,
+   "r6": 1e-08,
+   "r12": 1e-08
+  }
+ },
  "trk_ranks_sp": {
   "_about": "ray_trk with 16 leaves on 6 and 12 ranks (uneven shares, no power of two) bitwise as on 1",
   "equal": {
