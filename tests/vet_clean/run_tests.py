@@ -3492,6 +3492,37 @@ def t_inf_reject(c):
                 rejected=sum(('stage fallback' in ln) or ('dt_retry' in ln) for ln in cw))
 
 
+def t_stall_retry(c):
+    """the trapped radiation-acoustic wave of order_stiff in gas that keeps its density (32
+    cells, optical depth 1e2 c/c_eq a cell), two steps asked for of 4 crossing times of a
+    cell: the passes, which take the gas velocity of the pass before, diverge there.  Such a
+    solve must not pass for settled when the stall switch drops the gas Newton slope (a pass
+    then moves E by 1e-7 of its error): xt = the largest write-back closure |dE + de + dK +
+    h div Phi| over the energies of the solves that were kept (.44 when they were), stalls
+    and retries >= 1."""
+    cl, n = 1.0e3, 32
+    ceq = vett.radwave_root(1.0, 1.0, cl)[3]
+    kap = 100.0*cl*n/ceq
+    ar, eig = vett.radwave_root(1.0, kap, cl)[1:3]
+    o = {'mesh/nx1': n, 'meshblock/nx1': n, 'time/cfl_number': 1.0e6, 'time/tlim': 1.0e30,
+         'time/nlim': 2, 'time/evolution': 'kinematic', 'time/kinematic_momentum': 'hold',
+         'hydro/rsolver': 'advect', 'time/dt_fixed': 4.0/(n*ceq), 'rad_vet/c_light': cl,
+         'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0, 'rad_vet/verbose': 1,
+         'problem/radwave_amp': 0.1}
+    o.update({'rad_vet/kappa_' + s: kap for s in 'pef'})
+    o.update({'problem/' + k: v for k, v in eig.items()})
+    d = c.run('wave_cart.athinput', 'run', o)
+    xt, kept, out = [], [], dict(stalls=0, retries=0)
+    for ln in open(os.path.join(d, 'run.log')):
+        if 'write-back closure' in ln and 'XT' in ln:
+            xt.append(float(ln.split()[-1]))
+        elif 'DT_RETRY cycle=' in ln:   # (this attempt's last solve was thrown away)
+            out['retries'] += 1
+            xt.pop()
+        out['stalls'] += 'CLEAN GNSW' in ln
+    return dict(out, xt=max(xt), solves=len(xt))
+
+
 def t_cmdline_keys(c):
     """a fresh run's command line names keys its deck does not: one that the code reads is
     taken (a NOTE; its value is used: the hst rows equal those of the deck that names it),
@@ -5376,6 +5407,7 @@ TESTS = [  # name, function, in --quick
     ('ceiling_metric', t_ceiling_metric, True),
     ('dfl_cs_mhd', t_dfl_cs_mhd, True),
     ('inf_reject', t_inf_reject, False),
+    ('stall_retry', t_stall_retry, True),
     ('cmdline_keys', t_cmdline_keys, True),
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),

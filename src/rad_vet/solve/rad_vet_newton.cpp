@@ -604,6 +604,7 @@ Real RadiationVet::NewtonUpdate() {
   auto w = cln_w;
   const bool gfd = cln_feedback;
   const bool tfix = cln_tfix;
+  const bool gpic = cln_gpic && gfd && !tfix;   // (this pass's rows: no gas slope)
   // the budget: changes over the rows' gross terms, and the time error
   // h/2 |f(Y) - f(U^n)| of the iterate (Heun against Euler, K1 = f(U^n))
   const bool bud = cln_bon;
@@ -678,15 +679,26 @@ Real RadiationVet::NewtonUpdate() {
         t_old, rtol);
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_T,k,j,i) = t;
-    const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
-    const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
+    // (without the gas Newton slope a pass leaves r = s/(cg + s) of the way to the root, s
+    // and cg the slopes of the exchange and of the gas energy: the change over 1 - r is
+    // what the slope would take.  In opaque gas 1 - r ~ 1e-7: a stalled solve's change was
+    // nothing there, and it read as settled far from its root)
+    Real rem = 1.0;
+    if (gpic) {
+      const Real d = uh(m,IDN,k,j,i);
+      Real e1, p, chi_rho, chi_t, cv;
+      eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
+      rem += 4.0*hc*op(m,VET_OP_P,k,j,i)*g*arad_*t*t*t/(d*cv);
+    }
+    const Real de = rem*fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
+    const Real dt = rem*fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
     if (bud && !net) {
       const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
-      dmax = fmax(dmax, NanInf(fmax(fabs(e - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)),
-                               e, t));
+      dmax = fmax(dmax, NanInf(rem*fmax(fabs(e - e_old)/se,
+                                        fabs(e1 - e0)/w(m,CLW_SG,k,j,i)), e, t));
       if (kok) er_max = fmax(er_max, 0.5*fabs(e - w(m,CLW_EO,k,j,i) -
                                               h*k1(m,VET_T2_E,k,j,i))/se);
     } else {

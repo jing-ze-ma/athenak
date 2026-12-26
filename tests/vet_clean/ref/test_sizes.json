@@ -394,6 +394,11 @@
   "cpus": 4,
   "mem_gb": 4
  },
+ "stall_retry": {
+  "wall": 15,
+  "cpus": 4,
+  "mem_gb": 4
+ },
  "init_flux_cs": {
   "wall": 15,
   "cpus": 4,

@@ -1331,6 +1331,16 @@
    "nonfinite": 0
   }
  },
+ "stall_retry": {
+  "_about": "the passes of a step of 4 crossing times of a cell diverge: a solve the stall switch took over must not pass for settled (xt .44 when it did, 1e-5 settled), dt_retry cuts dt",
+  "max": {
+   "xt": 1e-3
+  },
+  "min": {
+   "stalls": 1,
+   "retries": 1
+  }
+ },
  "cmdline_keys": {
   "_about": "a fresh run's command line names a key its deck does not: taken with a NOTE; a misspelt one or a missing block: return code 1",
   "equal": {
