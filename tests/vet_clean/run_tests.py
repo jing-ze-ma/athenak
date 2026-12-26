@@ -5507,10 +5507,10 @@ def with_known(ref):
     is a known limit"""
     ref = dict(ref)
     for k, (want, now) in ref.get('known', {}).items():
-        q, f = ('max', 1 + KNOWN_TOL) if k in ref.get('max', {}) else ('min', 1 - KNOWN_TOL)
+        q = 'max' if now > want else 'min'
         if ref.get(q, {}).get(k) != want:
             raise ValueError('known limit of %s: %g is not its bound in "%s"' % (k, want, q))
-        ref[q] = dict(ref[q], **{k: now*f})
+        ref[q] = dict(ref[q], **{k: now*(1 + KNOWN_TOL if q == 'max' else 1 - KNOWN_TOL)})
     return ref
 
 
@@ -5519,7 +5519,7 @@ def known_limit(res, ref):
     no worse than the present value + KNOWN_TOL)"""
     out = []
     for k, (want, now) in ref.get('known', {}).items():
-        up = k in ref.get('max', {})
+        up = now > want
         if k in res and not (res[k] <= want if up else res[k] >= want):
             out.append('%s %s, wanted %s %g, known %g: %s' % (
                 k, fmt(res[k]), '<=' if up else '>=', want, now, ref['_known_' + k]))
