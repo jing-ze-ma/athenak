@@ -4121,6 +4121,21 @@ def t_line_uniform(c):
                 sets=len(e), share_min=min(a), share=max(a))
 
 
+def t_x1_ends(c):
+    """a hot body in an empty box periodic in x1 and x2, c dt = 1 box: what enters at an x1 end
+    is what leaves the other one after any number of rounds.  Body and box are their own mirror
+    image in x2, so E and the lines' J must be too, to the round-off of the lines' floats: light
+    that enters before it has settled is not (mirror: the largest |a - a mirrored| over the
+    largest a of any step)"""
+    d = c.run('x1_ends.athinput', 'run', {'rad_vet/verbose': 1})
+    out = {}
+    for tag, var, k in (('E', 'vet', 'vet_e'), ('J', 'vet_vsc', 'vet_vj')):
+        a = [vett.read_bin(f)[k] for f in vett.bins(d, var)[1:]]
+        out['mirror_' + tag] = float(max(np.abs(x - x[:, ::-1]).max()/x.max() for x in a))
+    out['warnings'] = warn(d)
+    return out
+
+
 # ---------------------------------------------------------------------------------------
 # classic radiation tests
 
@@ -5367,6 +5382,7 @@ TESTS = [  # name, function, in --quick
     ('idort_cylinder', t_idort_cylinder, False),
     ('idort_thermal_eq2', t_idort_thermal_eq2, False),
     ('line_uniform', t_line_uniform, False),
+    ('x1_ends', t_x1_ends, False),
     # classic radiation tests
     ('diffusion', t_diffusion, True),
     ('radshock', t_radshock, False),
