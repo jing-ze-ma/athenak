@@ -1252,12 +1252,7 @@
   "equal": {
    "warnings": 0
   },
-  "max_if_reported": {
-   "fphi_ng": 1e-06,
-   "fth_ng": 1e-06,
-   "fth_rot_ng": 1e-06
-  },
-  "_limits_1225": "12-25 (approved by the user, relayed by main): the net-to-gross measures count only where the gross exceeds 2^-24 of the radial flux: below it the gross is itself rounding; fphi, fth decide, limits unchanged"
+  "_limits_1225": "12-26 (approved by the user, relayed by main): the net sideways flux over the outward flux decides, limit 1e-8 as before; the net over the gross sideways flux (_ng in _about) is no longer judged: the gross is itself only 5e-7 of the outward flux with tracks"
  },
  "floor_pay": {
   "_about": "dE from t = 0 (the initial floor energy is paid before the t = 0 output; dE0, the t = 0 -> 1 step, is reported); ekin_*: hydro/floor_from_ekin with vceil 1.2e-2 (energy, mass, L_z as conservation_sp); worst_*: the same run with hydro/floor_audit_worst prints and stays bitwise",
