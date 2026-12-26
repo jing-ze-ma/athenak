@@ -3344,17 +3344,27 @@ static int64_t TrkScratchSource(const TrkData &D, const bool td) {
 int64_t RadiationVet::TrkScratchNeed() const {
   if (trk == nullptr) {return 0;}
   const int64_t nus = trk->us.size();
-  return TrkAlign(MemArenaBuildNeed() + MemArenaTailNeed()) +
+  return TrkAlign(MemArenaTailNeed()) +
          nus*TrkAlign(trk->nu) + TrkAlign(TrkScratchLight(*trk)) +
          TrkScratchSource(*trk, trk_old != 0);
+}
+
+// (of these the first ones, which TrkPass reads after the walk: the sources, the cells' S, the
+// first tally and behind it the ranks' parts; from there on cln_s may lie, MemArenaBind)
+int64_t RadiationVet::TrkScratchKeep() const {
+  if (trk == nullptr) {return 0;}
+  return TrkAlign(MemArenaTailNeed()) +
+         TrkReals<TrkCell>(static_cast<int64_t>(trk->nc)*trk->n3) + TrkAlign(trk->nu) +
+         ((trk->nr > 1) ? TrkAlign(trk->nv) : 0);
 }
 
 void RadiationVet::TrkScratch() {
   TrkData &D = *trk;
   const bool in = trk_inb && marena_in;
-  int64_t off = TrkAlign(MemArenaBuildNeed() + MemArenaTailNeed());
+  int64_t off = TrkAlign(MemArenaTailNeed());
   const int64_t need = TrkScratchNeed();
-  if (in && need > static_cast<int64_t>(marena.extent(0))) {
+  if (in && (need > static_cast<int64_t>(marena.extent(0)) ||
+             TrkScratchKeep() > MemArenaFree())) {
     MemArenaRemake(need);
   }
   const int64_t have = in ? marena.extent(0) : 0;
@@ -3384,7 +3394,8 @@ void RadiationVet::TrkScratch() {
       a = DvceArray1D<T>(reinterpret_cast<T *>(set(j++, nm, TrkReals<T>(n)).data()), n);
     };
     src(D.cs, "trk_cs", nt);
-    src(D.co, "trk_co", nt);
+    for (size_t q = 0; q < D.us.size(); ++q) {D.us[q] = set(q, "trk_u", D.nu);}
+    src(D.co, "trk_co", nt);   // (from here on: dead after the walk, TrkScratchKeep)
     src(D.st, "trk_st", 2*nw);
     src(D.b0, "trk_b0", static_cast<int64_t>(D.bent.size())*D.n3);
     if (trk_old != 0) {
@@ -3403,7 +3414,6 @@ void RadiationVet::TrkScratch() {
       if (D.mn != nullptr) {D.mn->qs = D.qs;}
     }
   }
-  for (size_t j = 0; j < D.us.size(); ++j) {D.us[j] = set(j, "trk_u", D.nu);}
   // (win: the crossings' mean S with it, and in the arena all that is left: TrkRanges parts it)
   const int64_t nl = TrkScratchLight(D), ns = D.win ? TrkReals<TrkReal>(TrkScratchMean(D)) : 0;
   const int64_t nm = TrkAlign(nl) + ns;
@@ -4297,7 +4307,7 @@ bool RadiationVet::TrkLagNew() {
 //! \brief one ray build: the tallies, then the face sums in cln_s (each cell its low
 //! faces, a MeshBlock's high faces in its ghost slots) and X in fvc_dsb
 
-void RadiationVet::TrkPass() {
+void RadiationVet::TrkPass(const HostArray5D<Real> &old) {
   if (trk == nullptr) {TrkFatal("no lines");}
   trk_inb = true;
   TrkPhase("ph:trk_setup");
@@ -4444,6 +4454,24 @@ void RadiationVet::TrkPass() {
   }
 #endif
   trk_dim = D.nneg[4] > 0.0 || (D.dim && TrkLights() > 0.0);
+  // (from here on cln_s is written: what is read of the walk's arrays lies before it,
+  // TrkScratchKeep; the other tallies, summed, may lie under it)
+  for (size_t q = 1; q < D.us.size(); ++q) {TrkSpent(D.us[q]);}
+  if (D.nr > 1 && MemArenaIn(D.us[0].data())) {
+    D.rv = DvceArray1D<Real>(D.us[0].data() + TrkAlign(D.nu), D.nv);
+  }
+  if (old.size() > 0 && (vgd_tdnm || vgd_tdnl)) {
+    Kokkos::deep_copy(cln_s, old);
+  } else if (cln_nbon) {   // (RaysNoBath: J = 0 where no line goes)
+    Kokkos::deep_copy(cln_s, 0.0);
+  } else {
+    if (cln_poisonon) {Kokkos::deep_copy(cln_s, cln_poison);}
+    if (D.ce.g == TRK_CS) {   // (written in the cells at a panel's edge only, TrkFaces)
+      auto a = Kokkos::ALL;
+      Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cln_s, a,
+                        std::make_pair(CLN_FH, CLN_KP), a, a, a), 0.0);
+    }
+  }
   if (D.me == 0 && cln_verbose > 0 &&
       D.nneg[0] + D.nneg[1] + D.nneg[2] + D.nneg[3] + D.nneg[4] > 0.0) {
     const double nc = 2.0*D.nsg*D.n3;
@@ -5237,7 +5265,7 @@ void RadiationVet::TrkClosure() {
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
     face();
   });
-  for (auto &v : D.us) {TrkSpent(v);}
+  TrkSpent(D.us[0]);
   HrShapes();
   TrkPhase(nullptr);
   trk_inb = false;

@@ -175,7 +175,7 @@ struct ValEntry : public Entry {
     if constexpr (std::is_same_v<T, fluid::DualEnergy>) {p->pre = Present(c.x.pre, told);}
   }
   void Handles(std::vector<const void *> *h) const override {ArenaHandles(*p, h);}
-  void Moved(const void *a) override {
+  bool Moved(const void *a) override {
     if constexpr (std::is_same_v<T, fluid::DualEnergy>) {
       if (a == &p->pre && c.x.pre.data() != nullptr) {
         c.x.pre = p->pre;
@@ -189,6 +189,7 @@ struct ValEntry : public Entry {
     } else if (a == p) {
       Save();
     }
+    return a == p;
   }
 };
 
@@ -322,11 +323,12 @@ struct ViewEntry : public Entry {
   }
   bool OnHost() const override {return have && onhost;}
   void Handles(std::vector<const void *> *h) const override {h->push_back(p->data());}
-  void Moved(const void *a) override {
+  bool Moved(const void *a) override {
     if (a == p && orig.data() != nullptr) {
       orig = *p;
       told = true;
     }
+    return a == p;
   }
   void SetGen(const std::int64_t *g) override {gen = g;}
   void SetSkip(const bool *s) override {skip = s;}
@@ -492,9 +494,11 @@ void PgenStageClear() {
   PgenEntries().clear();   // (left here only when dt_retry is off: no copies, no Views)
 }
 
-void ArenaMoved(const void *a) {
+void ArenaMoved(const void *a, const bool place) {
   if (g_ckpt == nullptr) return;
-  for (auto &e : *g_ckpt) {e->Moved(a);}
+  for (auto &e : *g_ckpt) {
+    if (e->Moved(a) && place) {e->at.clear();}   // (another place in it: ArenaPlaces)
+  }
 }
 
 //----------------------------------------------------------------------------------------

@@ -755,7 +755,7 @@ Real RadiationVet::NewtonUpdate() {
 //! T and one momentum change (the hydro's group value).  The average after the solve then
 //! finds round-off only, and the stage's slopes are the merged system's.
 
-bool RadiationVet::MlatSolve() {
+bool RadiationVet::MlatSolve() const {
   hydro::Hydro *ph = pmy_pack->phydro;
   if (ph == nullptr || ph->pmlat == nullptr || !ph->pmlat->on || !ph->pmlat->one) {
     return false;
@@ -911,7 +911,8 @@ Real RadiationVet::VelocityUpdate() {
   auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
   DvceArray5D<Real> dmo;
   if (ml) {
-    dmo = ScratchView<DvceArray5D<Real>>("cln_mldm", nmb, 4, uh.extent_int(2),
+    // (3 slots of the write-back's)
+    dmo = ScratchView<DvceArray5D<Real>>("cln_mlb", nmb, 7, uh.extent_int(2),
                                          uh.extent_int(3), uh.extent_int(4));
     auto w = cln_w;
     SolveFor("cln_mldm0", nmb - 1, ks, ks+nx3-1, js, js+nx2-1, is, is+nx1-1,

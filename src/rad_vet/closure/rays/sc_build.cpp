@@ -43,7 +43,17 @@ void RadiationVet::ScBuild() {
   ScSource();
   Kokkos::fence();
   vgd_tsrc += tm.seconds();
-  if (!vgd_tds.is_allocated()) {TrkTdInit();}
+  // (the lines' arrays, new lines' too, lie over the closure in the mem_arena.  A build that
+  // makes no moments leaves the ones that are there: vgd_tdnm, the hydro reads D until the
+  // next stage's; vgd_tdnl, a start's steady light, the next build's source reads D)
+  const bool make = !vgd_tds.is_allocated();
+  HostArray5D<Real> old;
+  if (MemArenaIn(cln_s.data()) &&
+      (vgd_tdnm || make || (vgd_tdf && vgd_tdq > 0.0 && trk_old != 0))) {
+    old = Kokkos::create_mirror(HostMemSpace(), cln_s);
+    Kokkos::deep_copy(old, cln_s);
+  }
+  if (make) {TrkTdInit();}
   // a time step without a stored light (a restart file without one, or of other lines): its
   // old light is the steady light of the present state, made first (TraceRays)
   if (vgd_tdf && vgd_tdq > 0.0 && trk_old != 0) {
@@ -62,7 +72,7 @@ void RadiationVet::ScBuild() {
   tm.reset();
   // (the lines' scratch lies under the mem_arena's binds, MemArenaBind)
   if (marena_k2live) {ScFatal("rays while the mem_arena holds this step's K2");}
-  TrkPass();
+  TrkPass(old);
   Kokkos::fence();
   vgd_tswp += tm.seconds();
   ScPost();

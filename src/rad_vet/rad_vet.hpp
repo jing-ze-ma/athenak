@@ -330,7 +330,7 @@ class RadiationVet {
   // stage-2 flux at t^{n+1} (t2hs: the gas U* of Heun stage 1)
   void Time2GasTime(Driver *pdrive, int which);
   // merged lateral groups (<hydro>/merge_lat) as one cell of the solve: MlatSolve
-  bool MlatSolve();
+  bool MlatSolve() const;
   void MlatMean(const DvceArray5D<Real> &a, const int n);
   void MlatMean(const int slot);   // (of cln_w)
   Real MlatMomentum(const DvceArray5D<Real> &old);
@@ -1051,13 +1051,14 @@ class RadiationVet {
   // the tallies and a batch's light, a build's alone, over the solver's scratch
   bool trk_inb = false;            // (a build is on: that scratch is dead)
   int64_t TrkScratchNeed() const;
+  int64_t TrkScratchKeep() const;   // (of it up to what is read after the walk)
   void TrkScratch();
   void TrkScratchDrop();
   void TrkSpent(const DvceArray1D<Real> &a);
   // (o: not the present cells but a state x held of them, its rates q (x - y)/x)
   struct TrkPast {RayArr5D x, y; Real q;};
   void TrkLoad(const TrkPast *o = nullptr);
-  void TrkPass();
+  void TrkPass(const HostArray5D<Real> &old);   // (old: ScBuild's copy of the closure)
   template <int G, bool DOP, bool TD, int PA, bool DIM>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
@@ -1098,23 +1099,21 @@ class RadiationVet {
   bool marena_k2live = false;   // they hold this step's K2: no sweep, no regrow
   void MemArenaBind(bool keep = false);   // the solver's and hydro's scratch over it
   void MemArenaOwn();         // own allocations for InitArrays' shapes left unbound
-  // ScratchCarve: the carves' and the solver rows' shared region starts at marena_cv;
-  // marena_cg: the Reals given out per group of carves never live together
+  // ScratchCarve: the carves' and the solver rows' shared region starts at marena_cv
   int64_t marena_cv = 0;
-  std::array<int64_t, 5> marena_cg = {0, 0, 0, 0, 0};
   std::array<int64_t, 5> MemArenaCarves() const;   // the most Reals per group
   void *ScratchCarve(const std::string &k, std::size_t b);   // ScratchHook's provider
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
   }
   void MemArenaMake();   // the first build's allocation
-  // build scratch of n Reals (the binds and carves there are dead across a build), nullptr
+  // scratch of n Reals after a build (the binds and carves there are dead across one), nullptr
   // where the arena has no room for it
-  int64_t MemArenaBuildNeed() const;   // the build scratch's Reals (RayFaceSums)
+  int64_t MemArenaFree() const;
   int64_t MemArenaTailNeed() const;
   void MemArenaTail();
   Real *MemArenaBuild(const std::size_t n) const {
-    return (n <= marena.extent(0)) ? marena.data() : nullptr;
+    return (static_cast<int64_t>(n) <= MemArenaFree()) ? marena.data() : nullptr;
   }
   void MemArenaInit(ParameterInput *pin, int nmb, int niw, int n3, int n2, int n1);
   void MemArenaGrow(int64_t need, bool keep = true);
