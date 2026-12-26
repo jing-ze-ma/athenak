@@ -590,6 +590,51 @@ def turn(c, g='cs', n=16, steps=8):
     return out
 
 
+def light_out(c, g, n=16, steps=4):
+    """what vet_vsc writes is the light the solver reads: its J against the closure's own
+    (vet_cls), its flux about the three face families against J (h+ + h-) (vet_gdhr; cs:
+    the panel's own normals, made here; elsewhere the axes), both over the largest J.  Two
+    spheres in the dark, no symmetry.  lit: cells with J above 1e-3 of the largest.
+    F_H: mean |F/c - H| over mean J in the clear cells above and beside them, reported."""
+    sph = [(np.array([0.2831, 0.2513, 0.0617]), 0.1013, 1.0e3, 1.0),
+           (np.array([0.0713, -0.1927, 0.3719]), 0.0891, 9.0, 0.6)]
+    if g != 'cs':
+        sph = [(CENTRE - 0.1*axes('radial'), 0.1013, 1.0e3, 1.0),
+               (CENTRE + 0.15*axes('lateral'), 0.0891, 9.0, 0.6)]
+    o = dict(VSC)
+    for q, v in ((4, 'vet_cls'), (5, 'vet_gdhr')):
+        o.update({'output%d/file_type' % q: 'bin', 'output%d/variable' % q: v,
+                  'output%d/bin_double' % q: 'true', 'output%d/dt' % q: 1.0e30})
+    gr, e, chi, _, d = objects(c, g, 'light', o, n, sph, steps)
+    v, r, cl = (vett.last_bin(d, q) for q in ('vet_vsc', 'vet_gdhr', 'vet_cls'))
+    j, h = v['vet_vj'], np.stack([v['vet_vh%d' % q] for q in (1, 2, 3)], -1)
+    s = np.stack([r['vet_ghp%d' % q] + r['vet_ghm%d' % q] for q in (1, 2, 3)], -1)
+    f = np.stack([vett.last_bin(d, 'vet')['vet_f%d' % q] for q in (1, 2, 3)], -1)/CL
+    y = h
+    if g == 'cs':
+        t = gr.x/np.sqrt((gr.x**2).sum(-1))[..., None]
+        p = np.stack([-t[..., 1], t[..., 0], 0*t[..., 0]], -1)
+        p /= np.sqrt((p**2).sum(-1))[..., None]
+        car = h[..., :1]*t + h[..., 1:2]*np.cross(p, t) + h[..., 2:]*p
+        w = np.tan(PI/4*(2*np.arange(n + 1)/n - 1))
+        # (the face xi = a lies in a plane through the centre, normal to Q_eta x (a Q_xi + Q_r))
+        a, b, r0 = (PANEL[:, None, q] for q in range(3))
+        nx, ny = np.cross(b, w[None, :, None]*a + r0), np.cross(w[None, :, None]*b + r0, a)
+        y = [(car*t).sum(-1)]
+        for m, u in ((nx, a), (ny, b)):
+            m = m/np.sqrt((m**2).sum(-1))[..., None]*np.sign((m*u).sum(-1))[..., None]
+            m = m[:, 1:] + m[:, :-1]
+            m /= np.sqrt((m**2).sum(-1))[..., None]
+            m = np.repeat(m[:, None], n, 1) if u is a else np.repeat(m[:, :, None], n, 2)
+            y.append((car*m.reshape(6*n, n, 1, 3)).sum(-1))
+        y = np.stack(y, -1)
+    thin = (chi < 1e-3) & (j > 1e-3*j.max())
+    return {'J': float(np.abs(j - cl['cls_j']).max()/j.max()),
+            'H': float(np.abs(y - j[..., None]*s).max()/j.max()),
+            'lit': int(thin.sum()), 'H_max': float(np.abs(h).max()/j.max()),
+            'F_H': float(np.sqrt(((f - h)**2).sum(-1))[thin].mean()/j[thin].mean())}
+
+
 def time_order(c, g, n=16):
     """time order with a lateral contrast, the flux memory of thin faces
     (0 < w < 1) acting: the opaque and the half-opaque sphere switched on at t = 0,
@@ -628,8 +673,8 @@ def rays_jr(d):
 
 
 def rays_j(d):
-    """the rays' J in the last vet_vsc dump of d, else (the curved meshes' rays, cs) that
-    of vet_rayj where dumped, or None where the build writes none"""
+    """the rays' J in the last vet_vsc dump of d, else that of vet_rayj where dumped, or
+    None where the build writes none"""
     j = vett.last_bin(d, 'vet_vsc')['vet_vj']
     return j if np.abs(j).max() > 0.0 else rays_jr(d)
 

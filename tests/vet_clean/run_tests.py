@@ -5564,6 +5564,9 @@ TESTS = [  # name, function, in --quick
     for g in ('cart', 'sp', 'cs')] + [
     ('geo_ranks_own', geotests.ranks_own, True),
     ('geo_turn_cs', geotests.turn, False),
+    ('geo_light_cart', functools.partial(geotests.light_out, g='cart'), False),
+    ('geo_light_sp', functools.partial(geotests.light_out, g='sp'), False),
+    ('geo_light_cs', functools.partial(geotests.light_out, g='cs'), False),
     ('geo_diffusion_cart', geotests.diffusion_cart, False),
     ('geo_diffusion_exp', geotests.diffusion_exp, False),
     ('advect_contact', geotests.advect_contact, False),
