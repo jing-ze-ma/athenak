@@ -414,7 +414,7 @@ void RadiationVet::VetRaySource(const bool cut) {
     cs_(m,5,k,j,i) = log(fmax(e, 1.0e-300));
     cs_(m,6,k,j,i) = dse;
     // (what the depth between two centres asks of a cell, VetKirch)
-    cs_(m,7,k,j,i) = log(fmax(uh(m,IDN,k,j,i), 1.0e-300));
+    cs_(m,7,k,j,i) = log(fmax(GasRho(uh, m, k, j, i), 1.0e-300));
     cs_(m,8,k,j,i) = 4.0*log(fmax(tkd, 1.0e-300));
     cs_(m,0,k,j,i) = log(chi);
     // floor relative to the cell's E: a clipped S (cold gas under hot light) must not

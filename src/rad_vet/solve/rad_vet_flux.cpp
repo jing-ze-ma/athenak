@@ -796,6 +796,7 @@ void RadiationVet::HrBooks(const int phase) {
   SolveArgs x = MakeArgs();
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
+  const bool gas = fl.on;
   auto u0_ = u0;
   const Real ic2 = 1.0/(c_light*c_light), h = dt_sub;
   const bool bnd = (phase == 1);
@@ -852,7 +853,7 @@ void RadiationVet::HrBooks(const int phase) {
         const Real v = vc*((x.sph && c == 3) ? x.x1v(m,i)*x.tg(m,2,j)
                                              : ((x.sph && c == 2) ? x.x1v(m,i) : 1.0));
         const Real ie = ad ? inc(m,VET_T2_E,k,j,i) + inc(m,VET_T2_EN,k,j,i) : 0.0;
-        const Real eg = u0_(m,VET_E,k,j,i) + uh(m,IEN,k,j,i);
+        const Real eg = u0_(m,VET_E,k,j,i) + (gas ? uh(m,IEN,k,j,i) : 0.0);
         *sm[c] += v*((c == 0) ? eg + ie : fy(f0, c)*ic2);
         *sm[8+c] += v*fabs((c == 0) ? eg : fy(f1, c)*ic2);
         if (!bnd) continue;   // (phase 0: no outflows)
