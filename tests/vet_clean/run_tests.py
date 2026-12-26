@@ -5566,7 +5566,7 @@ def one(a, name, fn):
     try:
         res = fn(c)
         ref = c.ref
-        if a.ray_float:
+        if ref and a.ray_float:   # (none stay none: an empty "max" passes every value)
             ref = dict(ref, **{q: dict(ref.get(q, {}), **ref.get(q + '_float', {}))
                                for q in ('max', 'min')})
         bad = check(name, res, ref) if ref else ['no reference in references.json']
