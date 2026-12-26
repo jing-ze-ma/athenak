@@ -4083,8 +4083,11 @@ def t_idort_cylinder(c):
     own cells with all periodic neighbours (ref/idort_cylinder_cells.npz,
     make_cylinder_ref.py), relative L1, the fluxes as vectors.  (The round disc's light,
     the reference until 12-25, is 1.3 % fainter than that of the cells that make it here:
-    perfect light missed it by .020.)  E_in: E along y = 0 inside, against the disc's
-    (ref/idort_cylinder_exact.npz).
+    perfect light missed it by .020.)  E_in: E in the cells along y = 0 inside, against the
+    same exact light averaged over each cell, at most what today's rays with 512 directions
+    miss it by.  E_in_old: against the disc's light at the cells' centres
+    (ref/idort_cylinder_exact.npz), the reference until 12-26, no limit: the exact averages
+    themselves miss that one by .0010.
     THE LINES ARE FINER HERE THAN IN THE STARS: 32 polar angles x 256 azimuths, a setting of
     this test.  _dflt: the same at the lines ray_trk_ang gives by default (6 x 24, as the
     stars have them), reported without a limit: what so few directions miss far from a
@@ -4100,7 +4103,8 @@ def t_idort_cylinder(c):
         ex = np.load(os.path.join(HERE, 'ref', 'idort_cylinder_exact.npz'))
         j, s = np.argsort(np.abs(x2))[:2], x1 > 0          # the two rows next to y = 0
         i = ex['x'] < 1.0
-        out['E_in' + tag] = l1(m['vet_e'][0][j].mean(axis=0)[s][i], ex['E'][i])
+        e = m['vet_e'][0][j].mean(axis=0)[s][i]
+        out['E_in' + tag], out['E_in_old' + tag] = l1(e, z['Ein']), l1(e, ex['E'][i])
         q = (z['j'], z['i'])
         out['E_out' + tag] = l1(m['vet_e'][0][q], z['E'])
         for k, v in (('F_out', 'vet_phi'), ('FH_out', 'vet_f')):

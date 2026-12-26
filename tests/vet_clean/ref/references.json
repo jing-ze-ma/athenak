@@ -1565,15 +1565,10 @@
   "max": {
    "FH_out": 0.0125,
    "E_out": 0.0125,
-   "F_out": 0.0125
+   "F_out": 0.0125,
+   "E_in": 0.00155
   },
-  "near": {
-   "E_in": [
-    0.0005352,
-    0.05
-   ]
-  },
-  "_limits_1225": "12-26 (approved by the user, relayed by main): E and both flux vectors in 400 cells outside against the exact light of the test's own cells with all neighbours (before: along y = 0 against the round disc, which perfect light through these cells misses by .020), limits .0125 kept, 32 x 256 lines in this test; _dflt: the default lines, no limit. _about's numbers outside are against the disc. E inside unchanged"
+  "_limits_1225": "12-26 (approved by the user, relayed by main): E and both flux vectors in 400 cells outside against the exact light of the test's own cells with all neighbours (before: along y = 0 against the round disc, which perfect light through these cells misses by .020), limits .0125 kept, 32 x 256 lines in this test; _dflt: the default lines, no limit. _about's numbers are against the disc. E inside (approved the same day): against the exact light averaged over the test's own cells, at most 1.55e-3, the error of today's rays with 512 directions against that; before: 5.352e-4 +- 5 % against the disc's light at the cells' centres, a pin on those rays, which the exact averages miss too (.0010)"
  },
  "line_uniform": {
   "_about": "closure_line_limit in a uniform box far from equilibrium: dE at most ten times newton_conv_max (1e-9; the whole line leaves 2e-9), the shares neither all 0 nor all 1; the share on the light's strength too gave dE 1e-2",
