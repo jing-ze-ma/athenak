@@ -758,7 +758,8 @@ void IOWrapper::ReadFor(const std::size_t n, const bool thr,
 
 const char *IOWrapper::ReadPiece(ReadBuf &b, const IOWrapperSizeT n,
                                  const IOWrapperSizeT offset) {
-  constexpr IOWrapperSizeT al = 4096;   // (a direct read's: its start, size and memory)
+  // (a direct read's: its start, size and memory.  A node's own pages: 64 kB on some)
+  static const IOWrapperSizeT al = std::max<IOWrapperSizeT>(4096, ::sysconf(_SC_PAGESIZE));
   const IOWrapperSizeT lo = pk_on_ ? offset : offset/al*al;
   const IOWrapperSizeT sz = (offset - lo + n + al - 1)/al*al;
   if (b.n < sz) {
