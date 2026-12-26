@@ -2313,10 +2313,12 @@ void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose) {
   const int64_t ne = D.nge;
   const bool td = (rt.size() > 0);
   const int ns = (!td || D.qr == 0.0) ? 1 : ((D.wv != 0.0 && !D.one) ? 3 : 2);
-  // (r: of what changes the light along a line; b: of what the cell's own tally takes off)
+  // (r: of what changes the light along a line; b: of what the cell's own tally takes off.
+  // Every rank has all cells: each looks at its part of them)
+  const int64_t nt = static_cast<int64_t>(D.nc)*n3;
   Kokkos::View<Real *[2], DevMemSpace> top("trk_thin", D.nc);
   Kokkos::parallel_for("trk_thin", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(0, static_cast<int64_t>(D.nc)*n3),
+                       Kokkos::IndexType<int64_t>>(nt*D.me/D.nr, nt*(D.me + 1)/D.nr),
   KOKKOS_LAMBDA(const int64_t t) {
     const TrkPos p = sh.Pos(t);
     if (ce.Off(p)) {return;}
@@ -2390,13 +2392,17 @@ void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose) {
   const Real eps = std::max(err, 0.5*std::numeric_limits<float>::epsilon());
   // (not the first shell walked: a line that starts there has S's slope over the cell's depth)
   const int lo = std::max(D.ic, 0) + 1;
-  std::vector<Real> s(n1, 0.0), x(n1, 0.0), y(n1, 0.0);
+  std::vector<Real> s(n1, 0.0), x(2*n1, 0.0);
+  Real *y = x.data() + n1;
   for (int i = lo; i < n1; ++i) {
     for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {
       x[i] = std::max(x[i], b(c,0));
       y[i] = std::max(y[i], b(c,1));
     }
   }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, x.data(), 2*n1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
   // the most shells in a row [it, iz): for every end z how far down, a, the lines' sums s of
   // [a, z) stay below it
   auto fits = [&](const int i) {
