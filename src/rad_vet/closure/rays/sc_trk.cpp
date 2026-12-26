@@ -692,7 +692,8 @@ void RadiationVet::TrkSetup(int i0) {
   if (!told && !each && D.me == 0 && (D.nr & (D.nr - 1)) != 0) {
     std::printf("### NOTE ray_trk: %d ranks are no power of two: every rank sends its sums of "
                 "the whole star to all others, and a step can take longer than on fewer GPUs "
-                "(m35: .53 s on 8, .56 to .77 s on 12): take 4, 8, 16 .. GPUs\n", D.nr);
+                "(m35: .53 s on 8, .56 to .77 s on 12): take ray_trk_leaves = 0 (.40 s), or "
+                "4, 8, 16 .. GPUs\n", D.nr);
   }
   told = true;
   const int nop = TrkShare(D);
