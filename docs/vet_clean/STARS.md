@@ -252,17 +252,19 @@ defaults are safe for any star; the decks name what is chosen for theirs.
   12 quiet steps the luminosity at the top is the same to 1e-6; longer runs have not been compared.
   `ray_trk_past` then has no effect.
 
-GPU memory with stored light on four H200 (143 771 MiB each), the fullest card, evolved stars, 18 steps:
+GPU memory with stored light on four H200 (143 771 MiB each): the peak of the fullest card.
 
-| star | step dt [s] | peak per card [MiB] |
-|---|---|---|
-| t9l62 | 87.2 | 139 299 |
-| t9l62 | 43.6 | does not fit: the run stops |
-| m35mms | 12.0 | 33 551 |
-| m35mms | 6.0 | 33 797 |
-| bsg | 169 | 33 609 |
-| m35zams | 3.48 | 13 309 |
-| red supergiant | | not measured on four cards |
+| star | cells | step dt [s] | from the start, 5 steps [MiB] | evolved, 18 steps [MiB] |
+|---|---|---|---|---|
+| t9l62 | 535 x 256 x 512 | 87.2 | 139 707 | 139 299 |
+| t9l62 | 535 x 256 x 512 | 43.6 | | does not fit: the run stops |
+| m35mms | 380 x 256 x 256 | 12.0 | 34 919 | 33 551 |
+| m35mms | 380 x 256 x 256 | 6.0 | | 33 797 |
+| bsg | 320 x 256 x 256 | 169 | 24 353 | 33 609 |
+| m35zams | 424 x 128 x 128 | 3.48 | 14 441 | 13 309 |
+| red supergiant (`star3d_cs`, 192 lines) | 6 x 548 x 32 x 32 | 1012 | 14 455 | |
+| the same | 6 x 548 x 64 x 64 | 1012 | 32 939 | |
+| the same | 6 x 548 x 128 x 128 | 1012 | 104 085 | |
 
 **t9l62 with stored light therefore has no room for a smaller time step on four such cards.** When dt falls the run
 stops with an out-of-memory message (`trk_lag`); [TRACKS.md](TRACKS.md), Known limits.
