@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "athena.hpp"
+#include "utils/launch_check.hpp"
 
 // the positive first-order SC weights of one linear-in-tau sub-segment
 KOKKOS_INLINE_FUNCTION
@@ -37,6 +38,7 @@ Real ScPos(const Real v) {return (v <= 0.0) ? 0.0 : v;}
 // fatal-error exit of the rays' setup: file, tag, msg
 [[noreturn]] inline void ScFatalAt(const char *file, const char *tag,
                                    const std::string &msg) {
+  (void) LaunchRefused("this stop");   // (then msg may only follow from it)
   std::cout << "### FATAL ERROR in " << file << std::endl << tag << msg << std::endl;
   std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }

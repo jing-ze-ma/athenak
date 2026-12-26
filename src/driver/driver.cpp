@@ -21,6 +21,7 @@
 #include <cstdio>   // std::remove
 
 #include "utils/eint_ledger.hpp"
+#include "utils/launch_check.hpp"
 #include "athena.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
@@ -519,6 +520,8 @@ void Driver::Initialize(Mesh *pmesh, ParameterInput *pin, Outputs *pout, bool re
   DualPay(pmesh);
   DualLedger(pmesh, "initial");
 
+  LaunchCheck("the end of the set-up");
+
   //---- Step 3.  Cycle through output Types and load data / write files.
   // <job>/final_restart = false (read only when named): a timing / test run that writes
   // no restart file: neither this t = 0 one nor the one at the end (Finalize); read
@@ -529,6 +532,7 @@ void Driver::Initialize(Mesh *pmesh, ParameterInput *pin, Outputs *pout, bool re
     for (auto &out : pout->pout_list) {
       if (no_rst && out->out_params.file_type.compare("rst") == 0) {continue;}
       out->LoadOutputData(pmesh);
+      LaunchCheck("an output is written");
       out->WriteOutputFile(pmesh, pin);
       out->FreeOutputData();
     }
@@ -953,6 +957,8 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         }
       }
 
+      LaunchCheck("the end of a step");   // (a kernel that the device refused)
+
       // Work outside of TaskLists:
       // increment time, ncycle, etc.
       pmesh->time = pmesh->time + pmesh->dt;
@@ -980,6 +986,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         if (out->out_params.file_type.compare("rst") == 0) { continue; }
         if (out_is_due(out)) {
           out->LoadOutputData(pmesh);
+          LaunchCheck("an output is written");
           out->WriteOutputFile(pmesh, pin);
           out->FreeOutputData();
         }
@@ -1008,6 +1015,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         if (out->out_params.file_type.compare("rst") != 0) { continue; }
         if (out_is_due(out)) {
           out->LoadOutputData(pmesh);
+          LaunchCheck("an output is written");
           out->WriteOutputFile(pmesh, pin);
           out->FreeOutputData();
         }
@@ -1261,6 +1269,7 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
     const std::string slt = hlt ? pin->GetString(bn, "last_time") : std::string();
     const std::string sfn = hfn ? pin->GetString(bn, "file_number") : std::string();
     out->LoadOutputData(pmesh);
+    LaunchCheck("an output is written");
     out->WriteOutputFile(pmesh, pin);
     out->FreeOutputData();
     if (!at_tlim) {
@@ -1282,6 +1291,7 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
   for (auto &out : pout->pout_list) {
     if (out->out_params.file_type.compare("rst") != 0 || !frst) {continue;}
     out->LoadOutputData(pmesh);
+    LaunchCheck("an output is written");
     out->WriteOutputFile(pmesh, pin);
     out->FreeOutputData();
     if (stop_ != 0 && global_variable::my_rank == 0) {
