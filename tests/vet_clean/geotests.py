@@ -1816,7 +1816,7 @@ def x1(c, g='sp'):
 
 def layer(c, g='sp'):
     """bits' run on 2:1 lateral layers (layer_f 2:1, the coarse layer inside, the
-    interface at x1 0.45, layer_rows 1:1; 2 x 2 MeshBlocks across the fine layer, one
+    interface in the middle of x1, layer_rows 1:1; 2 x 2 MeshBlocks across the fine layer, one
     across the coarse; a level's x1 ghost shell across the interface through
     ScX1Layer): blocks_lat, the same grid with MeshBlocks of half the lateral cells (the
     largest difference relative to the variable's largest |value|: the layered gas's
@@ -1829,8 +1829,9 @@ def layer(c, g='sp'):
     fvc = str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true'
     # (ray_fvc: its tiles are the layout tile's, so lay1 takes lat's, n/4: the same walk
     # on both layouts; ray_local n/2 as before)
-    # (the interface half way along x1: sp 0.45 of 0.2 .. 0.7; the slab its centre)
-    x1i = float(CENTRE[0]) if g == 'cart' else 0.45
+    # (the interface half way along x1: sp 0.45 of 0.2 .. 0.7, cs 0.4 of 0.15 .. 0.65; the
+    # slab its centre)
+    x1i = {'cart': float(CENTRE[0]), 'sp': 0.45, 'cs': 0.4}[g]
     t = {'mesh/layout_tile_x1': n//4, 'mesh/layer_f': '2:1', 'mesh/layer_x1': x1i,
          'mesh/layer_rows': '1:1', 'meshblock/nx1': n//2, 'meshblock/nx2': n//2,
          'meshblock/nx3': n//2, 'mesh/layout_tile': n//4 if fvc else n//2}
