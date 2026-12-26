@@ -61,6 +61,11 @@ With stored light (`ray_trk_old = 3`, the default) the lines solve
 The lag is what a line holds between steps. It is kept as a mean and a slope over stretches of the
 line, whose length follows the way that light travels in a step (at most a share of the radius there), which
 needs far less memory than one value per crossing. It is exactly 0 where nothing changes. A retried step takes the same lag again.
+Ahead of a light front the two terms cancel, and their difference would be the round-off of the steady
+light. A stretch whose light is less than half its steady light therefore holds the light itself, and there the
+light now is the sum of what came in, what the gas gave and what was there: nothing is subtracted, so it is
+never below 0. When the stretches change with the time step, one that covers old ones of both kinds again
+takes the smaller of the two; the steady light between them is walked once more from the past state's cells.
 
 `ray_trk_old = 0` (steady light) drops the lag. The moment equations keep dE/dt and dF/dt. Not for light
 fronts such as a shock breakout.

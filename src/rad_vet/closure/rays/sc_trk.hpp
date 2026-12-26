@@ -144,6 +144,29 @@ KOKKOS_FORCEINLINE_FUNCTION TrkTwo operator+(const TrkTwo x, const TrkTwo y) {
 KOKKOS_FORCEINLINE_FUNCTION TrkTwo operator*(const TrkTwo x, const float f) {
   return {x.a*f, x.b*f};
 }
+// the held numbers of a stretch: its light's lag, or where that is the larger of the two the
+// light itself (TrkWalk), told by the last bit of the slope: set for the light
+KOKKOS_FORCEINLINE_FUNCTION bool TrkIsLight(const float v) {
+  return (Kokkos::bit_cast<unsigned>(v) & 1u) != 0u;
+}
+KOKKOS_FORCEINLINE_FUNCTION float TrkMark(const float v, const bool light) {
+  unsigned b = Kokkos::bit_cast<unsigned>(v);
+  if (light) {return Kokkos::bit_cast<float>(b | 1u);}
+  if (b & 1u) {b += (b & 2u) ? 1u : ~0u;}   // (to the nearest: up as often as down)
+  return Kokkos::bit_cast<float>(b);
+}
+
+// a start with the cells' E for light: what TrkWas::c holds in a past chi's place, E/S - 1, or
+// where S is more than twice E, -S/E: E/S keeps its digits.  The two as they are asked for
+KOKKOS_FORCEINLINE_FUNCTION float TrkToLoc(const Real y) {
+  return static_cast<float>((y >= 0.5) ? y - 1.0 : -1.0/Kokkos::fmax(y, 1.0e-37));
+}
+KOKKOS_FORCEINLINE_FUNCTION float TrkOfLoc(const float x) {
+  return (x < -1.0f) ? -1.0f/x - 1.0f : x;
+}
+KOKKOS_FORCEINLINE_FUNCTION TrkReal TrkLocLight(const float x) {
+  return (x < -1.0f) ? TrkReal(-1.0)/x : TrkReal(1.0) + x;
+}
 // of a length in the lines' units
 KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
   return static_cast<int>(len*xu + TrkReal(0.5));
@@ -925,9 +948,11 @@ struct TrkData {
   VetKapLaw kap;                     // what dp asks of the opacity (VetKirch)
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
+  bool dim = false;                  // (RadiationVet::trk_dim, or loc: TrkWalk's DIM)
   bool loc = false;                  // I^0 = the cells' E (rays_td_init = local)
   bool rest = false;                 // the lag that no longer changes (TrkLagNew)
   DvceArray1D<float> sr, se;         // there: the steady light less its two pasts, the lag
+  DvceArray1D<float> sl;             // there: a stretch's sums of the light itself
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   std::vector<int> rim;              // (RadiationVet::trk_rim they were made for)
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
@@ -936,7 +961,8 @@ struct TrkData {
                                      // through the inner face, then the landing slots'
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
-  // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I what it is above its two pasts, then the lag
+  // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I what it is above its two pasts,
+  // then the lag, then the light in flight, I + e
   // (per: a periodic x1, Cartesian: the ends as mirrors, each fed by the other's exits)
   bool mir[2] = {false, false}, per = false;
   DvceArray2D<TrkReal> eo, ei, mw;
@@ -951,12 +977,12 @@ struct TrkData {
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not of second order in time (TrkOldMix), whose
-  // light at a past state is < 0 as it is held
+  // light at a past state is < 0 as it is held; where it is below half the steady light
   // (TrkWalk's counts, on the device, in many places: millions of threads that add to one
   // number wait for each other)
   static constexpr int NCNT = 16384;
-  Kokkos::View<Real *[4], Kokkos::LayoutLeft, DevMemSpace> cnt{"trk_cnt", NCNT};
-  Real nneg[4] = {0.0, 0.0, 0.0, 0.0};
+  Kokkos::View<Real *[5], Kokkos::LayoutLeft, DevMemSpace> cnt{"trk_cnt", NCNT};
+  Real nneg[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
 };
 
 template <int G> TrkStep<G> TrkLaneStep(const TrkData &D);

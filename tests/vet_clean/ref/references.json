@@ -1570,6 +1570,24 @@
   },
   "_limits_1225": "12-26 (approved by the user, relayed by main): E and both flux vectors in 400 cells outside against the exact light of the test's own cells with all neighbours (before: along y = 0 against the round disc, which perfect light through these cells misses by .020), limits .0125 kept, 32 x 256 lines in this test; _dflt: the default lines, no limit. _about's numbers are against the disc. E inside (approved the same day): against the exact light averaged over the test's own cells, at most 1.55e-3, the error of today's rays with 512 directions against that; before: 5.352e-4 +- 5 % against the disc's light at the cells' centres, a pin on those rays, which the exact averages miss too (.0010)"
  },
+ "trk_dark_lay": {
+  "_about": "tracks, light on its way into the dark, the old light's stretches laid anew at a restart (ray_trk_hold 1 to 0 and to 2; ray_trk_past 0, 1, 3). every: stretches of one crossing read what the old ones held, to the round-off of floats (6e-8 a number). twice: those over old ones of both kinds; the change of the first step's E stays below what the stretches themselves cost",
+  "max": {"every_0": 1e-6, "every_1": 1e-6, "every_3": 1e-6, "twice_0": 1.0, "twice_1": 1.0, "twice_3": 1.0},
+  "min": {"seen": 1},
+  "equal": {"dark": 0, "relaid": 6, "lost": 0, "retries": 0}
+ },
+ "trk_dark": {
+  "_about": "tracks, a hot opaque cylinder (E 1e4) switched on in dark gas (E 1e-12), ten steps of .05 of light's way. No cell's own light may come out <= 0 and no step may be tried again: where light has not arrived the stored light is the sum of what did, not the steady light less its lag (whose round-off is 6e-8 of 1e4). ahead: E beyond r = 3 over the body's, what the implicit step alone lets run ahead of the front is of order 1e-9. Limits set before the first run (12-25), which gave dark 88: all in the start's own build, surface cells of the body itself, which give out 2 to 4 % more than their mean chi S (J') and have no light yet; since then the limit is on a step's new light (q > 0) and the start's count is told as dark_start, without a limit",
+  "max": {
+   "dark": 0,
+   "retries": 0,
+   "ahead": 1e-07
+  },
+  "min": {
+   "least": 1e-30,
+   "seen": 10
+  }
+ },
  "line_uniform": {
   "_about": "closure_line_limit in a uniform box far from equilibrium: dE at most ten times newton_conv_max (1e-9; the whole line leaves 2e-9), the shares neither all 0 nor all 1; the share on the light's strength too gave dE 1e-2",
   "max": {

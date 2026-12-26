@@ -1021,6 +1021,11 @@ class RadiationVet {
   int TrkHoldNow() const;
   void TrkHoldTo(const int m);
   void TrkThin();   // (an accepted step: fewer points for a longer step)
+  Real TrkLights(const RayArr5D &x = RayArr5D());
+  void TrkWalkRest(const DvceArray1D<float> &lag, const DvceArray1D<float> &to,
+                   const bool steady);
+  template <class F> void TrkAllLight(const F &f);
+  bool trk_dim = false;   // light below half its steady light, on a line or held (TrkWalk)
   // in the restart file, behind all records (its name, where, a file a rank)
   std::string trk_rstf;
   IOWrapperSizeT trk_rsta = 0;
@@ -1047,7 +1052,7 @@ class RadiationVet {
   struct TrkPast {RayArr5D x, y; Real q;};
   void TrkLoad(const TrkPast *o = nullptr);
   void TrkPass();
-  template <int G, bool DOP, bool TD, int PA>
+  template <int G, bool DOP, bool TD, int PA, bool DIM>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
   void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
