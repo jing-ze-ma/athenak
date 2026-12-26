@@ -1,7 +1,7 @@
 # VET radiation test suite
 
 A self-contained CPU test suite for the VET radiation scheme: one command, a PASS / FAIL
-line per test. The quick subset has 64 tests, the full suite 239. The tests that ask for the same bits on different numbers of
+line per test. The quick subset has 64 tests, the full suite 241. The tests that ask for the same bits on different numbers of
 ranks (`SAME_ON_RANKS` in `run_tests.py`) name `ray_trk_leaves = 8`; the default gives round-off there.
 
 ```bash
@@ -149,6 +149,8 @@ fast-relaxation thermal equilibrium is `thermal_eq`). L1 is sum |q - q_exact| / 
 | `idort_beams_mb` | `idort_beams` | the beams on 4 MeshBlocks vs 1: along x2 in tile mode (`layout_tile = 16`), along x1 in block mode with `layout_tile_x1 = 64` in both | identical (both) |
 | `idort_shadow`, `idort_shadow_gl` | `idort_shadow*` | two beams at +-15 deg past an opaque ellipse (128 x 64; ring of 12 rays, or the general 8 x 32 set): E vs the exact attenuated beams | L1 within 5 % of 0.0224 and 0.0196 (the plain foot of the shell sweep) |
 | `idort_cylinder` | `idort_cylinder` | homogeneous emitting cylinder (rho kappa = 10, a T^4 = 1) in vacuum, 128 x 128, with 32 x 256 lines, finer than a star's: E, the energy flux (`vet_phi1`, `2`, `F_out`) and the face momentum (`vet_f1`, `2`, `FH_out`) in 400 cells outside vs the exact light of the test's own cells (`ref/idort_cylinder_cells.npz`); E inside along y = 0 vs the same light averaged over each cell; `_dflt`: at the default lines, reported only | outside <= 0.0125 each; E inside <= 1.55e-3 (what 512 directions of the sweeping rays miss) |
+| `trk_dark` | `idort_cylinder` | tracks: a hot opaque cylinder (E 1e4) switched on in dark gas (E 1e-12), ten steps of .05 of light's way, from the local start | no cell whose own light of a step comes out <= 0, no step tried again; E beyond r = 3 <= 1e-7 of the body's |
+| `trk_dark_lay` | `idort_cylinder` | `trk_dark` with c dt = 8 cells; from a restart in the middle on, the old light's stretches become one crossing long, and twice as long (`ray_trk_hold` 0, 2), with `ray_trk_past` 0, 1 and 3 | one crossing: the first step after is the same to float round-off (E to 1e-6); twice as long: it changes by less than the stretches themselves cost; no light <= 0, none lost |
 | `idort_thermal_eq2` | `idort_thermal_eq2` | hot gas cooling into radiation (Jiang 2021 sec. 4.1), dt = 5 to 1e5 relaxation times: T(t) vs the exact ODE | max error within 5 % of 2.0e-3; total-energy drift <= 1e-13 |
 | `line_uniform` | `idort_thermal_eq2` | `closure_line_limit` in the same box over its first 10 steps (E from 1 to 146): each cell has its own share of the line, set by round-off, and E must stay uniform | max |E/<E> - 1| <= 1e-8 (ten times `newton_conv_max`), mean share within 0.05 ... 0.95 |
 | `x1_ends` | `x1_ends` | a hot opaque body in an empty box periodic in x1 and x2, c dt = 1 box, 6 steps: light goes round the box many times. Body and box are their own mirror image in x2, so E and the lines' J must be too, down to the round-off of the lines' floats; light that enters before its rounds have settled is not | no limits yet (the row says so and fails); measured: mirror_E 6e-8, mirror_J 3e-8, warnings 0; whole walks up to 64 a build, not settled: mirror_E 2.3e-4 |

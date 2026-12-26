@@ -78,9 +78,10 @@ void TrkShellSet(TrkData &D) {
   M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));
   M.sr = DvceArray1D<float>("trk_msr", 4*static_cast<size_t>(D.nl));
   M.se = DvceArray1D<float>("trk_mse", 10*static_cast<size_t>(D.nl));
+  M.sl = DvceArray1D<float>("trk_msl", 4*static_cast<size_t>(D.nl));
   M.rgc = -1;
   if (D.mir[0] || D.mir[1]) {   // (the same exits feed the same ends; no lanes to turn)
-    M.eo = DvceArray2D<TrkReal>("trk_meo", D.eo.extent(0), 4);
+    M.eo = DvceArray2D<TrkReal>("trk_meo", D.eo.extent(0), 5);
     M.ei = DvceArray2D<TrkReal>("trk_mei", D.ei.extent(0), 4);
     M.en = DvceArray2D<TrkReal>("trk_men", D.ei.extent(0), 4);
     M.md = DvceArray2D<int>("trk_mmd", D.md.extent(0), 3);
@@ -128,7 +129,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   auto t = D.ks;   // (free until TrkShellTell)
   auto rt = D.rt;
   auto eg = D.eg;
-  const bool td = (rt.size() > 0), wtd = td && D.wall;
+  const bool td = (rt.size() > 0), wtd = td && D.wall, lc = D.loc;
   const int64_t ne = D.nge;
   auto gs = D.gs;
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
@@ -160,7 +161,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
           u += r.a.b[0];
           u1 += r.b.b[0];
         }
-        const Real s0 = r.a.s, c0 = r.a.c, s1 = r.b.s, c1 = r.b.c;
+        const Real s0 = r.a.s, c0 = r.a.c, s1 = r.b.s, c1 = lc ? TrkOfLoc(r.b.c) : r.b.c;
         for (int e = 0; e < 2 && wtd; ++e) {   // (chi E, chi dS/dE less their pasts)
           const TrkWas &o = e ? r.b : r.a;
           const int64_t l = 2*(static_cast<int64_t>(c)*n3 + a);

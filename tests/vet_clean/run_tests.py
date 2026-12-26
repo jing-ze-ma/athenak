@@ -2891,7 +2891,7 @@ def t_ray_cut_start(c):
         'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
     d = c.run('shell_sp.athinput', 'run', dict(o, **{'rad_vet/ray_cut_now': 8}))
     log = open(os.path.join(d, 'run.log')).read()
-    neg = sum(int(v) for v in re.findall(r'mean light < 0: (\d+)', log) +
+    neg = sum(int(v) for v in re.findall(r'mean light < 0 in (\d+)', log) +
               re.findall(r'told J <= 0 in (\d+)', log))
     return dict(neg=neg, warnings=warn(d),
                 cut='%s>%s' % re.search(r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
@@ -4140,6 +4140,88 @@ def t_idort_cylinder(c):
         for k, v in (('F_out', 'vet_phi'), ('FH_out', 'vet_f')):
             e = [m[v + a][0][q]/cl - z['F' + b] for a, b in (('1', 'x'), ('2', 'y'))]
             out[k + tag] = float(np.hypot(*e).sum()/np.hypot(z['Fx'], z['Fy']).sum())
+    return out
+
+
+def dark_told(log):
+    """the cells whose own light came out <= 0 in a light into the dark: at most in a build of
+    a step's new light (q > 0; also a line that does not say which build), and in a start's
+    own; the builds that saw light below half the steady light.  None of these: the log does
+    not have these lines (another code, or verbose = 0), and 0 cells means nothing"""
+    n = re.findall(r'^RAYTRK cycle \d+(?: q (\S+))?: told J <= 0 in (\d+) cells', log, re.M)
+    new = [int(x) for q, x in n if not q or float(q) > 0.0]
+    old = [int(x) for q, x in n if q and float(q) <= 0.0]
+    return (max(new + [0]), max(old + [0]), len(re.findall(
+        r'^RAYTRK cycle \d+: light below half the steady light at', log, re.M)))
+
+
+def t_trk_dark(c):
+    """a hot opaque cylinder (a T^4 = 1e4) switched on in dark empty gas (E = 1e-12), light's
+    way 0.5 in ten steps (rays_td_init = local): where light has not come the tracks' light is
+    the sum of what arrived.  As the steady light less its lag it is the two's round-off,
+    6e-8 of 1e4.  dark: cells whose own light came out <= 0, at the worst build of a step's new
+    light (q > 0).  dark_start (no limit): those of the start's own build (q <= 0), 88, all
+    surface cells of the body: they give out 2 to 4 % more than their mean chi S, as J' books
+    it, and have no light yet to set against it; the first step's light mends it.  seen: the
+    builds whose log line tells of light below half the steady one, at least the ten steps'
+    (none: the log cannot answer).  retries;
+    ahead: the largest E beyond r = 3 (light's way ends at 1.5) over the body's."""
+    d = c.run('idort_cylinder.athinput', 'run', {
+        'rad_vet/ray_trk_nc': 6, 'rad_vet/ray_trk_npsi': 32, 'rad_vet/rays_td_init': 'local',
+        'rad_vet/verbose': 1, 'problem/cyl0_t': 10.0, 'problem/cyl0_rho': 1000.0,
+        'time/dt_fixed': 5.0e-4, 'time/tlim': 5.0e-3, 'output1/dt': 5.0e-3})
+    log = open(os.path.join(d, 'run.log')).read()
+    m, (x1, x2, _) = vett.last_bin(d, 'vet'), vett.cell_centres(d)
+    e, r = m['vet_e'][0], np.hypot(*np.meshgrid(x1, x2))
+    n = dark_told(log)
+    return dict(dark=n[0], dark_start=n[1], seen=n[2],
+                retries=len(re.findall(r'^DT_RETRY cycle', log, re.M)),
+                ahead=float(e[r > 3.0].max()/1.0e4), least=float(e.min()))
+
+
+def t_trk_dark_lay(c):
+    """trk_dark's cylinder with ten times the step (c dt = 8 cells: stretches of many
+    crossings), and other stretches from a restart at cycle 4 on, light on its way into the
+    dark, for each number of old light's parts (ray_trk_past 0, 1, 3).  every_*: stretches of
+    one crossing (ray_trk_hold = 0), each within an old one, whose kind and straight line it
+    takes: the first step after is the same to float round-off (the largest difference of E
+    over the largest E).  twice_*: twice as long (ray_trk_hold = 2); some cover old ones that
+    hold the light and others that hold its lag: the first step's change of E (L1) over what
+    the stretches themselves cost there, the distance of the unchanged run from one with every
+    crossing its own.  dark: cells whose own light of a step came out <= 0; seen: the fewest
+    builds of a run that tell of light below half the steady one; relaid: runs that laid them
+    anew, once each; lost: those that lost the old light; retries"""
+    out = dict(dark=0, seen=99, relaid=0, lost=0, retries=0)
+
+    def look(d, n=None):
+        t = open(os.path.join(d, 'run.log')).read()
+        n = dark_told(t)
+        out['dark'] = max(out['dark'], n[0])
+        out['seen'] = min(out['seen'], n[2])
+        out['relaid'] += (t.count("the light's lag held at") == 1)
+        out['lost'] += t.count('no stored light at this step')
+        out['retries'] += len(re.findall(r'^DT_RETRY cycle', t, re.M))
+        return [v for v in (vett.read_bin(f) for f in vett.bins(d, 'vet'))
+                if v['cycle'] == 5][0]['vet_e']
+    k = {'rad_vet/ray_trk_nc': 6, 'rad_vet/ray_trk_npsi': 32, 'rad_vet/rays_td_init': 'local',
+         'rad_vet/verbose': 1, 'problem/cyl0_t': 10.0, 'problem/cyl0_rho': 1000.0,
+         'time/dt_fixed': 5.0e-3, 'time/tlim': 1.0, 'time/nlim': 5, 'output1/dt': 1.0e9,
+         'output1/dcycle': 1}
+    for p in (0, 1, 3):
+        q = dict(k, **{'rad_vet/ray_trk_past': p})
+        a = c.run('idort_cylinder.athinput', 'kept_%d' % p, dict(q, **{
+            'output9/file_type': 'rst', 'output9/dcycle': 4}))
+        E = look(a)
+        fine = look(c.run('idort_cylinder.athinput', 'fine_%d' % p,
+                          dict(q, **{'rad_vet/ray_trk_hold': 0})))
+        for tag, h in (('every', 0), ('twice', 2)):
+            w = '%s_%d' % (tag, p)
+            d = np.abs(look(c.run('', w, {
+                'time/nlim': 6, 'rad_vet/ray_trk_hold': h, 'rad_vet/ray_trk_past': p},
+                restart=os.path.relpath(vett.glob_rst(a)[1], os.path.join(c.dir, w)))) - E)
+            out[w] = float(d.max()/E.max() if h == 0 else d.sum()/np.abs(E - fine).sum())
+        for f in vett.glob_rst(a):
+            os.remove(f)
     return out
 
 
@@ -5445,6 +5527,8 @@ TESTS = [  # name, function, in --quick
     ('idort_shadow', t_idort_shadow, True),
     ('idort_shadow_gl', t_idort_shadow_gl, True),
     ('idort_cylinder', t_idort_cylinder, False),
+    ('trk_dark', t_trk_dark, False),
+    ('trk_dark_lay', t_trk_dark_lay, False),
     ('idort_thermal_eq2', t_idort_thermal_eq2, False),
     ('line_uniform', t_line_uniform, False),
     ('x1_ends', t_x1_ends, False),
