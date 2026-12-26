@@ -1598,6 +1598,21 @@
    "seen": 10
   }
  },
+ "x1_ends": {
+  "_about": "tracks, light round a periodic x1 (c dt = one box): a hot body in an empty box is its own mirror image, so the light must be; mirror: the largest difference of E, of the lines' J, over the largest value of any step. Double rays: ten times newton_conv_max (1e-9), as line_uniform. 2.3e-4 where the rounds had not settled",
+  "max": {
+   "mirror_E": 1e-08,
+   "mirror_J": 1e-08
+  },
+  "max_float": {
+   "mirror_E": 6e-07,
+   "mirror_J": 6e-07
+  },
+  "equal": {
+   "warnings": 0
+  },
+  "_limits_1226": "12-26 (approved by the user, relayed by main): float rays: ten float roundings, 2^-24 (6.3e-8 and 3.3e-8 the most measured)"
+ },
  "line_uniform": {
   "_about": "closure_line_limit in a uniform box far from equilibrium: dE at most ten times newton_conv_max (1e-9; the whole line leaves 2e-9), the shares neither all 0 nor all 1; the share on the light's strength too gave dE 1e-2",
   "max": {
