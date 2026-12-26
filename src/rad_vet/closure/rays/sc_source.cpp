@@ -211,7 +211,12 @@ void RadiationVet::VetRayBeta(const bool it) {
 //! time to follow the light has S = E there, s = 1; gas that has not keeps its own T,
 //! s = 0 or its scattered share; no time step and no age in it.  A clear neighbour says
 //! nothing about the cell's own gas (w = 0).  No neighbour with another E: s = 1, times
-//! E_face - E = 0.  Read back by neighbours: S (0), E (1), chi (2)
+//! E_face - E = 0.  At a held T the cell's own s is known, the
+//! scattered share, and answers for the part |S - E|/max(S, E) of a neighbour's light that is
+//! not of that gas but passes through it: that E says nothing on S (0 where light and gas
+//! are one, as in the diffusion limit).  Without, a hot body whose E had settled had only
+//! the empty cells beside it to ask, w = 1e-11 or not: s = 1, S = E_face at its surface.
+//! Read back by neighbours: S (0), E (1), chi (2)
 
 void RadiationVet::SourceSlope(DvceArray5D<Real> fz) {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -219,12 +224,14 @@ void RadiationVet::SourceSlope(DvceArray5D<Real> fz) {
   GhostFill(fz, 0, 3);
   auto cs_ = vray_cs;
   const bool bnd = vray_cs.extent_int(1) > 6;
+  const bool held = !cln_feedback;
   SolveArgs x = MakeArgs();
   par_for("vet_src_slope", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real s0 = fz(m,0,k,j,i), e0 = fz(m,1,k,j,i), c0 = fz(m,2,k,j,i);
     if (!(e0 > 0.0)) return;
+    const Real own = fz(m,5,k,j,i);
     Real a = 0.0, b = 0.0;
     for (int d = 0; d < nd; ++d) {
       for (int q = 0; q < 2; ++q) {
@@ -241,6 +248,12 @@ void RadiationVet::SourceSlope(DvceArray5D<Real> fz) {
         const Real r = SQR(1.0e-10);
         a += w*(ds*de + r);
         b += w*(de*de + r);
+        if (held) {
+          const Real sn = fz(m,0,kn,jn,in), en = fz(m,1,kn,jn,in);
+          const Real o = fabs(sn - en)/fmax(sn, en)*de*de;
+          a += o*own;
+          b += o;
+        }
       }
     }
     if (!(b > 0.0)) return;
