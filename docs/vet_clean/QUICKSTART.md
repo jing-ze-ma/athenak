@@ -144,7 +144,7 @@ PASS conservation_sp       6 s  dE 1e-15 dM 6.74e-16 dLz 1.47e-16 dLz_gr 8.28e-0
 1 passed, 0 failed, 14 s
 ```
 
-Then run the quick suite, 62 tests. By default the suite runs one test
+Then run the quick suite, 64 tests. By default the suite runs one test
 per 4 cores of the machine; on a shared login node cap it with `--jobs` (12 jobs x 4
 threads = 48 cores):
 
@@ -156,7 +156,7 @@ Tests that need something you did not give print a `SKIP` line; the last line is
 failed`. Each line reads `PASS|KNOWN|PART|FAIL  test  wall-time  measured
 values`; `KNOWN` meets its limits but for a known one, `PART` left a part of the test out (its
 values read `SKIPPED`, `SKIPPED limits:` names what was not judged); a `FAIL` line names the failed criterion after `<-` and keeps the run directory in
-`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (237 tests) runs without
+`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (239 tests) runs without
 `--quick`; its star tests need `--star-exe build_star/src/athena` and are skipped
 otherwise. What each test checks:
 [tests/vet_clean/README.md](../../tests/vet_clean/README.md).

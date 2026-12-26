@@ -1,7 +1,8 @@
 # VET radiation test suite
 
 A self-contained CPU test suite for the VET radiation scheme: one command, a PASS / FAIL
-line per test. The quick subset has 62 tests, the full suite 237.
+line per test. The quick subset has 64 tests, the full suite 239. The tests that ask for the same bits on different numbers of
+ranks (`SAME_ON_RANKS` in `run_tests.py`) name `ray_trk_leaves = 8`; the default gives round-off there.
 
 ```bash
 # build a CPU binary (into build_vettest/) and run the quick subset

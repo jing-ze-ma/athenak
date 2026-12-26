@@ -43,10 +43,24 @@ DECKS = os.path.join(HERE, 'decks')
 REF = json.load(open(os.path.join(HERE, 'ref', 'references.json')))
 
 
+# the tests that ask for the same bits on different numbers of ranks: the default, one sum of
+# the lines a rank, gives round-off there (trk_own has its limits)
+SAME_ON_RANKS = (
+    'mpi_ranks', 'hst_ranks', 'dt_retry_rst', 'restart_packed', 'layer_sc6', 'layer_phi',
+    'layer_limits', 'bath_thin', 'ray_start', 'ray_retry', 'ray_foot_cut', 'trk_room',
+    'x1_blocks_sp', 'x1_blocks_cs', 'x1_blocks_cart', 'x1_blocks_star', 'profile_seed',
+    'star_cs_ring', 'wb_sp', 'wb_cs', 'advect_face_mhd', 'mhd_layout', 'mhd_wrap',
+    'mhd_vet', 'mhd_rkg', 'mhd_geneos', 'dfl_cs_mhd', 'geo_ranks_cart', 'geo_ranks_sp',
+    'geo_ranks_spf', 'geo_ranks_cs', 'geo_ranks_own', 'geo_x1_sp', 'geo_layer_cart',
+    'geo_layer_sp', 'geo_layer_cs', 'geo_poison_cart', 'geo_poison_sp', 'geo_poison_cs',
+    'geo_poison_lay')
+
+
 class Ctx:
     """What every test needs: the binary, its work directory and the run options."""
 
     def __init__(self, a, name):
+        self.name = name
         self.exe = [os.path.abspath(a.exe)]
         self.star = [os.path.abspath(a.star_exe)] if a.star_exe else None
         self.dir = os.path.join(os.path.abspath(a.workdir), name)
@@ -68,8 +82,12 @@ class Ctx:
         overrides go into every fresh run (the test's own overrides win); a restart takes
         only the test's own overrides, so the --keys never override what the restart file
         stored from the run it continues; a --keys key of a block the run has not is left
-        out (a radiation key on a hydro / MHD deck)."""
+        out (a radiation key on a hydro / MHD deck).  A test of SAME_ON_RANKS names
+        ray_trk_leaves = 8 in every fresh run (its restarts keep it)."""
         own = dict(over or {})
+        if self.name in SAME_ON_RANKS and not restart and 'rad_vet/ray_trk_leaves' not in own:
+            if re.search(r'^\s*<rad_vet>', open(os.path.join(DECKS, deck)).read(), re.M):
+                own['rad_vet/ray_trk_leaves'] = 8
         blk = {k.split('/')[0] for k in own} | (set() if restart else set(re.findall(
             r'^\s*<(\w+)>', open(os.path.join(DECKS, deck)).read(), re.M)))
         over = dict({k: v for k, v in self.keys.items() if k.split('/')[0] in blk}, **own)
