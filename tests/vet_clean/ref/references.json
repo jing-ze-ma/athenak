@@ -176,6 +176,20 @@
    "cut_remakes": 1
   }
  },
+ "dt_retry_rst": {
+  "equal": {
+   "maxdiff_sp_np1": 0.0,
+   "maxdiff_sp_np2": 0.0,
+   "maxdiff_cs_np1": 0.0,
+   "maxdiff_cs_np2": 0.0,
+   "ranks_sp": 0.0,
+   "ranks_cs": 0.0,
+   "retries": 8,
+   "inside": 4,
+   "relaid": 0,
+   "warnings": 0
+  }
+ },
  "layer_spin": {
   "_about": "star_small on layer_f 2:1:2 (rows 1:2:1, floor gas above the outer 2:1 interface), 4 ranks, 10 cycles: first coarse row's max |v_phi| over rows i +- 2 (the cell F rows' force, no per-cell kick), restart 5+5 bitwise, no CLEAN WARNING",
   "max": {"v3_ratio": 2.0},

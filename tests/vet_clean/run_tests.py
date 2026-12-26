@@ -1460,6 +1460,39 @@ def t_dt_retry(c):
     return out
 
 
+def t_dt_retry_rst(c):
+    """a cycle that fails twice in a row (dt/4, then back up, x 1.5 a cycle), tracks with a
+    stored light, 2 MeshBlocks of the wedge and the 6 of the cubed sphere: 10 cycles
+    straight against 5 + a restart to 10, the file written while the cap still lasts, on 1
+    and on 2 ranks (maxdiff_*), and 1 against 2 ranks (ranks_*).  retries: of all runs, 2 a
+    straight one; inside: runs whose file was written under the cap; relaid: times the
+    held stretches of the old light were laid anew from the failure on (they stay those of
+    the step that failed); warnings: CLEAN WARNINGs"""
+    out = dict(retries=0, inside=0, relaid=0, warnings=0)
+    top = c.dir
+    for g, k in (('sp', {'mesh/nx3': 16, 'meshblock/nx3': 8}), ('cs', {})):
+        o = dict(k, **{'time/dt_retry': 'true', 'time/dt_retry_force_cycle': 4,
+                       'time/dt_retry_force_n': 2, 'time/dt_retry_regrow': 1.5,
+                       'rad_vet/verbose': 1})
+        d = {}
+        for n in (1, 2):
+            c.dir = os.path.join(top, '%s_np%d' % (g, n))
+            out['maxdiff_%s_np%d' % (g, n)] = restart_pair(
+                c, 'shell_%s.athinput' % g, 10, 5, o, ranks=n)['maxdiff']
+            d[n] = os.path.join(c.dir, 'straight')
+            t = open(os.path.join(d[n], 'run.log')).read()
+            r = open(os.path.join(c.dir, 'restarted', 'run.log')).read()
+            out['retries'] += t.count('DT_RETRY cycle=')
+            out['inside'] += ('DT_RETRY recovered' in r and
+                              'DT_RETRY cycle=' not in r)
+            out['relaid'] += (t[t.find('DT_RETRY cycle='):] + r).count(
+                "the light's lag held at")
+            out['warnings'] += vett.warnings(t) + vett.warnings(r)
+        out['ranks_' + g] = vett.compare_dirs(d[1], d[2])[1]
+    c.dir = top
+    return out
+
+
 # ---------------------------------------------------------------------------------------
 # layout invariance (tile mode): 1 MeshBlock vs 2 x 2 MeshBlocks, bitwise
 
@@ -5196,6 +5229,7 @@ TESTS = [  # name, function, in --quick
     ('restart_sp', t_restart_sp, True),
     ('restart_cs', t_restart_cs, False),
     ('dt_retry', t_dt_retry, True),
+    ('dt_retry_rst', t_dt_retry_rst, False),
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
     ('layer_spin', t_layer_spin, False),
@@ -5526,8 +5560,8 @@ def main():
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
                 sel = [t for t in sel if t[0] != n]
-    for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
-              'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
+    for n in ('mpi_ranks', 'hst_ranks', 'dt_retry_rst', 'restart_packed', 'star_cs_ring',
+              'star_layer_cs', 'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
               'geo_ranks_cs', 'trk_store'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
