@@ -1727,6 +1727,35 @@ def t_trk_store(c):
     return {'finite': bool(np.all(np.isfinite(x))), 'ranks': float(np.abs(x[0] - x[1]).max())}
 
 
+def t_trk_edges(c):
+    """a Cartesian box's lines at 45 degrees (ray_trk_npsi/4 odd: 20, 28, 44 azimuths) go from
+    cell to cell through the edges, on crossings of length 0: with old light the first step's
+    light was not finite there (0/0 in the lag, until 12-26).  A glowing sphere in near-vacuum,
+    3.3 light crossings, with the lag held in stretches and at every crossing (hold0): finite
+    is whether every E, F is; steady the largest |E/E of the static lines - 1| at the end,
+    where the lag has gone; base: the same with 24 azimuths, which cross no edge."""
+    out, n = {'finite': True, 'steady': [], 'warnings': 0}, 16
+    e1, g = geotests.axes('radial'), 'rad_vet/ray_trk_'
+    sph = [(geotests.CENTRE - 0.18*e1, 0.11, 20.0, 1.0)]
+
+    def run(tag, npsi, over):
+        o = {g + 'nc': npsi//4, g + 'npsi': npsi, **over}
+        e, d = geotests.objects(c, 'cart', '%s%d' % (tag, npsi), o, n, sph, 32)[1::3]
+        m = vett.last_bin(d, 'vet')
+        out['finite'] &= bool(all(np.isfinite(m[k]).all() for k in ('vet_e', 'vet_f1')))
+        out['warnings'] += warn(d)
+        return e
+    for npsi in (24, 20, 28, 44):
+        s = run('static', npsi, {g + 'old': 0})
+        r = [float(np.abs(run(tag, npsi, dict(over, **{g + 'old': 3}))/s - 1).max())
+             for tag, over in (('held', {}), ('hold0', {g + 'hold': 0}))]
+        if npsi == 24:
+            out['base'] = max(r)
+        else:
+            out['steady'].append(max(r))
+    return out
+
+
 def t_trk_numbers(c):
     """the time term of the tracks' walk for light and depths of every size, 0 and numbers
     below the floats' smallest full one too: how many combinations give no number.  (m35's
@@ -5286,6 +5315,7 @@ TESTS = [  # name, function, in --quick
     ('order_time', t_order_time_fine, True),
     ('order_time_cells', t_order_time_cells, True),
     ('trk_store', t_trk_store, True),
+    ('trk_edges', t_trk_edges, True),
     ('trk_numbers', t_trk_numbers, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),

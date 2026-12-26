@@ -694,6 +694,16 @@
  },
  "order_time_cells": {"_about": "tracks with crossings shorter than c dt: deck D at 64 x 16 x 16, dt 1/256, against the full store of the old light at dt 1/1024 (trk_pt2, 404cc66a8). Limits: twice the full store's own error at dt 1/256 (err_E 1.51e-5, err_F 3.63e-5, max_E 7.62e-5)",
   "max": {"err_E": 3.02e-05, "err_F": 7.26e-05, "max_E": 1.53e-04}},
+ "trk_edges": {
+  "_about": "lines at 45 degrees through the edges of a Cartesian box's cells (20, 28, 44 azimuths), old light: finite (0/0 on crossings of length 0 at 0b62ad01a), and after 3.3 light crossings the static lines' E. steady: 2.5 x the 1.17e-5 of 24 azimuths, which cross no edge (12-26, H200; 1.05e-5, 6.5e-6, 7.7e-6 measured)",
+  "equal": {
+   "finite": true,
+   "warnings": 0
+  },
+  "max": {
+   "steady": 3e-05
+  }
+ },
  "trk_numbers": {"_about": "TrkCrossTime and TrkOldMix on the device over 2^20 sizes of light and depth: none without a number (4c6c2798d closed the reciprocals of numbers below 1.18e-38)", "equal": {"cross_time": 0, "old_mix": 0}},
  "order_time_mixed": {
   "_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 38885 (mirror theta walls for the rays, 12-17)",
