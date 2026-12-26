@@ -3289,7 +3289,7 @@ static int64_t TrkScratchSource(const TrkData &D, const bool td) {
          TrkReals<TrkCell>(static_cast<int64_t>(D.bent.size())*D.n3) + TrkAlign(TrkRungLight(D, td)) +
          (td ? TrkReals<Real>(2*nt) : TrkReals<float>(TRK_NW*nt)) +
          TrkReals<float>(6*nt) + TrkReals<TrkReal>(TrkScratchMean(D)) +
-         (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(6*nl) : 0);
+         (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(10*nl) : 0);
 }
 
 // (the arena's Reals with it, from the arena's start)
@@ -3318,6 +3318,10 @@ void RadiationVet::TrkScratch() {
       return x;
     }
     if (static_cast<int64_t>(D.ow[j].size()) < n) {
+      if (in && D.me == 0) {   // (one array short, and the last one, 4 GB, lies outside)
+        std::printf("CLEAN WARNING ray scratch: %s (%.2f GB) beside the arena, TrkScratchNeed "
+                    "counts too little\n", nm, n*sizeof(Real)/1.0e9);
+      }
       D.ow[j] = DvceArray1D<Real>();
       D.ow[j] = DvceArray1D<Real>(Kokkos::view_alloc(std::string(nm),
                                                      Kokkos::WithoutInitializing), n);
