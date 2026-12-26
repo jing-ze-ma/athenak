@@ -58,7 +58,7 @@ class RadiationVet {
   bool dtr_fail = false;   // a solve that would stop the run asks for a retry
   int dtr_why = 0;   // 1 NON-CONVERGED, 2 DIVERGED, 3 DIVERGED (masked), 4 eint<=0,
                      // 6 vkick, 7 floor_pay_unpaid, 8 efloor_column, 9 forced,
-                     // 10 closure_redo, 12 write_back_closure
+                     // 10 closure_redo, 11 gas_speed, 12 write_back_closure
   Real dtr_resid = 0.0;
   template <class V> void DtRetryVisit(V &v);   // rad_vet_dtretry_visit.hpp (generated)
   void DtRetryQuiesce();   // the state at the checkpoint that no visitor holds
@@ -738,6 +738,8 @@ class RadiationVet {
   // gas + radiation + ledger L_z (part 1: gas of ug or u0 alone, 2: radiation alone)
   Real LzTotal(const int part = 0, const DvceArray5D<Real> *ug = nullptr);
   bool cln_gpic = false;   // a stalled solve's passes without the gas Newton slope
+  Real cln_dgas = 0.0;    // its pass's way left for E and T, over themselves
+  Real cln_pmore = 0.0;   // and the passes that takes
   Real cln_ngnsw = 0.0;   // solves switched so far
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
   static constexpr bool cln_extrap = true;   // closure_form = extrap1 (the only form)
@@ -1192,6 +1194,7 @@ class RadiationVet {
   void HrTdRedo();
   void HrTdStart();
   void HrTdAccept();
+  void JudgeEndGas();
   void HrTdRst(const int mb = -1, const int c0 = 0, const int nc = 0);
   // dump writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i), kHrTdRstC
   // at a time through vgd_tdr (no nmb-sized scratch), on the device stream (no fence:
