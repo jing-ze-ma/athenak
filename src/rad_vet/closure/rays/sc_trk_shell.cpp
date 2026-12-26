@@ -31,6 +31,7 @@
 //!  called from: rays/sc_trk.cpp
 
 #include <algorithm>
+#include <climits>
 #include <memory>
 #include <string>
 
@@ -70,6 +71,8 @@ void TrkShellSet(TrkData &D) {
   }
   M.eg = DvceArray1D<Real>();   // (its own, TrkShellStar)
   M.nw = DvceArray1D<float>();
+  M.rm = M.nww = M.dpw = DvceArray1D<float>();   // (never D's memory: TrkNodes)
+  M.it = INT_MAX;
   M.win = false;
   M.b0 = DvceArray1D<TrkCell>("trk_mb0", D.bent.size());
   M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));

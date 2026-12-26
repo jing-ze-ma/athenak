@@ -29,6 +29,7 @@
 //! they are no whole branch of the tree (nr no power of two) it hands on several sums (TrkShare).
 
 #include <array>
+#include <climits>
 #include <memory>
 #include <vector>
 #include "athena.hpp"
@@ -85,13 +86,15 @@ struct alignas(32) TrkRec {
 // [p0, p1).  Inward ones come from the top down, then outward ones from the bottom up; the
 // first of these starts a shell below the ray cut, whose exits enter the first shell walked.
 // last: of its leaf.  Two leaves of one branch go shell range by shell range together, and
-// both ways have the same ranges: w0, w1, the shells of their shared values (TrkWindow)
+// both ways have the same ranges: w0, w1, the shells of their shared values (TrkWindow);
+// thin: of shells whose light does not feel those (TrkEmpty)
 struct TrkRange {
   int f, go, i0, i1;
   unsigned e0;
   int p0, p1;
   bool last;
   int w0, w1;
+  bool thin;
 };
 // a piece of a line inside a batch: n crossings from segment s on in way f & 1; f >> 1: 0
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
@@ -822,9 +825,15 @@ struct TrkData {
                                        // of the own tallies, the mean star's, the faces
   Real w = 0.0;
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
+  Real mu = 1.0;              // (a box: its flattest line's |mu|)
+  int it = INT_MAX, iz = INT_MAX;   // in shells [it, iz) the light does not feel the shared
+                                    // values (TrkEmpty)
+  // (the end of the shells that need them)
+  int Nodes() const {return (it < n1 && iz >= n1) ? it + 1 : n1;}
+  bool Wall(const int ib) const {return wall && !rg[ib].thin;}   // (batch ib reads them)
   double ev = 0.0;            // the lines' worst volume error of a cell row
   std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
-  int rgc = -1;
+  int rgc = -1, rgt = -1, rgz = -1;   // (and thin shells [rgt, rgz))
   int64_t rgq = 0, rgl = 0, rgb = -1;   // (for the store as it was)
   bool rgw = false;          // (all cells' shared values in the store too: nt)
   std::vector<unsigned> pe;   // (2*leaf + go)*(n1 + 1) + shell: its first place
@@ -890,6 +899,7 @@ struct TrkData {
   // (win) for the shells of a batch and one more each side alone (TrkWindow), behind its light
   // in q; nw0: the first cell there is, wi: the shells
   DvceArray1D<float> nw;
+  DvceArray1D<float> rm, nww, dpw;   // room for static light's nw, dp; their own (TrkNodes)
   DvceArray1D<float> ri;             // TrkRises, where the light's store has no room
   bool win = false;
   int64_t nw0 = 0;
@@ -960,6 +970,7 @@ void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both sta
 void TrkSumRanks(TrkData &D, const std::vector<DvceArray2D<Real>> &a);
 void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
+void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose);   // (cs, gd, eg, rt -> it)
 void TrkNodes(TrkData &D, const bool dop);  // (cs, eg -> nw, dp)
 void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1);   // (td: co, rt, eg)
 void TrkWindow(TrkData &D, const bool dop, const int ib);

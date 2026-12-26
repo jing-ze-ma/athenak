@@ -474,6 +474,11 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const TrkSer ks;
   const int nq = 3*n3;
   auto cnt = D.cnt;   // (no reduction: its cost is a thread's, not a count's)
+  // (a thin batch, TrkEmpty: TrkPack and TrkLoad have left the rates' slopes to the shared values;
+  // what S has changed is the same all over the cell)
+  const float gs = R.thin ? 0.0f : 1.0f;
+  const int ct = (D.wall && D.it < D.n1) ? D.hs[D.it].c0 : 0;   // (their slots [ct, cz))
+  const int cz = (ct > 0) ? D.hs[std::min(D.iz, D.n1)].c0 : 0;
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t) {
     constexpr bool TWO = (PA == 1), ONE = (PA == 2), MIX = (PA > 0);
@@ -484,7 +489,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) wn; (void) wd; (void) qs; (void) ks; (void) cw; (void) nws;
     (void) tq;   // (captured outside the constexpr branches)
-    (void) bm; (void) beam;
+    (void) bm; (void) beam; (void) gs;
     // (a cell's shared values with those of its pasts and the depth factors behind: TRK_NTD; in a
     // closure without a lag, !TD, they may lie so too: old light is on, but its first state)
     const TrkPiece P = pc(p0 + t/n3);
@@ -618,10 +623,11 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const TrkRate r = rt(ca);
         const float xs = static_cast<float>(x.s);
         auto dv = [&](const float a0, const float a1, const float a2) {
-          return TrkTwo{Kokkos::fma(a2, r.a.g[2], Kokkos::fma(a1, r.a.g[1],
-                                    Kokkos::fma(a0, r.a.g[0], xs*r.a.s))),
-                        Kokkos::fma(a2, r.b.g[2], Kokkos::fma(a1, r.b.g[1],
-                                    Kokkos::fma(a0, r.b.g[0], xs*r.b.s)))};
+          const float b0 = gs*a0, b1 = gs*a1, b2 = gs*a2;
+          return TrkTwo{Kokkos::fma(b2, r.a.g[2], Kokkos::fma(b1, r.a.g[1],
+                                    Kokkos::fma(b0, r.a.g[0], xs*r.a.s))),
+                        Kokkos::fma(b2, r.b.g[2], Kokkos::fma(b1, r.b.g[1],
+                                    Kokkos::fma(b0, r.b.g[0], xs*r.b.s)))};
         };
         o.l = static_cast<float>(ga.len);
         o.j = TrkLen(o.l, xu);
@@ -979,7 +985,13 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (TD) {   // (the next one lies in the stretch's next part)
         if (nxt && Ll > 0.0f && TrkPart(X + 2*st*n.j, Vu, kp) != jp) {keepp();}
       }
-      const TrkReal Sb = nxt ? cross(c, n) : c.sout;
+      TrkReal Sb = nxt ? cross(c, n) : c.sout;
+      if (m == 1 && nxt && ct > 0) {
+        // (between a batch with the shared values and one without: the faces' sums need one
+        // reference for both ways, and the two have none in common.  None: the gas is thin)
+        const int e0 = sg(s).c, e1 = sg(s1).c;
+        if ((e0 >= ct && e0 < cz) != (e1 >= ct && e1 < cz)) {Sb = 0.0;}
+      }
       Dp = dn + (Tb - Sb);
       c1_ += (Sb < 0) ? 0x10000u : 0u;
       v[0] = Dp + El;
@@ -1035,7 +1047,7 @@ void RadiationVet::TrkWalkAs(TrkData &D, const bool dop, const bool td, const in
     &R::TrkWalk<GW, true, true, 1>, &R::TrkWalk<GW, true, true, 2>};
   const int k = 4*dop +
                 (td ? 1 + (D.loc ? 1 : D.wv == 0.0 ? 0 : D.one ? 2 : 1) : 0);
-  (this->*(D.wall ? s : w)[k])(D, ib, first);
+  (this->*(D.Wall(ib) ? s : w)[k])(D, ib, first);
 }
 
 // a place's crossing (all lanes have the same)
@@ -1113,7 +1125,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   constexpr int G = GW % TRK_WALL;
   constexpr bool WALL = (GW >= TRK_WALL);
   if constexpr (GW < TRK_WALL) {
-    if (D.wall) {
+    if (D.Wall(ib)) {
       TrkBook<GW + TRK_WALL>(D, ib, top, lv, sides);
       return;
     }
@@ -1162,7 +1174,8 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // slope itself as a distance from thermal light.  The same share of the depth's part of J'
   // (X): the depth between two centres is that of light that diffuses, light that
   // crosses a thin cell from elsewhere is there whole, whatever its neighbours' kappa)
-  const bool cm = (GW >= TRK_WALL);
+  // (a thin batch, TrkEmpty: as WALL where the share a and the depth's part are 0)
+  const bool cm = (GW >= TRK_WALL), flat = R.thin;
   const TrkSer ks;
   auto ar = D.ar;
   auto wn = D.nw;   // (nws values a cell from slot cw on)
@@ -1205,7 +1218,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       s0 = TrkNodeSlope(w, n3, 0); s1 = TrkNodeSlope(w, n3, 1); s2 = TrkNodeSlope(w, n3, 2);
     }
     TrkReal va[la+1] = {};   // (WALL: qs, the depth's part)
-    (void) va;
+    (void) va; (void) flat;
     auto ask = [&](const int m, const unsigned r) {
       ia[m] = q.I(r - eb, k); xa[m] = rec.X0(r);
       if constexpr (GW >= TRK_WALL) {va[m] = qs(static_cast<int64_t>(r - eb)*n3 + k);}
@@ -1224,7 +1237,8 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         vx = va[0];
         for (int m = 0; m < la; ++m) {va[m] = va[m+1];}
       } else {
-        vx = 0.5*fma(g.x[2], x.g[2], fma(g.x[1], x.g[1], g.x[0]*static_cast<Real>(x.g[0])));
+        vx = flat ? 0.0 :
+             0.5*fma(g.x[2], x.g[2], fma(g.x[1], x.g[1], g.x[0]*static_cast<Real>(x.g[0])));
       }
       for (int m = 0; m < la; ++m) {ia[m] = ia[m+1]; xa[m] = xa[m+1];}
       const Real L = g.wl*wv, n0 = g.n[0], n1_ = g.n[1], n2 = g.n[2];
