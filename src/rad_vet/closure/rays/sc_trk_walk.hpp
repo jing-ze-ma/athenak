@@ -438,9 +438,8 @@ bool TrkOldMix(const float old, const float in, const float v0, const float v1, 
 //! (TrkCrossLight): sums of what arrived.  Settled light is never one of them: e = 0.
 //! DIM: the kernels that do so.  They run while there is such light anywhere, on a line or held
 //! (RadiationVet::trk_dim: one answer for all ranks, kept in the restart file), or the start is
-//! the cells' E.  Without such light both kernels give the same bits (so what one of them holds
-//! or hands on is rounded in both, TrkMark), and one form for all is 2 to 4 % of a star's step
-//! slower
+//! the cells' E.  Without such light both kernels give the same bits (so the slope held is
+//! rounded in both, TrkMark), and one form for all is 2 to 4 % of a star's step slower
 
 //! WALL: S between the values that the cells share (TrkNodes), linear in depth over each half of
 //! a crossing, each half of its own depth (TrkHalf).  Without it (RaysNoBath's closures, light
@@ -789,8 +788,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         El = se(5*sl); Le = se(5*sl+1); Lz = se(5*sl+2);
         Lu = se(5*sl+3); Ll = se(5*sl+4);
         if (DIM) {
-          Ie = sl_(2*sl); Iz = sl_(2*sl+1);
-          if (TrkIsLight(El)) {Il = El; El = Il - static_cast<float>(Dp + Sa);}
+          Ie = sl_(3*sl); Iz = sl_(3*sl+1); Il = sl_(3*sl+2);
         }
       }
     } else {
@@ -1154,12 +1152,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const size_t sl = static_cast<size_t>(2*l + dir)*n3 + a;
         if (nxt) {
           stt(sl) = TrkCell{Dp, Sb};
-          // (the lag, or the light itself: told as a stretch's are)
+          // (all to the last bit, the lag beside the light itself: where a piece ends is the
+          // batches' choice)
           if constexpr (TD) {sr(2*sl) = W0; sr(2*sl+1) = W1;
-            se(5*sl) = (DIM && Il >= 0.0f) ? TrkMark(Il, true) : TrkMark(El, false);
-            se(5*sl+1) = Le; se(5*sl+2) = Lz;
+            se(5*sl) = El; se(5*sl+1) = Le; se(5*sl+2) = Lz;
             se(5*sl+3) = Lu; se(5*sl+4) = Ll;
-            if (DIM) {sl_(2*sl) = Ie; sl_(2*sl+1) = Iz;}}
+            if (DIM) {sl_(3*sl) = Ie; sl_(3*sl+1) = Iz; sl_(3*sl+2) = Il;}}
         } else if (m0 || m1) {
           eo(2*(la + l) + 1 - dir,a) = Sb + Dp;
           if constexpr (TD) {

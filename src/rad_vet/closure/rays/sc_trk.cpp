@@ -3181,7 +3181,7 @@ static int64_t TrkScratchSource(const TrkData &D, const bool td) {
          TrkReals<TrkCell>(static_cast<int64_t>(D.bent.size())*D.n3) +
          TrkReals<TrkReal>(TrkScratchMean(D)) +
          (td ? TrkReals<Real>(2*nt) + TrkReals<float>(6*nt) + TrkReals<TrkRate>(nt) +
-               TrkReals<float>(4*nl) + TrkReals<float>(10*nl) + TrkReals<float>(4*nl) : 0);
+               TrkReals<float>(4*nl) + TrkReals<float>(10*nl) + TrkReals<float>(6*nl) : 0);
 }
 
 // (the arena's Reals with it, from the arena's start)
@@ -3235,7 +3235,7 @@ void RadiationVet::TrkScratch() {
       src(D.rt, "trk_rt", nt);
       src(D.sr, "trk_sr", 4*nw);
       src(D.se, "trk_se", 10*nw);
-      src(D.sl, "trk_sl", 4*nw);
+      src(D.sl, "trk_sl", 6*nw);
     }
     if (D.win) {
       // (the shared values lie behind a batch's light, TrkWindow, made of E and dS/dE batch

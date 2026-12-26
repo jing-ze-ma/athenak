@@ -952,7 +952,7 @@ struct TrkData {
   bool loc = false;                  // I^0 = the cells' E (rays_td_init = local)
   bool rest = false;                 // the lag that no longer changes (TrkLagNew)
   DvceArray1D<float> sr, se;         // there: the steady light less its two pasts, the lag
-  DvceArray1D<float> sl;             // there: a stretch's sums of the light itself
+  DvceArray1D<float> sl;             // there: the light itself (< 0: none), its sums
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   std::vector<int> rim;              // (RadiationVet::trk_rim they were made for)
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
