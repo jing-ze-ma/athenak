@@ -716,7 +716,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       }
     };
     auto keepp = [&]() {
-      lac(rowp(pq(h1), jp)) = Lu*TrkInv(Ll);
+      lac(rowp(pq(h1), jp)) = (Ll >= TRK_FMIN) ? Lu*TrkInv(Ll) : 0.0f;   // (0: a part of no length)
       Lu = Ll = 0.0f;
     };
     auto off = [&]() {return static_cast<float>(X);};
@@ -900,7 +900,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         } else {
           float ql = fma(qf, c.l, qn), iq = 0.0f;
           if (ONE) {
-            iq = TrkInv(df + ql);
+            iq = (df + ql >= TRK_FMIN) ? TrkInv(df + ql) : 0.0f;
             wI = c.l*(ql*iq);
           }
           // (what enters of the lag: ep and et close its balance, d ep + et = El, by themselves)
@@ -923,7 +923,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           // light >= 0 (two: round-off alone)
           const float qm = ql*M0, ct = qm + (rest ? fma(df, M0, o0) : 0.0f);
           if (!(MIX && two)) {c2_ += (c0 > ct) ? 0x10000u : 0u;}
-          same = same && (c0 <= ct);
+          // (a crossing of no length, where a line goes through an edge of the cells: what
+          // enters leaves, and its mean is that)
+          same = same && (c0 <= ct) && (df + ql >= TRK_FMIN);
           c0 = Kokkos::fmin(c0, ct);
           float gm, gx;
           TrkCrossTime(df, ql, pf, hf, M0, o0, c0, gm, gx);
