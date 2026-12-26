@@ -1690,24 +1690,30 @@ def t_order_time(c, key=None, fine=False):
 def t_order_time_cells(c):
     """order_time's deck on 64 x 16 x 16 cells, where many crossings of the tracks are
     shorter than c dt, one run of dt 1/256 to t = 0.5625: E and F_r of a phi row against
-    the full store of the old light (a value at every crossing, dt 1/1024; the lines'
-    set 16 12).  err_: relative L1; max_E: the worst cell.  The full store's own errors
-    at dt 1/256: err_E 1.51e-5, err_F 3.63e-5, max_E 7.6e-5; limits twice that.  Values
-    of the lag at points with a curve between them blew up here (max_E 0.96) and passed
-    order_time; without the past velocity in the lag's source max_E is 3.3e-3."""
+    the same lines' own run at dt 1/1024 with the old light held at every crossing
+    (ray_trk_hold = 0): the error in time alone.  err_: relative L1; max_E: the worst cell;
+    limits: twice a full store's own errors at dt 1/256 (err_E 1.51e-5, err_F 3.63e-5, max_E
+    7.6e-5).  Values of the lag at points with a curve between them blew up here (max_E 0.96)
+    and passed order_time; without the past velocity in the lag's source max_E is 3.3e-3.
+    old_: against ref/order_time_cells.txt, the stored run of another set of lines (16 12)
+    at dt 1/1024, the reference until 12-25: reported without a limit, for it holds the
+    difference between two sets of lines on this grid, a hundred times the error in time."""
     n = {'nx1': 64, 'nx2': 16, 'nx3': 16}
     o = {'%s/%s' % (b, k): v for b in ('mesh', 'meshblock') for k, v in n.items()}
-    d = c.run('deckD.athinput', 'run', dict(o, **{
-        'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc', 'time/dt_fixed': 0.00390625,
-        'time/tlim': 0.5625, 'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3}))
-    m = vett.last_bin(d, 'vet')
+    o.update({'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc', 'time/tlim': 0.5625,
+              'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
+    m, f = (vett.last_bin(d, 'vet') for d in c.runs([
+        ('deckD.athinput', 'run', dict(o, **{'time/dt_fixed': 0.00390625}), {}),
+        ('deckD.athinput', 'fine', dict(o, **{'time/dt_fixed': 0.0009765625,
+                                              'rad_vet/ray_trk_hold': 0}), {})]))
     r = np.loadtxt(os.path.join(HERE, 'ref', 'order_time_cells.txt')).reshape(2, 8, 64)
     out = {}
-    for k, x, y in (('E', m['vet_e'], r[0]), ('F', m['vet_f1'], r[1])):
-        x = np.asarray(x).reshape(16, 16, 64)[0, ::2]
-        out['err_' + k] = float(np.abs(x - y).sum()/np.abs(y).sum())
-        if k == 'E':
-            out['max_E'] = float(np.abs(x/y - 1.0).max())
+    for k, v, old in (('E', 'vet_e', r[0]), ('F', 'vet_f1', r[1])):
+        x, y = (np.asarray(a[v]).reshape(16, 16, 64)[0, ::2] for a in (m, f))
+        for tag, y in (('', y), ('old_', old)):
+            out[tag + 'err_' + k] = float(np.abs(x - y).sum()/np.abs(y).sum())
+            if k == 'E':
+                out[tag + 'max_E'] = float(np.abs(x/y - 1.0).max())
     return out
 
 
