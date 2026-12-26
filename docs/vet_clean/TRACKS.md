@@ -66,8 +66,8 @@ came out, and the second walk ends it where light does not cross the box in a st
 end tells which share of the entering light comes out again, the rounds of the box are summed on the ends
 alone, without a walk, and the fourth walk has the answer, however often light crosses the box in a step. The entering light belongs to
 the state of a step: the next step starts from it, and the restart file holds it. A steady start
-between periodic ends in empty gas has no answer (nothing sets how much light is there): the log then says `NOT
-SETTLED`. Start such a box with `rays_td_init = local`, which needs no such search.
+between periodic ends in empty gas has no answer (nothing sets how much light is there): the log then has a
+`CLEAN WARNING`. Start such a box with `rays_td_init = local`, which needs no such search.
 
 `ray_trk_old = 0` (steady light) drops the lag. The moment equations keep dE/dt and dF/dt. Not for light
 fronts such as a shock breakout.

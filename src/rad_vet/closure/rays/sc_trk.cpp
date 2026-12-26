@@ -3889,8 +3889,14 @@ bool RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td, const Rea
   }
   if (np > 0) {D.npl = np;}
   if (cln_verbose > 0 && D.me == 0 && np > 0) {
-    std::printf("RAYTRK cycle %d: x1 ends, %d passes, changes%s%s\n", pmy_pack->pmesh->ncycle,
-                np, txt.c_str(), (d > 100.0*tol && !D.loc) ? ", NOT SETTLED" : "");
+    std::printf("RAYTRK cycle %d: x1 ends, %d passes, changes%s\n", pmy_pack->pmesh->ncycle,
+                np, txt.c_str());
+  }
+  // (what the round-off of a line's crossings can add up to is no fault)
+  if (D.me == 0 && !D.loc && d > tol*std::max(1.0, static_cast<Real>(D.nsg)/D.lr.back())) {
+    std::printf("CLEAN WARNING cycle %d: rays: the light that enters at the x1 ends is not the one "
+                "that leaves, by %.1e of the largest, after %d passes\n",
+                pmy_pack->pmesh->ncycle, d, np);
   }
   if (D.xc.size() > 0) {
     auto xc = D.xc;
@@ -4092,12 +4098,12 @@ void RadiationVet::TrkPass() {
   }
   const bool dop = ScDop(), td = trk_old != 0 && (vgd_tdq != 0.0 || D.loc);
   if (D.mn != nullptr) {TrkTurns(*D.mn, dop, td, -1.0);}   // (before D's sums and counts)
-  const bool put = TrkTurns(D, dop, td, cln_laydbg ? -1.0 : top);
+  const bool done = TrkTurns(D, dop, td, cln_laydbg ? -1.0 : top);
   DvceArray1D<Real> own;   // (dbg_lay_book)
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
   }
-  if (!put) {
+  if (!done) {
     TrkLeaves(D, top, [&](const int b) {
       TrkWalkOn(D, dop, td, b, false);
       if (own.size() > 0) {TrkLayOwn(b, own);}
