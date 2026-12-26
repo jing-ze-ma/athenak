@@ -714,7 +714,7 @@ void RadiationVet::OldVector() {
 //! itself (slots xq) is XSplit's, of every face a pass reads, before it is read
 
 template <int n, typename SA>
-static void DonorDir(const SA *px, const RhsFaceGrid &g, const bool first) {
+static void DonorDir(const SA *px, const RhsFaceGrid &g, const bool first, const bool made) {
   SolveFor("cln_xdonor", g.nmb1, g.ks, g.ke+(n == 2), g.js, g.je+(n == 1), g.is,
            g.ie+(n == 0),
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -723,8 +723,9 @@ static void DonorDir(const SA *px, const RhsFaceGrid &g, const bool first) {
     const Real cn = FaceCross(x, CLW_EK, n, m, k, j, i);
     const Real cp = f(m,CLF_XC,k,j,i), d = cn - cp, dp = f(m,CLF_XC+1,k,j,i);
     // l < 0 where C turns back: step d/(1 - l), the fixed point of a mode C -> l C;
-    // continuous in l
-    const Real l = (d*dp < 0.0) ? d/dp : 0.0;
+    // continuous in l.  (made: d holds what the new coefficients change, whole; the next
+    // change over this one is the mode's l again)
+    const Real l = (!made && d*dp < 0.0) ? d/dp : 0.0;
     const Real cu = first ? cn : cp + d/(1.0 - l);
     f(m,CLF_XC,k,j,i) = cu;
     f(m,CLF_XC+1,k,j,i) = first ? 0.0 : cu - cp;
@@ -742,9 +743,12 @@ static void DonorDir(const SA *px, const RhsFaceGrid &g, const bool first) {
 //! at free streaming.  The gas momentum keeps the central stress.
 //! Lagged C alternates pass to pass where nothing else holds E (optically thin), so a
 //! face whose change turns back, d = l x the last (l < 0), takes d/(1 - l), the fixed
-//! point of that mode.  first: a solve's first iterate, no history.
+//! point of that mode.  first: a solve's first iterate, no history.  made: the pass has made
+//! the closure or the opacities anew; C's change is then theirs, no mode of the passes, and
+//! goes in whole.  (Over a last change at the digits it gave an l of -1e4 wherever the two
+//! signs differed: half of the faces kept the old C in the solve's last passes)
 
-void RadiationVet::FaceDonor(const bool first, const bool lat) {
+void RadiationVet::FaceDonor(const bool first, const bool lat, const bool made) {
   if (!pmy_pack->pmesh->multi_d) return;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
@@ -761,9 +765,9 @@ void RadiationVet::FaceDonor(const bool first, const bool lat) {
   xs.xq = cln_xqs;
   WithCase(xs, [&](auto c) {
     const auto *p = c.template As<2>(px);
-    DonorDir<0>(p, g, first);
-    if (x.nf > 1) DonorDir<1>(p, g, first);
-    if (x.nf > 2) DonorDir<2>(p, g, first);
+    DonorDir<0>(p, g, first, made);
+    if (x.nf > 1) DonorDir<1>(p, g, first, made);
+    if (x.nf > 2) DonorDir<2>(p, g, first, made);
   });
   cln_xd_on = true;
 }
