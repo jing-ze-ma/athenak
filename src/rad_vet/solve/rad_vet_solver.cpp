@@ -434,6 +434,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
   }
 
   const SolveArgs xf = MakeArgs();
+  PressShares(px, xf.nf);
   const FaceTabGrid gf{nmb1, ks, ke, js, je, is, ie};
   WithCase(xf, [&](auto c) {
     FaceCoefDir<0>(c.As(px), gf, x1f, mbc, hc, f0x1, c1lo, c1hi);
@@ -533,6 +534,30 @@ void RadiationVet::KirchFaces() {
     std::cout << "<rad_vet> ray_trk depths, cycle " << nc << " solver faces " << n0
               << " | depth off t_a + t_b by > 1 % " << n1p << " | > 10 % " << n10
               << " | ratio " << 1.0/li << " .. " << hi << std::endl;
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PressShares
+//! \brief each face's PressShare, of its lower and its upper cell: of the opacities and the
+//! mesh alone, so once per FaceCoefficients and not in every sum of CsLateralStress
+
+void RadiationVet::PressShares(const SolveArgs *px, const int nf) {
+  if (!pmy_pack->pmesh->multi_d) {return;}
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  if (cln_ps.extent_int(0) != nmb1 + 1) {
+    cln_ps = DvceArray5D<Real>("cln_ps", nmb1 + 1, 6, opac.extent_int(2), opac.extent_int(3),
+                               opac.extent_int(4));
+  }
+  auto ps = cln_ps;
+  for (int q = 0; q < nf; ++q) {
+    par_for("cln_pshare", DevExeSpace(), 0, nmb1, id.ks, id.ke + (q == 2), id.js,
+            id.je + (q == 1), id.is, id.ie + (q == 0),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      ps(m,2*q,k,j,i) = PressShare(*px, q, m, k, j, i, true);
+      ps(m,2*q+1,k,j,i) = PressShare(*px, q, m, k, j, i, false);
+    });
   }
 }
 

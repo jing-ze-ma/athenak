@@ -968,6 +968,8 @@ class RadiationVet {
   bool cln_sf_rst = false;   // the file's deck has ray_trk_sf = true (Time2RstAccept)
   DvceArray5D<Real> cln_kd;  // KirchFaces, over t_L + t_R, by face
   void KirchFaces();
+  DvceArray5D<Real> cln_ps;  // PressShares: PressShare of a face's lower and upper cell
+  void PressShares(const SolveArgs *px, const int nf);
   void SourceSlope(DvceArray5D<Real> fz);
   DvceArray5D<Real> trk_fz;  // (6 numbers a cell: VetRaySource)
   void TrkFaceRise(TrkData &D);
