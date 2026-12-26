@@ -78,6 +78,13 @@ depend on the number of ranks, so the result is the same bit for bit on any numb
 any MeshBlock layout. The price: the source of the whole mesh has to fit on each GPU, and the sums are
 added up over all ranks at every build.
 
+The order is a tree over `ray_trk_leaves` (8) fixed runs of lines, a power of two. With more ranks than
+that the run takes the next power of two that suffices, says so in the log and writes it into its
+restart files; the results then differ by round-off from those with 8. Take 4, 8, 16 .. GPUs: only then do
+the GPUs of a node add their sums before anything crosses the network. Seconds a step on 4, 8 and 12
+H200 (24 MeshBlocks of m35, stored light): .815, .527 and .561 (16 leaves; .769 with 64), so 12 are slower
+than 8. t9l62: 2.59 and 1.51 s on 4 and 8.
+
 ## Restart
 
 The restart file holds the lag of the last two steps, by line, and the state of the gas it belongs to. Any

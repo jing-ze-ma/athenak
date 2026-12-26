@@ -633,10 +633,25 @@ void RadiationVet::TrkSetup(int i0) {
   D.n1 = n1; D.n3 = n3;
   D.nr = global_variable::nranks; D.me = global_variable::my_rank;
   D.ng = trk_leaves;
-  if (D.ng < 1 || (D.ng & (D.ng - 1)) != 0 || D.nr > D.ng) {
-    TrkFatal("ray_trk_leaves a power of two, not less than the " + std::to_string(D.nr) +
-             " ranks");
+  if (D.ng < 1 || (D.ng & (D.ng - 1)) != 0) {TrkFatal("ray_trk_leaves a power of two");}
+  if (D.nr > D.ng) {   // (more ranks than leaves: as many as they need; a restart keeps them)
+    while (D.ng < D.nr) {D.ng *= 2;}
+    if (D.me == 0) {
+      std::printf("### NOTE ray_trk: %d ranks need as many leaves: ray_trk_leaves = %d taken "
+                  "in place of %d (the same bits on fewer ranks only where that is named; "
+                  "against %d leaves the results change by round-off)\n", D.nr, D.ng,
+                  trk_leaves, trk_leaves);
+    }
+    trk_leaves = D.ng;
+    if (pin_rcut_ != nullptr) {pin_rcut_->SetInteger("rad_vet", "ray_trk_leaves", D.ng);}
   }
+  static bool told = false;
+  if (!told && D.me == 0 && (D.nr & (D.nr - 1)) != 0) {
+    std::printf("### NOTE ray_trk: %d ranks are no power of two: every rank sends its sums of "
+                "the whole star to all others, and a step can take longer than on fewer GPUs "
+                "(m35: .53 s on 8, .56 to .77 s on 12): take 4, 8, 16 .. GPUs\n", D.nr);
+  }
+  told = true;
   const int nop = TrkShare(D);
   // (a node's ranks' sums are a branch of the tree where the ranks are a power of two)
   D.np = ((D.nr & (D.nr - 1)) == 0) ? TrkNode(D.nr, trk_node) : D.nr;
