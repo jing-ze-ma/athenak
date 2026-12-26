@@ -3487,10 +3487,12 @@ DvceArray1D<float> RadiationVet::TrkLagOver() {
 // (0: every crossing).  Before the first step's dt is known a settled start holds 0, on the
 // longest ones, a local start every crossing
 int RadiationVet::TrkHoldNow() const {
-  // (a retried step and those of its way back, up to that step's dt again (DtRetry's episode),
-  // keep the stretches it began with: they are as short as they were, for a lag no larger, and
-  // finer ones for a few steps would hold 1/dt as much)
-  const Real dt = std::max(pmy_pack->pmesh->dt, dtretry::g_dt_ep);
+  // (in a retry's episode: of the step the state itself would allow, at most the one the
+  // episode began with (DtRetry).  They are as short as they were, for a lag no larger, and
+  // finer ones for a few steps would hold 1/dt as much.  A run that is back at the CFL step
+  // has the stretches of one that never had an episode)
+  const Mesh *pm = pmy_pack->pmesh;
+  const Real dt = std::max(pm->dt, std::min(dtretry::g_dt_ep, pm->dt_cfl));
   const Real x = 2.0*trk_hold*c_light*dt*trk->xu;
   if (!(trk_hold > 0.0)) {return 0;}
   if (!(dt > 0.0) || !(x < 1.0e9)) {return vgd_tdloc ? 0 : 4*29;}
