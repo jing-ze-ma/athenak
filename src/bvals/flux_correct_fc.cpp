@@ -7,6 +7,7 @@
 //! \brief functions to pack/send and recv/unpack fluxes (emfs) for face-centered fields
 //! (magnetic fields) at fine/coarse boundaries for the flux correction step.
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 
@@ -550,12 +551,13 @@ TaskStatus MeshBoundaryValuesFC::RecvAndUnpackFluxFC(DvceEdgeFld4D<Real> &flx) {
   // 2D array to store number of fluxes summed into corner buffers
   // both work arrays are members, allocated once; cnr_e1 is zeroed here as
   // its allocation did (bitwise the per-call arrays)
-  const int nx1_ = pmy_pack->pmesh->mb_indcs.nx1;
+  const int nxm_ = std::max(pmy_pack->pmesh->mb_indcs.nx1, std::max(
+                   pmy_pack->pmesh->mb_indcs.nx2, pmy_pack->pmesh->mb_indcs.nx3));
   if (nflx_buf.extent_int(0) != nmb) {
     nflx_buf = DvceArray2D<int>("nflx", nmb, 48);
   }
-  if (cnr_e1_buf.extent_int(0) != nmb || cnr_e1_buf.extent_int(2) != nx1_) {
-    cnr_e1_buf = DvceArray3D<Real>("cnr_e1", nmb, 4, nx1_);
+  if (cnr_e1_buf.extent_int(0) != nmb || cnr_e1_buf.extent_int(2) != nxm_) {
+    cnr_e1_buf = DvceArray3D<Real>("cnr_e1", nmb, 12, nxm_);
   }
   DvceArray2D<int> nflx = nflx_buf;
   par_for("init_nflx", DevExeSpace(), 0, (nmb-1), 0, 47,
@@ -563,10 +565,11 @@ TaskStatus MeshBoundaryValuesFC::RecvAndUnpackFluxFC(DvceEdgeFld4D<Real> &flx) {
     nflx(m,n) = 1;
   });
 
-  // Stash the cube-vertex x1e before it is summed over; see AveragePanelCornerEMF.
+  // Stash the EMFs of the seams' block corners before the sums (x1e, x2e, x3e: four
+  // corners each); see AveragePanelCornerEMF.
   DvceArray3D<Real> corner_e1 = cnr_e1_buf;
   if (pmy_pack->pmesh->use_cubed_sphere) {
-    par_for("cnr_e1_zero", DevExeSpace(), 0, (nmb-1), 0, 3, 0, nx1_-1,
+    par_for("cnr_e1_zero", DevExeSpace(), 0, (nmb-1), 0, 11, 0, nxm_-1,
     KOKKOS_LAMBDA(const int m, const int c, const int i) {
       corner_e1(m,c,i) = 0.0;
     });
@@ -588,7 +591,7 @@ TaskStatus MeshBoundaryValuesFC::RecvAndUnpackFluxFC(DvceEdgeFld4D<Real> &flx) {
   // perform appropriate averaging depending on how many fluxes contributed to sums
   AverageBoundaryFluxes(flx, nflx);
 
-  // and then redo the cube-vertex edges, which the generic machinery cannot get right
+  // and then redo the edges at the seams' block corners
   if (pmy_pack->pmesh->use_cubed_sphere) {
     AveragePanelCornerEMF(flx, corner_e1);
   }
@@ -598,8 +601,9 @@ TaskStatus MeshBoundaryValuesFC::RecvAndUnpackFluxFC(DvceEdgeFld4D<Real> &flx) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void MeshBoundaryValuesFC::SavePanelCornerEMF
-//! \brief Stash this block's OWN x1e on each cube-vertex radial edge, before
-//! SumBoundaryFluxes overwrites it with a sum. See AveragePanelCornerEMF.
+//! \brief Stash this block's OWN EMF on each edge at a block corner on a panel seam
+//! (slots 0-3 x1e, 4-7 x2e, 8-11 x3e), before SumBoundaryFluxes overwrites it with a sum.
+//! See AveragePanelCornerEMF.
 
 void MeshBoundaryValuesFC::SavePanelCornerEMF(DvceEdgeFld4D<Real> &flx,
                                               DvceArray3D<Real> &save) {
@@ -620,12 +624,30 @@ void MeshBoundaryValuesFC::SavePanelCornerEMF(DvceEdgeFld4D<Real> &flx,
     const int nj_id = (sj < 0) ? 8 : 12;
     const int nk_id = (sk < 0) ? 24 : 28;
     const int mp = mbpanel.d_view(m);
-    // a CUBE VERTEX is a corner whose BOTH flanking face neighbours are a different panel
-    if (!(nghbr.d_view(m,nj_id).gid >= 0 && nghbr.d_view(m,nj_id).panel != mp &&
-          nghbr.d_view(m,nk_id).gid >= 0 && nghbr.d_view(m,nk_id).panel != mp)) return;
+    // on a seam: a flanking face neighbour is a different panel (both: a CUBE VERTEX)
+    if (nghbr.d_view(m,nj_id).gid < 0 || nghbr.d_view(m,nk_id).gid < 0) return;
+    if (nghbr.d_view(m,nj_id).panel == mp && nghbr.d_view(m,nk_id).panel == mp) return;
     const int jc = (sj < 0) ? js : (je+1);
     const int kc = (sk < 0) ? ks : (ke+1);
     sv(m,c,i-is) = e1(m,kc,jc,i);
+  });
+  // the edges along the seam where two MeshBlocks meet in x1
+  if (pmy_pack->pmesh->nmb_rootx1 == 1 && !pmy_pack->pmesh->multilevel) return;
+  auto e2 = flx.x2e;
+  auto e3 = flx.x3e;
+  par_for("cs_save_x1_emf2", DevExeSpace(), 0,(nmb-1), 0,3, js,je,
+  KOKKOS_LAMBDA(const int m, const int c, const int j) {
+    const int nk_id = (c & 2) ? 28 : 24;
+    if (nghbr.d_view(m,(c & 1) ? 4 : 0).gid < 0 || nghbr.d_view(m,nk_id).gid < 0 ||
+        nghbr.d_view(m,nk_id).panel == mbpanel.d_view(m)) return;
+    sv(m,4+c,j-js) = e2(m,(c & 2) ? ke+1 : ks,j,(c & 1) ? ie+1 : is);
+  });
+  par_for("cs_save_x1_emf3", DevExeSpace(), 0,(nmb-1), 0,3, ks,ke,
+  KOKKOS_LAMBDA(const int m, const int c, const int k) {
+    const int nj_id = (c & 2) ? 12 : 8;
+    if (nghbr.d_view(m,(c & 1) ? 4 : 0).gid < 0 || nghbr.d_view(m,nj_id).gid < 0 ||
+        nghbr.d_view(m,nj_id).panel == mbpanel.d_view(m)) return;
+    sv(m,8+c,k-ks) = e3(m,k,(c & 2) ? je+1 : js,(c & 1) ? ie+1 : is);
   });
   return;
 }
@@ -634,7 +656,11 @@ void MeshBoundaryValuesFC::SavePanelCornerEMF(DvceEdgeFld4D<Real> &flx,
 //! \fn void MeshBoundaryValuesFC::AveragePanelCornerEMF
 //! \brief Makes the radial EMF on a cube-vertex edge single-valued by a three-way average
 //! of the three panels that meet there (the generic edge exchange pairs the corner with
-//! only one diagonal neighbour).
+//! only one diagonal neighbour). Where two MeshBlocks of a panel meet on a seam (in the
+//! panel: x1e; in x1: x2e on an x3 seam, x3e on an x2 seam), the two
+//! panels' values a, b come twice each: they are added in pairs across the seam,
+//! (a + b) + (a + b), the bits of (a + b)/2 of a seam edge inside one MeshBlock (the sum
+//! in buffer order, ((a + a) + b) + b, rounds elsewhere, and otherwise on each panel).
 
 void MeshBoundaryValuesFC::AveragePanelCornerEMF(DvceEdgeFld4D<Real> &flx,
                                                  DvceArray3D<Real> &save) {
@@ -658,8 +684,10 @@ void MeshBoundaryValuesFC::AveragePanelCornerEMF(DvceEdgeFld4D<Real> &flx,
     const int nj_id = (sj < 0) ? 8 : 12;
     const int nk_id = (sk < 0) ? 24 : 28;
     const int mp = mbpanel.d_view(m);
-    if (!(nghbr.d_view(m,nj_id).gid >= 0 && nghbr.d_view(m,nj_id).panel != mp &&
-          nghbr.d_view(m,nk_id).gid >= 0 && nghbr.d_view(m,nk_id).panel != mp)) return;
+    if (nghbr.d_view(m,nj_id).gid < 0 || nghbr.d_view(m,nk_id).gid < 0) return;
+    const bool sj_ = (nghbr.d_view(m,nj_id).panel != mp);
+    const bool sk_ = (nghbr.d_view(m,nk_id).panel != mp);
+    if (!sj_ && !sk_) return;
     if (nghbr.d_view(m,nj_id).lev != mblev.d_view(m)) return;
     if (nghbr.d_view(m,nk_id).lev != mblev.d_view(m)) return;
     const int jc = (sj < 0) ? js : (je+1);
@@ -668,7 +696,51 @@ void MeshBoundaryValuesFC::AveragePanelCornerEMF(DvceEdgeFld4D<Real> &flx,
     // (i-is) + ni*(j-js). Component 0 sits at the start of the buffer either way.
     const Real bj = rbuf[nj_id].flux(m, (i-is) + ni*(kc-ks));
     const Real bk = rbuf[nk_id].flux(m, (i-is) + ni*(jc-js));
-    e1(m,kc,jc,i) = (sv(m,c,i-is) + bj + bk)/3.0;
+    if (sj_ && sk_) {
+      e1(m,kc,jc,i) = (sv(m,c,i-is) + bj + bk)/3.0;
+      return;
+    }
+    const int nd_id = 40 + 2*c;   // (the diagonal neighbour)
+    if (nghbr.d_view(m,nd_id).gid < 0 ||
+        nghbr.d_view(m,nd_id).lev != mblev.d_view(m)) return;
+    const Real bd = rbuf[nd_id].flux(m, i-is);
+    e1(m,kc,jc,i) = 0.25*((sv(m,c,i-is) + (sj_ ? bj : bk)) + ((sj_ ? bk : bj) + bd));
+  });
+  if (pmy_pack->pmesh->nmb_rootx1 == 1 && !pmy_pack->pmesh->multilevel) return;
+  auto e2 = flx.x2e;
+  auto e3 = flx.x3e;
+  const int nj = je - js + 1;
+  par_for("cs_x1_emf2", DevExeSpace(), 0,(nmb-1), 0,3, js,je,
+  KOKKOS_LAMBDA(const int m, const int c, const int j) {
+    const int ni_id = (c & 1) ? 4 : 0, nk_id = (c & 2) ? 28 : 24, nd_id = 32 + 2*c;
+    const int lv = mblev.d_view(m);
+    if (nghbr.d_view(m,ni_id).gid < 0 || nghbr.d_view(m,ni_id).lev != lv ||
+        nghbr.d_view(m,nk_id).gid < 0 || nghbr.d_view(m,nk_id).lev != lv ||
+        nghbr.d_view(m,nd_id).gid < 0 || nghbr.d_view(m,nd_id).lev != lv ||
+        nghbr.d_view(m,nk_id).panel == mbpanel.d_view(m)) return;
+    const int ic = (c & 1) ? ie+1 : is, kc = (c & 2) ? ke+1 : ks;
+    // (component 1 of an x1-face, x3-face, x3x1-edge buffer)
+    const Real bi = rbuf[ni_id].flux(m, rbuf[ni_id].iflxs_ndat + (j-js) + nj*(kc-ks));
+    const Real bk = rbuf[nk_id].flux(m, rbuf[nk_id].iflxs_ndat + (ic-is) + (ni+1)*(j-js));
+    const Real bd = rbuf[nd_id].flux(m, rbuf[nd_id].iflxs_ndat + (j-js));
+    e2(m,kc,j,ic) = 0.25*((sv(m,4+c,j-js) + bk) + (bi + bd));
+  });
+  par_for("cs_x1_emf3", DevExeSpace(), 0,(nmb-1), 0,3, ks,ke,
+  KOKKOS_LAMBDA(const int m, const int c, const int k) {
+    const int ni_id = (c & 1) ? 4 : 0, nj_id = (c & 2) ? 12 : 8, nd_id = 16 + 2*c;
+    const int lv = mblev.d_view(m);
+    if (nghbr.d_view(m,ni_id).gid < 0 || nghbr.d_view(m,ni_id).lev != lv ||
+        nghbr.d_view(m,nj_id).gid < 0 || nghbr.d_view(m,nj_id).lev != lv ||
+        nghbr.d_view(m,nd_id).gid < 0 || nghbr.d_view(m,nd_id).lev != lv ||
+        nghbr.d_view(m,nj_id).panel == mbpanel.d_view(m)) return;
+    const int ic = (c & 1) ? ie+1 : is, jc = (c & 2) ? je+1 : js;
+    // (component 2 of an x1-face, x2-face, x1x2-edge buffer)
+    const Real bi = rbuf[ni_id].flux(m, 2*rbuf[ni_id].iflxs_ndat + (jc-js)
+                                        + (nj+1)*(k-ks));
+    const Real bj = rbuf[nj_id].flux(m, 2*rbuf[nj_id].iflxs_ndat + (ic-is)
+                                        + (ni+1)*(k-ks));
+    const Real bd = rbuf[nd_id].flux(m, 2*rbuf[nd_id].iflxs_ndat + (k-ks));
+    e3(m,k,jc,ic) = 0.25*((sv(m,8+c,k-ks) + bj) + (bi + bd));
   });
   return;
 }
