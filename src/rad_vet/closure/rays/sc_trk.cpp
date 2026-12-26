@@ -109,6 +109,43 @@ int TrkNode(const int nr, const int ask) {
   return np;
 }
 
+// the leaves' lines: runs of about equal numbers of segments (6 GB of light, the same ones
+// on any number of ranks).  The lines come family by family and a family's crossings cost
+// their own time, so the leaves take the runs in turn, up and down: each holds some of
+// every kind.  ns: each line's segments, nsg of all; od: the lines leaf after leaf; lf: the
+// leaves' first ones there.  Returns the number of runs
+int TrkDeal(const std::vector<int> &ns, const size_t nsg, const int n3, const int ng,
+            std::vector<int> &od, std::vector<int> &lf) {
+  const int nlg = ns.size();
+  const double b = 2.0*n3*sizeof(TrkLight)*nsg/ng;
+  const int nbl = std::max(1, static_cast<int>(std::ceil(b/6.0e9)));
+  std::vector<std::vector<int>> of(ng);   // (each leaf's lines)
+  // (fewer lines than leaves: a line each)
+  const int nru = std::min(nbl*ng, std::max(ng, nlg/ng*ng));
+  std::vector<int> c = {0};   // (the runs' first lines)
+  size_t s = 0;
+  for (int l = 1; l < nlg; ++l) {
+    s += ns[l-1];
+    const int left = nru - static_cast<int>(c.size());
+    if (left > 0 && (nlg - l <= left || static_cast<double>(s)*nru >=
+                                        static_cast<double>(nsg)*c.size())) {
+      c.push_back(l);
+    }
+  }
+  c.resize(nru + 1, nlg);
+  for (int r = 0; r < nru; ++r) {
+    const int q = r/ng, f = (q % 2 == 0) ? r % ng : ng - 1 - r % ng;
+    for (int l = c[r]; l < c[r+1]; ++l) {of[f].push_back(l);}
+  }
+  od.clear();
+  lf.clear();
+  for (const auto &l : of) {
+    lf.push_back(od.size());
+    od.insert(od.end(), l.begin(), l.end());
+  }
+  return nru;
+}
+
 // the leaves over the ranks and the branches of the tree that each rank's make: from its first
 // leaf on the widest that begins there and ends inside.  Returns how many sums are open at once
 int TrkShare(TrkData &D) {
@@ -635,9 +672,9 @@ void RadiationVet::TrkSetup(int i0) {
   if (cub && (n2/fm) % 2 != 0) {TrkFatal("an even number of cells along a panel's edge");}
   D.n1 = n1; D.n3 = n3;
   D.nr = global_variable::nranks; D.me = global_variable::my_rank;
-  const bool own = (trk_leaves == 0);   // (a leaf a rank: round-off between numbers of ranks)
-  D.ng = own ? D.nr : trk_leaves;
-  if (!own && (D.ng < 1 || (D.ng & (D.ng - 1)) != 0)) {
+  const bool each = (trk_leaves == 0);   // (a leaf a rank: round-off between numbers of ranks)
+  D.ng = each ? D.nr : trk_leaves;
+  if (!each && (D.ng < 1 || (D.ng & (D.ng - 1)) != 0)) {
     TrkFatal("ray_trk_leaves a power of two, or 0: one a rank");
   }
   if (D.nr > D.ng) {   // (more ranks than leaves: as many as they need; a restart keeps them)
@@ -652,7 +689,7 @@ void RadiationVet::TrkSetup(int i0) {
     if (pin_rcut_ != nullptr) {pin_rcut_->SetInteger("rad_vet", "ray_trk_leaves", D.ng);}
   }
   static bool told = false;
-  if (!told && !own && D.me == 0 && (D.nr & (D.nr - 1)) != 0) {
+  if (!told && !each && D.me == 0 && (D.nr & (D.nr - 1)) != 0) {
     std::printf("### NOTE ray_trk: %d ranks are no power of two: every rank sends its sums of "
                 "the whole star to all others, and a step can take longer than on fewer GPUs "
                 "(m35: .53 s on 8, .56 to .77 s on 12): take 4, 8, 16 .. GPUs\n", D.nr);
@@ -661,7 +698,7 @@ void RadiationVet::TrkSetup(int i0) {
   const int nop = TrkShare(D);
   // (a node's ranks' sums are a branch of the tree where the ranks are a power of two; a leaf
   // a rank: any order)
-  D.np = (own || (D.nr & (D.nr - 1)) == 0) ? TrkNode(D.nr, trk_node) : D.nr;
+  D.np = (each || (D.nr & (D.nr - 1)) == 0) ? TrkNode(D.nr, trk_node) : D.nr;
   D.ce.g = cub ? TRK_CS : (box ? TRK_CART : TRK_SP);
   D.ce.l3 = l3; D.ce.flat = flat;
   for (int d = 0; d < 2; ++d) {D.ce.op[d] = box && Mb.open[d];}
@@ -926,44 +963,19 @@ void RadiationVet::TrkSetup(int i0) {
   for (auto &l : all) {l.s0 = nsg; nsg += l.ns;}
   D.nsg = nsg; D.nc = sl.size(); D.w = all[0].wd;
   const int nlg = all.size(), nc = D.nc;
-  // the leaves' lines: runs of about equal numbers of segments (6 GB of light, the same ones
-  // on any number of ranks).  The lines come family by family and a family's crossings cost
-  // their own time, so the leaves take the runs in turn, up and down: each holds some of
-  // every kind
-  std::vector<int> lf;   // the leaves' first lines
+  std::vector<int> lf, od;   // the leaves' first lines; the lines as they are dealt
   {
-    const double b = 2.0*n3*sizeof(TrkLight)*nsg/D.ng;
-    const int nbl = std::max(1, static_cast<int>(std::ceil(b/6.0e9)));
     if (nlg < D.ng) {TrkFatal("fewer lines than leaves");}
-    std::vector<std::vector<int>> of(D.ng);   // (each leaf's lines)
-    // (fewer lines than leaves: a line each)
-    const int nru = std::min(nbl*D.ng, std::max(D.ng, nlg/D.ng*D.ng));
-    std::vector<int> c = {0};   // (the runs' first lines)
-    size_t s = 0;
-    for (int l = 1; l < nlg; ++l) {
-      s += all[l-1].ns;
-      const int left = nru - static_cast<int>(c.size());
-      if (left > 0 && (nlg - l <= left || static_cast<double>(s)*nru >=
-                                          static_cast<double>(nsg)*c.size())) {
-        c.push_back(l);
-      }
-    }
-    c.resize(nru + 1, nlg);
-    for (int r = 0; r < nru; ++r) {
-      const int q = r/D.ng, f = (q % 2 == 0) ? r % D.ng : D.ng - 1 - r % D.ng;
-      for (int l = c[r]; l < c[r+1]; ++l) {of[f].push_back(l);}
-    }
-    D.nru = nru;
+    D.lns.clear();
+    for (const auto &l : all) {D.lns.push_back(l.ns);}
+    D.nru = TrkDeal(D.lns, nsg, n3, D.ng, od, lf);
     std::vector<trk::Line> T;
     T.reserve(nlg);
     size_t n = 0;
-    for (int f = 0; f < D.ng; ++f) {
-      lf.push_back(T.size());
-      for (int l : of[f]) {
-        T.push_back(all[l]);
-        T.back().s0 = n;
-        n += all[l].ns;
-      }
+    for (int l : od) {
+      T.push_back(all[l]);
+      T.back().s0 = n;
+      n += all[l].ns;
     }
     std::swap(all, T);
   }
@@ -971,6 +983,7 @@ void RadiationVet::TrkSetup(int i0) {
   const int lf0 = D.lo[D.me], nlf = D.lo[D.me+1] - lf0;   // (the own leaves)
   for (int r = 0; r <= D.nr; ++r) {D.lr.push_back(lf[D.lo[r]]);}
   const int la = D.lr[D.me], nl = D.lr[D.me+1] - la;
+  D.lid.assign(od.begin() + la, od.begin() + la + nl);
   const size_t s1 = all[la].s0, nw = all[la+nl-1].s0 + all[la+nl-1].ns - s1;
   const std::vector<trk::Line> mine(all.begin() + la, all.begin() + la + nl);
   // (the own lines, segments from 0 on)
@@ -4980,6 +4993,7 @@ void RadiationVet::TrkLagRead() {
     TrkLagHead(D, trk_set, g[2], h);
     if (trk_rst1) {h[4] = g[4];}
     h[18] = g[18];   // (TrkPts::k, below)
+    if (!trk_rst1 && g[16] > 0 && g[16] <= g[9]) {h[15] = g[15]; h[16] = g[16];}   // (below)
     ok = std::equal(h, h + kTrkHd/8, g);
   }
 #if MPI_PARALLEL_ENABLED
@@ -5002,6 +5016,37 @@ void RadiationVet::TrkLagRead() {
   const int64_t nt = trk_rst1 ? n : w*D.pt.na, s0 = trk_rst1 ? 0 : w*D.pt.a0;
   const IOWrapperSizeT z = sizeof(float);
   const int64_t io = kTrkIo/w*w;
+  // the own points' runs: the first here, the first in the file, how many.  Where the file's
+  // lines were dealt to another number of leaves, line by line
+  std::vector<std::array<int64_t, 3>> run = {{0, s0/w, D.pt.n}};
+  if (ok && (g[15] != D.nru || g[16] != D.ng)) {
+    const int nlg = D.lns.size();
+    std::vector<int> od, lf, np(nlg, 0);
+    ok = g[16] <= nlg &&
+         TrkDeal(D.lns, D.nsg, D.n3, static_cast<int>(g[16]), od, lf) == g[15];
+    if (!ok) {TrkFatal("the restart file's light lies in another order of lines");}
+    auto p0 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), D.pt.p0);
+    for (int l = 0; l < D.nl; ++l) {np[D.lid[l]] = p0(l+1) - p0(l);}
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, np.data(), nlg, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    std::vector<int64_t> at(nlg, 0);
+    int64_t t = 0;
+    for (int l : od) {at[l] = t; t += np[l];}
+    run.clear();
+    for (int l = 0; l < D.nl; ++l) {
+      const int64_t a = at[D.lid[l]], m = p0(l+1) - p0(l);
+      if (!run.empty() && run.back()[1] + run.back()[2] == a) {
+        run.back()[2] += m;
+      } else {
+        run.push_back({p0(l), a, m});
+      }
+    }
+    if (D.me == 0) {
+      std::printf("<rad_vet> ray_trk: the restart file's light is of %d leaves, here are %d: "
+                  "read line by line\n", static_cast<int>(g[16]), D.ng);
+    }
+  }
   auto pq = D.pt.q;
   HostArray1D<float> b("trk_io", (ok && g[2]) ? std::min(n, io) : 0);
   DvceArray1D<float> d("trk_iod", b.size());
@@ -5011,15 +5056,17 @@ void RadiationVet::TrkLagRead() {
     const RayArr5D &x = q ? vgd_tdo : vgd_tds;
     if (n > 0 && x.is_allocated()) {
       DvceArray1D<float> e("trk_lag", wn*D.pt.n);
-      for (int64_t c = 0; c < n; c += io) {
-        const int64_t m = std::min(io, n - c);
-        if (f.Read_bytes_at(b.data(), 1, m*z, o + (s0 + c)*z, trk_rst1) != m*z) {
-          TrkFatal("the light's lag in the restart file is not complete");
+      for (const auto &r : run) {
+        for (int64_t y = 0; y < r[2]*w; y += io) {
+          const int64_t m = std::min(io, r[2]*w - y), c = r[0]*w + y;
+          if (f.Read_bytes_at(b.data(), 1, m*z, o + (r[1]*w + y)*z, trk_rst1) != m*z) {
+            TrkFatal("the light's lag in the restart file is not complete");
+          }
+          Kokkos::deep_copy(d, b);
+          Kokkos::parallel_for("trk_io", Kokkos::RangePolicy<DevExeSpace,
+                               Kokkos::IndexType<int64_t>>(0, m),
+          KOKKOS_LAMBDA(const int64_t t) {e(pq((c + t)/w).p*wn + t % w) = d(t);});
         }
-        Kokkos::deep_copy(d, b);
-        Kokkos::parallel_for("trk_io", Kokkos::RangePolicy<DevExeSpace,
-                             Kokkos::IndexType<int64_t>>(0, m),
-        KOKKOS_LAMBDA(const int64_t t) {e(pq((c + t)/w).p*wn + t % w) = d(t);});
       }
       trk_lags.push_back({x, e, D.pt.m});   // (all rows)
     }

@@ -1768,6 +1768,35 @@ def trk_leaves(c, n=4):
     return out
 
 
+def trk_own(c):
+    """tracks with ray_trk_leaves = 0, a leaf a rank: bits' run in 2 x 2 blocks.  Bitwise:
+    4 ranks twice (again), 4 ranks against 4 leaves named (tree), a restart on 4 ranks from
+    their file (rst4).  Round-off, the largest relative difference: 1, 2, 3 ranks against 4
+    (r1, r2, r3); 1 and 3 ranks that go on from the 4 ranks' file (rst1, rst3) and from a
+    file of 4 leaves (old1); the file's light is found by its lines (read)"""
+    m = BITS_N['sp']//2
+    o = {'meshblock/nx2': m, 'meshblock/nx3': m, 'rad_vet/ray_trk': 'true'}
+    q, n4 = dict(o, **{'rad_vet/ray_trk_leaves': 0}), {'rad_vet/ray_trk_leaves': 4}
+    d = {r: bits_run(c, 'sp', 'own%d' % r, q, ranks=r) for r in (1, 2, 3, 4)}
+    diff = lambda b, k: vett.compare_dirs(d[4], b, last_only=True)[k]  # noqa: E731
+    out = {'again': diff(bits_run(c, 'sp', 'again', q, ranks=4), 1),
+           'tree': diff(bits_run(c, 'sp', 'tree', dict(o, **n4), ranks=4), 1)}
+    w = {'time/nlim': 4, 'output9/file_type': 'rst', 'output9/dcycle': 4}
+    on, said = {'time/nlim': 8, 'output9/dcycle': 1000}, []
+    h = [bits_run(c, 'sp', 'half%d' % i, dict(p, **w), ranks=4)
+         for i, p in enumerate((q, dict(o, **n4)))]
+    for k, i, r, p in (('rst4', 0, 4, {}), ('rst1', 0, 1, {}), ('rst3', 0, 3, {}),
+                       ('old1', 1, 1, {'rad_vet/ray_trk_leaves': 0})):
+        x = c.run('', k, dict(on, **p), ranks=r,
+                  restart=os.path.abspath(vett.glob_rst(h[i])[-1]))
+        out[k] = diff(x, 1 if r == 4 else 2)
+        said.append('read line by line' in open(os.path.join(x, 'run.log')).read())
+    for r in (1, 2, 3):
+        out['r%d' % r] = diff(d[r], 2)
+    out['read'] = int(said == [False, True, True, True])
+    return out
+
+
 def trk_ranks(c, g):
     """tracks on 6 and 12 ranks, no power of two (each has several branches of the leaves'
     tree, 16 leaves), against 1: two steps of bits' run, 16 cells across in blocks of 4"""

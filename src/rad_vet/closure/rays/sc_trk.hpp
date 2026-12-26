@@ -25,7 +25,8 @@
 //! (their tables and old light are here alone).  The lines are cut into ng fixed runs
 //! (leaves, ray_trk_leaves), each tallied alone; leaves are added two by two, then four by
 //! four .., on a rank and on over the ranks, so the sums are the same bits on any number
-//! of ranks (up to ng) and in any MeshBlock layout.  A rank has leaves in a row, r ng/nr on; where
+//! of ranks (up to ng) and in any MeshBlock layout (ray_trk_leaves = 0: a leaf a rank, no
+//! second tally; another number of ranks then differs by round-off).  A rank has leaves in a row, r ng/nr on; where
 //! they are no whole branch of the tree (nr no power of two) it hands on several sums (TrkShare).
 
 #include <array>
@@ -814,6 +815,8 @@ struct TrkData {
   std::vector<int> lo, so, at;
   TrkSums ts;
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
+  std::vector<int> lns, lid;  // all lines' segments, before they are dealt (TrkDeal); the own
+                              // lines' places there
   size_t sa = 0;              // own segments: from this one of all on
   std::vector<int> lf;        // own leaf f's lines [lf[f], lf[f+1])
   TrkMap mp;
