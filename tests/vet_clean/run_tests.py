@@ -3522,6 +3522,62 @@ def t_inf_reject(c):
                 rejected=sum(('stage fallback' in ln) or ('dt_retry' in ln) for ln in cw))
 
 
+def t_stall_retry(c):
+    """the trapped radiation-acoustic wave of order_stiff in gas that keeps its density (32
+    cells, optical depth 1e2 c/c_eq a cell), two steps asked for of 4 crossing times of a
+    cell, and twenty of 8 (_long): the passes, which take the gas velocity of the pass
+    before, diverge there.  Such a solve must not pass for settled when the stall switch
+    drops the gas Newton slope (a pass then moves E by 1e-7 of its error): xt = the largest
+    write-back closure |dE + de + dK + h div Phi| over the energies of the solves that were
+    kept (.44 when they were; long run .25 when their velocity, which rests with E, was
+    judged by its change alone), stalls and retries >= 1."""
+    cl, n = 1.0e3, 32
+    ceq = vett.radwave_root(1.0, 1.0, cl)[3]
+    kap = 100.0*cl*n/ceq
+    ar, eig = vett.radwave_root(1.0, kap, cl)[1:3]
+    o = {'mesh/nx1': n, 'meshblock/nx1': n, 'time/cfl_number': 1.0e6, 'time/tlim': 1.0e30,
+         'time/evolution': 'kinematic', 'time/kinematic_momentum': 'hold',
+         'hydro/rsolver': 'advect', 'rad_vet/c_light': cl,
+         'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0, 'rad_vet/verbose': 1,
+         'problem/radwave_amp': 0.1}
+    o.update({'rad_vet/kappa_' + s: kap for s in 'pef'})
+    o.update({'problem/' + k: v for k, v in eig.items()})
+    out = {}
+    for tag, cr, nl in (('', 4.0, 2), ('_long', 8.0, 20)):
+        d = c.run('wave_cart.athinput', 'run' + tag,
+                  dict(o, **{'time/nlim': nl, 'time/dt_fixed': cr/(n*ceq)}))
+        xt, stalls, retries = [], 0, 0
+        for ln in open(os.path.join(d, 'run.log')):
+            if 'write-back closure' in ln and 'XT' in ln:
+                xt.append(float(ln.split()[-1]))
+            elif 'DT_RETRY cycle=' in ln or 'stage solve failed' in ln:
+                xt.pop()   # (this attempt's last solve was thrown away)
+            stalls += 'CLEAN GNSW' in ln
+            retries += 'DT_RETRY cycle=' in ln
+        out.update({'stalls' + tag: stalls, 'retries' + tag: retries, 'xt' + tag: max(xt),
+                    'solves' + tag: len(xt)})
+    return out
+
+
+def t_fast_end(c):
+    """thin shell at rest around strong light (depth 2 a cell, E up to 1e3 rho c^2), one step
+    of .012: it ends with gas at |v|/c = .519, which no solve inside it sees.  The rays'
+    O(v/c) source ends at 1/2: the step must be judged before it is accepted and taken again
+    with a smaller dt (cuts >= 1, reason gas_speed; the run stopped in HrTdAccept, where
+    nothing can be taken again), and then ends below 1/2 (beta)."""
+    d = c.run('shell_sp.athinput', 'run', {
+        'time/nlim': 1, 'time/dt_fixed': 0.012, 'time/cfl_number': 1.0e6,
+        'time/evolution': 'kinematic', 'time/kinematic_momentum': 'hold',
+        'hydro/rsolver': 'advect', 'problem/gas_rot': 0, 'problem/gas_rho': 1.0,
+        'problem/gas_temp': 1.0e-3, 'problem/lat_amp': 0.0, 'problem/e_amp': 1.0e5,
+        'problem/e_out': 1.0e2, 'rad_vet/implicit_ebath_x1max': 1.0e2, 'rad_vet/kappa_s': 16,
+        'rad_vet/implicit_cfl': -1.0})
+    h, log = vett.last_bin(d, 'hydro_u'), open(os.path.join(d, 'run.log')).read()
+    v = np.sqrt(h['mom1']**2 + h['mom2']**2 + h['mom3']**2)/h['dens']/10.0
+    return dict(cuts=len(re.findall('DT_RETRY cycle=.*reason=gas_speed', log)),
+                beta=float(v.max()), finite=bool(np.isfinite(v).all()))
+
+
 def t_cmdline_keys(c):
     """a fresh run's command line names keys its deck does not: one that the code reads is
     taken (a NOTE; its value is used: the hst rows equal those of the deck that names it),
@@ -5504,6 +5560,8 @@ TESTS = [  # name, function, in --quick
     ('ceiling_metric', t_ceiling_metric, True),
     ('dfl_cs_mhd', t_dfl_cs_mhd, True),
     ('inf_reject', t_inf_reject, False),
+    ('stall_retry', t_stall_retry, True),
+    ('fast_end', t_fast_end, True),
     ('cmdline_keys', t_cmdline_keys, True),
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),

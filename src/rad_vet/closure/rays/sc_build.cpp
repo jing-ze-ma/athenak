@@ -83,9 +83,18 @@ void RadiationVet::ScPost() {
 #endif
   if (all[1] > 0.0) {RaysBad(static_cast<int>(h(1)), "chi, E, F, T, beta or S");}
   if (all[0] > 0.0) {
-    ScFatal("the gas moves at |v|/c >= 1/2 somewhere (the ranks' largest beta^2 "
-            "summed: " + std::to_string(all[0]) + "): the rays' O(v/c) source (chi "
-            "Gamma, S Gamma^-4, comoving E0) needs a slow gas");
+    const std::string w = "the gas moves at |v|/c >= 1/2 somewhere (the ranks' largest beta^2 "
+                          "summed: " + std::to_string(all[0]) + "): the rays' O(v/c) source (chi "
+                          "Gamma, S Gamma^-4, comoving E0) needs a slow gas";
+    // (a state inside a step depends on its dt: its solve fails, and backward Euler or a
+    // smaller dt follows.  dt_retry ends the run where no dt helps)
+    const bool stage = t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2;
+    if (cln_insteady || !(dtr_on || stage)) {ScFatal(w);}
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN WARNING cycle %d t2s %d: rays: %s\n", pmy_pack->pmesh->ncycle, t2_solve,
+                  w.c_str());
+    }
+    RaysBad(0, "");
   }
 }
 

@@ -792,6 +792,7 @@ bool DtRetry::Failed(Mesh *pm) {
     vet->dtr_fail = true;
     vet->dtr_why = 9;
   }
+  vet->JudgeEndGas();
   // (hrflux: the fresh start's step again with its end state's closure, ClosureRedo)
   if (!vet->dtr_fail && vet->ClosureRedo()) {
     vet->dtr_fail = true;
@@ -889,7 +890,7 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   static const char *whys[] = {"?", "NON-CONVERGED", "resid>implicit_resid_fatal",
                                "masked_resid>implicit_resid_fatal_masked", "eint<=0",
                                "?", "vkick", "floor_pay_unpaid", "efloor_column",
-                               "forced", "closure_redo", "?",
+                               "forced", "closure_redo", "gas_speed",
                                "write_back_closure"};
   // (10: ClosureRedo prints its own line; the step is not retried for a failure)
   if (global_variable::my_rank == 0 && why != 10) {

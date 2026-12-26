@@ -543,6 +543,9 @@ void RadiationVet::PassUpdate(SolvePass &p) {
   if (cln_bon) p.tol_nl = cln_tolb;
   p.dv = 0.0;
   if (cln_feedback) p.dv = VelocityUpdate();
+  // (a stalled solve holds E and T, so its velocity settles wherever they are: the way E
+  // and T still have to go, over themselves, is judged with it)
+  if (cln_gpic) p.dv = fmax(p.dv, cln_dgas);
 }
 
 //----------------------------------------------------------------------------------------
@@ -605,6 +608,7 @@ Real RadiationVet::NewtonUpdate() {
   auto w = cln_w;
   const bool gfd = cln_feedback;
   const bool tfix = cln_tfix;
+  const bool gpic = cln_gpic && gfd && !tfix;   // (this pass's rows: no gas slope)
   // the budget: changes over the rows' gross terms, and the time error
   // h/2 |f(Y) - f(U^n)| of the iterate (Heun against Euler, K1 = f(U^n))
   const bool bud = cln_bon;
@@ -648,12 +652,14 @@ Real RadiationVet::NewtonUpdate() {
     cln_tfl = fmax(1.0e-12*v[1], 1.0e-300);
   }
   const Real efl = cln_efl, tfl = cln_tfl;
-  Real change = 0.0, femax = 0.0, ermax = 0.0;
+  Real change = 0.0, femax = 0.0, ermax = 0.0, gasmax = 0.0, more = 0.0;
+  const Real tgas = fmax(cln_dvtol, cln_tolb);   // (what p.dv is tested with)
   // CUDA: 4 blocks of 256 per SM; the reduction keeps its blocks and grid (bitwise)
   using NewtonRp =
       Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, SolveLbMb(4)>>;
   AthReduce("cln_newton", NewtonRp(DevExeSpace(), 0, nmb*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &dmax, Real &fe_max, Real &er_max) {
+  KOKKOS_LAMBDA(const int idx, Real &dmax, Real &fe_max, Real &er_max, Real &dg_max,
+                Real &pmore) {
     int m = idx/nkji;
     int k = (idx - m*nkji)/nji;
     int j = (idx - m*nkji - k*nji)/nx1;
@@ -679,15 +685,31 @@ Real RadiationVet::NewtonUpdate() {
         t_old, rtol);
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_T,k,j,i) = t;
-    const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
-    const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
+    // (without the gas Newton slope a pass leaves r = s/(cg + s) of the way to the root, s
+    // and cg the slopes of the exchange and of the gas energy: the change over 1 - r is
+    // what the slope would take.  In opaque gas 1 - r ~ 1e-7: a stalled solve's change was
+    // nothing there, and it read as settled far from its root)
+    Real rem = 1.0;
+    if (gpic) {
+      const Real d = uh(m,IDN,k,j,i);
+      Real e1, p, chi_rho, chi_t, cv;
+      eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
+      rem += 4.0*hc*op(m,VET_OP_P,k,j,i)*g*arad_*t*t*t/(d*cv);
+    }
+    const Real de = rem*fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
+    const Real dt = rem*fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
+    if (gpic) {
+      const Real way = NanInf(fmax(de, dt), e, t);
+      dg_max = fmax(dg_max, way);
+      if (way > tgas) pmore = fmax(pmore, rem*log(way/tgas));   // (passes at 1 - 1/rem)
+    }
     if (bud && !net) {
       const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
-      dmax = fmax(dmax, NanInf(fmax(fabs(e - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)),
-                               e, t));
+      dmax = fmax(dmax, NanInf(rem*fmax(fabs(e - e_old)/se,
+                                        fabs(e1 - e0)/w(m,CLW_SG,k,j,i)), e, t));
       if (kok) er_max = fmax(er_max, 0.5*fabs(e - w(m,CLW_EO,k,j,i) -
                                               h*k1(m,VET_T2_E,k,j,i))/se);
     } else {
@@ -697,13 +719,16 @@ Real RadiationVet::NewtonUpdate() {
     fe_max = fmax(fe_max, (fabs(e)*(1.0 + hc*op(m,VET_OP_E,k,j,i)) +
         fabs(w(m,CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(t)))/
         fmax(fabs(e), efl));
-  }, Kokkos::Max<Real>(change), Kokkos::Max<Real>(femax), Kokkos::Max<Real>(ermax));
+  }, Kokkos::Max<Real>(change), Kokkos::Max<Real>(femax), Kokkos::Max<Real>(ermax),
+     Kokkos::Max<Real>(gasmax), Kokkos::Max<Real>(more));
   // one reduction over the ranks
-  Real mx[3] = {change, femax, ermax};
+  Real mx[5] = {change, femax, ermax, gasmax, more};
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, mx, 3, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, mx, 5, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
 #endif
   change = mx[0]; femax = mx[1]; ermax = mx[2];
+  cln_dgas = mx[3];
+  cln_pmore = mx[4];
   cln_fe = std::numeric_limits<Real>::epsilon()*femax;
   if (net) {
     cln_tolb = cln_acc;
@@ -951,6 +976,16 @@ bool RadiationVet::PassSettled(SolvePass &p) {
     if (p.nit >= 0) p.nit = -1;
     return true;
   }
+  // a stalled solve whose gas has more passes to go than are left ends here, unconverged
+  if (cln_gpic && cln_pmore > p.nmax - 1 - p.n) {
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN WARNING cycle %d t2s %d pass %d: stalled, E and T still %.1e of "
+                  "themselves away, %.1e passes: the solve stops unconverged\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, p.n, cln_dgas, cln_pmore);
+    }
+    if (p.nit >= 0) p.nit = -1;
+    return true;
+  }
   // a stalled solve (pass + 1 >= 6, the minimum over the last 4 passes >= 1/2 the one
   // before, up at least twice in the window) drops the gas Newton slope for its
   // remaining passes: the gas T takes the bracketed root of its row, a contraction
@@ -998,8 +1033,9 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   // (budget passes: also settled when the remaining correction the contraction
   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance; from the
   // third pass on and past the sweep's: a new closure and opacities make d/d0 no
-  // contraction)
-  const bool ct = cln_bon && p.n > (p.clos1 ? p.cpass : 1);
+  // contraction; nor is it one without the gas Newton slope, where a pass goes 1 - r of the
+  // way at any d/d0)
+  const bool ct = cln_bon && !cln_gpic && p.n > (p.clos1 ? p.cpass : 1);
   auto rem = [&](const Real d, const Real d0, const Real t) {
     return ct && d < 0.5*d0 && d*d < t*(d0 - d);
   };

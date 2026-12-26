@@ -130,6 +130,40 @@ void RadiationVet::HrTdAccept() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::JudgeEndGas
+//! \brief before a step is accepted (DtRetry::Failed): gas that ends it at |v|/c >= 1/2 fails
+//! it, as gas that starts a solve there fails the solve (ScPost).  The rays' O(v/c) source
+//! would end the run on it (HrTdAccept, the next step's first solve), where no smaller dt can
+//! follow any more
+
+void RadiationVet::JudgeEndGas() {
+  if (dtr_fail || !cln_feedback || !vray_ready) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int ni = id.nx1, nji = id.nx2*ni, nkji = id.nx3*nji, is = id.is, js = id.js;
+  const int ks = id.ks;
+  SolveArgs x = MakeArgs();
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  Real b2 = 0.0;
+  Kokkos::parallel_reduce("vet_end_gas", SolveRp256(DevExeSpace(), 0,
+                                                    pmy_pack->nmb_thispack*nkji),
+  KOKKOS_LAMBDA(const int q, Real &mx) {
+    const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni, i = is + q%ni;
+    Real p[3];
+    FaceFrameGasMomentum(x, uh, m, k, j, i, p);   // (orthonormal, as VetRayBeta's)
+    mx = fmax(mx, (SQR(p[0]) + SQR(p[1]) + SQR(p[2]))/SQR(uh(m,IDN,k,j,i)));
+  }, Kokkos::Max<Real>(b2));
+  b2 = GlobalReduce(b2, true)/SQR(c_light);
+  if (b2 < 0.25) return;
+  dtr_fail = true;
+  dtr_why = 11;
+  dtr_resid = sqrt(b2);
+  if (global_variable::my_rank == 0) {
+    std::printf("CLEAN WARNING cycle %d: the step ends with gas at |v|/c = %.3e >= 1/2: "
+                "rejected\n", pmy_pack->pmesh->ncycle, dtr_resid);
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::HrTdStage2Ok
 //! \brief stage 2 sweeps the rays for its closure: this step's stage-1 vector is made
 //! (SDIRK2 rays, the stage-1 stamp)
