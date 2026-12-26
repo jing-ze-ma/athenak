@@ -58,6 +58,17 @@ The lag is what a line holds between steps. It is kept as a mean and a slope ove
 line, whose length follows the way that light travels in a step (at most a share of the radius there), which
 needs far less memory than one value per crossing. It is exactly 0 where nothing changes. A retried step takes the same lag again.
 
+**Periodic and reflecting x1 ends.** What leaves one end has to enter again. Only the whole light, steady plus
+lag, must be the same on both sides, so all of it enters in the steady part and the lag enters as 0. That is one
+unknown number for each line and direction. The lines are walked, the entering light is set from what
+came out, and the second walk ends it where light does not cross the box in a step or meets matter on its way
+(the same to `solver_tol`, or to the round-off of the lines' floats). Else a third walk with more light at every
+end tells which share of the entering light comes out again, the rounds of the box are summed on the ends
+alone, without a walk, and the fourth walk has the answer, however often light crosses the box in a step. The entering light belongs to
+the state of a step: the next step starts from it, and the restart file holds it. A steady start
+between periodic ends in empty gas has no answer (nothing sets how much light is there): the log then says `NOT
+SETTLED`. Start such a box with `rays_td_init = local`, which needs no such search.
+
 `ray_trk_old = 0` (steady light) drops the lag. The moment equations keep dE/dt and dF/dt. Not for light
 fronts such as a shock breakout.
 
@@ -81,7 +92,8 @@ added up over all ranks at every build.
 ## Restart
 
 The restart file holds the lag of the last two steps, by line, and the state of the gas it belongs to. Any
-number of ranks reads it back, and a restarted run goes on bit for bit. A file written before
+number of ranks reads it back, and a restarted run goes on bit for bit. With periodic or reflecting
+x1 ends it also holds the light that enters there. A file written before
 `ray_trk_ang` had its default, without the key, starts without stored light, with a NOTE in the log.
 
 ## Known limits

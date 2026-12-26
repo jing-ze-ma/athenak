@@ -441,12 +441,12 @@ void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks'
   Kokkos::deep_copy(D.mw, mw); Kokkos::deep_copy(D.ms, ms); Kokkos::deep_copy(D.md, md);
 }
 
-// The light x that enters at the x1 ends from the last pass's exits; its largest change over
-// the largest light.  A way lets out y + t (x' - x) for another entering light x', t its share
-// that comes through (known from two passes; 0: not yet): the rounds that light makes from end
-// to end are summed here, without the lines, until they add less than tol.  np: the passes
-// before this one whose x is known
-Real TrkTurn(TrkData &D, const bool td, const int np, const Real tol) {
+// The light x that enters at the x1 ends from the last pass's exits y; its largest change
+// over the largest light.  A way lets out y + t (x' - x) for another entering light x', its
+// share t known from a pass with p more light at every end (how 1: that pass): with it the
+// rounds that light makes from end to end are summed here, without the lines, until they add
+// nothing.  how 0: t not known, one round; 2: known
+Real TrkTurn(TrkData &D, const bool td, const int how, Real &p) {
   auto eo = D.eo, x = D.ei, en = D.en, mw = D.mw;
   auto ms = D.ms, md = D.md;
   const TrkCells ce = D.ce;
@@ -456,20 +456,22 @@ Real TrkTurn(TrkData &D, const bool td, const int np, const Real tol) {
     for (int l : D.lr) {o.push_back(static_cast<int64_t>(8*l)*n3);}
     TrkAll(DvceArray1D<TrkReal>(eo.data(), eo.size()), o, D);
   }
-  // en: by the end a way enters at, its x and y of the last pass, t, the next x
+  // en: by the end a way enters at, its x and y, t, the next x
   const Kokkos::RangePolicy<DevExeSpace> all(0, ne*n3);
+  const TrkReal pi = (how == 1) ? 1.0/p : 0.0;
   Real vm = 0.0;
   Kokkos::parallel_reduce("trk_share", all, KOKKOS_LAMBDA(const int q, Real &v) {
     const int e = q/n3, a = q % n3;
     const TrkReal y = eo(e^1,a) + (td ? eo(e^1,3*n3 + a) : TrkReal(0.0));
-    const TrkReal d = x(e,a) - en(e,a);
-    if (np == 0) {en(e,2*n3 + a) = 0.0;}
-    if (np > 0 && d != 0.0) {
-      en(e,2*n3 + a) = fmin(fmax((y - en(e,n3 + a))/d, TrkReal(-1.0)), TrkReal(1.0));
+    if (how == 1) {
+      en(e,2*n3 + a) = fmin(fmax((y - en(e,n3 + a))*pi, TrkReal(-1.0)), TrkReal(1.0));
+      x(e,a) = en(e,a);
+    } else {
+      en(e,a) = x(e,a);
+      en(e,n3 + a) = y;
+      if (how == 0) {en(e,2*n3 + a) = 0.0;}
     }
-    en(e,a) = x(e,a);
-    en(e,n3 + a) = y;
-    v = fmax(v, fabs(y));
+    v = fmax(v, fabs(en(e,n3 + a)));
   }, Kokkos::Max<Real>(vm));
   const Real s = (vm > 0.0) ? 1.0/vm : 0.0;
   Real d0 = 0.0;
@@ -489,14 +491,14 @@ Real TrkTurn(TrkData &D, const bool td, const int np, const Real tol) {
       d = fmax(d, fabs(en(e,3*n3 + a) - x(e,a)));
       x(e,a) = en(e,3*n3 + a);
     }, Kokkos::Max<Real>(dm));
-    dm *= s;
-    if (np == 0 || dm <= tol*(1.0 - ((k > 0) ? std::min(dm/d0, 1.0) : 0.0))) {break;}
+    if (how == 0 || dm == 0.0 || (k > 1 && dm >= d0)) {break;}
     d0 = dm;
   }
   Real c = 0.0;
   Kokkos::parallel_reduce("trk_turn", all, KOKKOS_LAMBDA(const int q, Real &d) {
     d = fmax(d, fabs(x(q/n3,q % n3) - en(q/n3,q % n3)));
   }, Kokkos::Max<Real>(c));
+  p = vm;
   return c*s;
 }
 
@@ -3807,7 +3809,9 @@ void TrkLagTell(const TrkData &D, const int cyc) {
 //! and e with none; x is held with the cells' states (TrkEnds), and a past's L_V enters with its
 //! own.  Settled light then has no lag, uniform gas its own light to the last bit, and a round
 //! of the box takes exp(-(depth + q length)) of an error of x, also where the box is empty and
-//! the steady light alone would go round until it meets matter.  From I^n's x each time, so
+//! the steady light alone would go round until it meets matter.  Where two passes do not end
+//! it, a third with more light at every end tells the share of it that comes through, exact as
+//! the walk is linear in x, and the fourth has the answer.  From I^n's x each time, so
 //! that a step tried again and a restart repeat the passes.  The light, the lag and x are those
 //! of the last pass, whose x no round changes by more than the tolerance.  top >= 0: a pass
 //! that may be the last (the build before took as many) is booked as it is walked (TrkLeaves);
@@ -3838,36 +3842,55 @@ bool RadiationVet::TrkTurns(TrkData &D, const bool dop, const bool td, const Rea
     });
   };
   was();
-  const int npm = 64;
-  Real d = 0.0, d0 = 0.0;
-  int np = 0;
+  // (a line's light and the lag are floats)
+  const Real tol = std::max(cln_tol, static_cast<Real>(td ? std::numeric_limits<float>::epsilon()
+                                                       : std::numeric_limits<TrkReal>::epsilon()));
+  auto en = D.en;
+  const Kokkos::RangePolicy<DevExeSpace> all(0, ne*n3);
+  Real d = 0.0, d0 = 0.0, p = 0.0;
+  int np = 0, how = 0;
   bool put = false;
+  std::string txt;
   // (the moments of I^n itself: nothing to find)
   for (bool on = !(td && vgd_tdq < 0.0 && !D.rest && in); on;) {
     const bool s = (np == 0 && !in);   // (the first pass of all: with S; no light to keep)
-    put = (top >= 0.0 && !s && np + 1 >= D.npl);
+    put = (top >= 0.0 && !s && how != 1 && np + 1 >= D.npl);
     Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
     if (put) {
       TrkLeaves(D, top, [&](const int b) {TrkWalkOn(D, dop, td, b, false);});
     } else {
       for (int b = 0; b < D.nb; ++b) {TrkWalkOn(D, dop, td, b, s);}
     }
-    d = TrkTurn(D, td, np - (in ? 0 : 1), cln_tol);
+    d = TrkTurn(D, td, how, p);
     ++np;
-    // (the lag is a float: where its round-off is above the tolerance, until nothing is gained)
-    on = s ? !D.loc : (np < npm && d >= cln_tol && !(np > 3 && d >= d0));
-    d0 = d;
-    if (!on && !s) {   // (the light walked last is that of the x before)
-      auto en = D.en;
-      Kokkos::parallel_for("trk_endx", Kokkos::RangePolicy<DevExeSpace>(0, ne*n3),
-      KOKKOS_LAMBDA(const int q) {x(q/n3,q % n3) = en(q/n3,q % n3);});
+    if (cln_verbose > 0) {
+      char c[16];
+      std::snprintf(c, sizeof(c), " %.1e", d);
+      txt += c;
+    }
+    if (how == 1) {   // (the shares are known: x is the answer, but for round-off)
+      how = 2;
+      d0 = std::numeric_limits<Real>::max();
+    } else {
+      on = s ? !D.loc : (d > tol && !(how == 2 && d >= d0));
+      d0 = d;
+      if (!on && !s) {   // (the light walked last is that of the x before)
+        Kokkos::parallel_for("trk_endx", all, KOKKOS_LAMBDA(const int q) {
+          x(q/n3,q % n3) = en(q/n3,q % n3);
+        });
+      } else if (on && how == 0 && np == 2) {   // (light goes round: the shares, by p more)
+        how = 1;
+        Kokkos::parallel_for("trk_endp", all, KOKKOS_LAMBDA(const int q) {
+          x(q/n3,q % n3) = en(q/n3,q % n3) + p;
+        });
+      }
     }
     was();
   }
   if (np > 0) {D.npl = np;}
   if (cln_verbose > 0 && D.me == 0 && np > 0) {
-    std::printf("RAYTRK cycle %d: x1 ends, last change %.1e after %d passes%s\n",
-                pmy_pack->pmesh->ncycle, d, np, (np == npm) ? ", NOT SETTLED" : "");
+    std::printf("RAYTRK cycle %d: x1 ends, %d passes, changes%s%s\n", pmy_pack->pmesh->ncycle,
+                np, txt.c_str(), (d > 100.0*tol && !D.loc) ? ", NOT SETTLED" : "");
   }
   if (D.xc.size() > 0) {
     auto xc = D.xc;
