@@ -1007,7 +1007,7 @@ class RadiationVet {
   void TrkMove(const int i0);
   bool TrkLagNew();   // (false: no second state to make it from)
   int trk_nnew[2] = {0, 0};   // (new lines whose old light was made anew; lost)
-  void TrkTurns(TrkData &D, const bool dop, const bool td);
+  bool TrkTurns(TrkData &D, const bool dop, const bool td, const Real top);
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
   // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
   int trk_past = 0;   // (ray_trk_past: TrkPts::k)
@@ -1018,6 +1018,9 @@ class RadiationVet {
   const void *trk_np = nullptr;   // (the state whose lag, of a restart file, has no parts)
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
   DvceArray1D<float> TrkLagOver();
+  // the light that enters at mirrors and periodic x1 ends, with each state (TrkTurns)
+  std::vector<std::pair<RayArr5D, DvceArray1D<Real>>> trk_ends;
+  DvceArray1D<Real> TrkEnds(const RayArr5D &x, const bool make), trk_0x;
   int TrkHoldNow() const;
   void TrkHoldTo(const int m);
   void TrkThin();   // (an accepted step: fewer points for a longer step)

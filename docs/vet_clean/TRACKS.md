@@ -20,6 +20,9 @@ star: [STARS.md](STARS.md), section 6.
     radius at 0.3, 1.02 at 0.2. No key.
 - **Cartesian.** Every cell of the bottom x1 face starts the same set: Gauss-Legendre angles to x1
   times azimuths. An open side sends no light in unless a bath or a beam is set there.
+  On a mesh of one cell along x3 the azimuths start in the plane of the mesh, where a beam points; with no
+  open x1 end they start half a step off it, because a line along x1 alone would come back to its own
+  place for ever and never meet a body beside it.
 - **Weights.** Uniform, isotropic light is exact in every cell and through every face. A line's
   length in a cell is scaled so that the crossings add up to the cell's true volume.
 - **Symmetry.** The mesh maps onto itself by steps in phi (spherical polar), by the 24 rotations of the
@@ -66,6 +69,19 @@ A step needs the light of the last two. `ray_trk_past = 0` (default, and in all 
 own. With k > 0 one walk does for the newer, and the change since the older is kept as k parts a stretch: 5 to 8 % less
 time a step, a larger error. Prices and errors are in [STARS.md](STARS.md), section 6.
 
+**Periodic and reflecting x1 ends.** What leaves one end has to enter again. At a periodic end it comes
+between the lines of its direction, and the lines beside it share it by its place. Only the whole light, steady plus
+lag, must be the same on both sides, so all of it enters in the steady part and the lag enters as 0. That is one
+unknown number for each line and direction. The lines are walked, the entering light is set from what
+came out, and the second walk ends it where light is spent on its way through the box, in the step or in the gas
+(the same to `solver_tol`, or to the round-off of the lines' floats). Else one walk with more light at every
+end tells which share of the entering light comes out again, the rounds of the box are summed on the ends
+alone, without a walk, and one or two walks more end it: four or five in all, however often light crosses the
+box in a step. The entering light belongs to
+the state of a step: the next step starts from it, and the restart file holds it. A steady start
+between periodic ends in empty gas has no answer (nothing sets how much light is there): the log then has a
+`CLEAN WARNING`. Start such a box with `rays_td_init = local`, which needs no such search.
+
 `ray_trk_old = 0` (steady light) drops the lag. The moment equations keep dE/dt and dF/dt. Not for light
 fronts such as a shock breakout.
 
@@ -103,8 +119,9 @@ add their sums before anything crosses the network: .817, .527 and .561 s on 4, 
 ## Restart
 
 The restart file holds the lag of the last two steps, by line, and the state of the gas it belongs to. Any
-number of ranks reads it back. A restarted run goes on bit for bit on the same number of ranks, by round-off
-on another one (bit for bit there too with `ray_trk_leaves` named). A file written before
+number of ranks reads it back. With periodic or reflecting x1 ends it also holds the light that enters there.
+A restarted run goes on bit for bit on the same number of ranks, by round-off on another one (bit for bit
+there too with `ray_trk_leaves` named). A file written before
 `ray_trk_ang` had its default, without the key, starts without stored light, with a NOTE in the log.
 
 ## Known limits
