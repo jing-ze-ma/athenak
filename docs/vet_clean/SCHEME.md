@@ -487,12 +487,13 @@ The Eddington tensor and the thin-limit face fluxes come from the rays, so radia
 far from isotropic keeps its direction: crossing beams pass through each other, a beam
 behind an opaque cloud leaves a sharp shadow, and the field around an emitting cylinder
 follows exact transport (an M1 closure merges crossing beams and fills shadows). Each beam
-of the test, 4 cells wide, stays straight at its angle but carries 1.19 x the exact energy
-(the cap of the streaming share at its edges), while its energy flux equals the injected flux to 6e-8. Around
+of the test, 4 cells wide, stays straight at its angle and carries the exact energy, and its
+energy flux equals the injected flux to 8e-7. A line carries the share of its own strip of the
+bottom face. Around
 the cylinder E, the energy flux and the face momentum F are within 0.9 %, 1.2 % and 1.3 % of exact
 transport (L1 outside the cylinder).
 
-Test: `idort_beams` (L1 of E and the beam energy within 5 % of 0.1777 and 1.194), `idort_shadow`,
+Test: `idort_beams` (L1 of E within 5 % of 0.062, the beam energy exact to 0.5 %), `idort_shadow`,
 `idort_shadow_gl` (L1
 0.014 and 0.013), `idort_cylinder` (L1 outside: E and energy flux within 5 % of 0.0092 and 0.0117,
 F <= 0.0125), `nlte_eps1e-1`, `nlte_eps1e-4` (J

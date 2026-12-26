@@ -147,7 +147,7 @@ fast-relaxation thermal equilibrium is `thermal_eq`). L1 is sum |q - q_exact| / 
 
 | test | deck | what | criterion |
 |---|---|---|---|
-| `idort_beams` | `idort_beams` | two beams, 4 cells wide, crossing in vacuum at +-45 deg (256 x 64, x2 periodic, ring of 4 in-plane rays + the 2 tilted rings, `vet_ring_groups = 2`): E vs the exact straight beams (cell averages); `lum_top` the energy of the row 3 cells below x1max vs exact; `flux_err` the x1 energy flux (`vet_phi1`) through every row vs the injected flux; `F_nocone` the largest face momentum \|F\|/(c E_max) without `flux_cone` | L1 and `lum_top` within 5 % of 0.1772 and 1.193 (regression references, see below); `flux_err` <= 1e-5, `F_nocone` <= 1 |
+| `idort_beams` | `idort_beams` | two beams, 4 cells wide, crossing in vacuum at +-45 deg (256 x 64, x2 periodic, ring of 4 in-plane rays + the 2 tilted rings, `vet_ring_groups = 2`): E vs the exact straight beams (cell averages); `lum_top` the energy of the row 3 cells below x1max vs exact; `flux_err` the x1 energy flux (`vet_phi1`) through every row vs the injected flux; `F_nocone` the largest face momentum \|F\|/(c E_max) without `flux_cone` | L1 within 5 % of 0.062 (a regression reference; 0.1777, an old build's, until 12-26: since then each line carries its own strip of the bottom face, whose geometry alone gives 0.064 at these cells, and exact cell means give 0), `lum_top` 1 +- 0.005; `flux_err` <= 1e-5, `F_nocone` <= 1 |
 | `idort_beams_mb` | `idort_beams` | the beams on 4 MeshBlocks vs 1: along x2 in tile mode (`layout_tile = 16`), along x1 in block mode with `layout_tile_x1 = 64` in both | identical (both) |
 | `idort_shadow`, `idort_shadow_gl` | `idort_shadow*` | two beams at +-15 deg past an opaque ellipse (128 x 64; ring of 12 rays, or the general 8 x 32 set): E vs the exact attenuated beams | L1 within 5 % of 0.0224 and 0.0196 (the plain foot of the shell sweep) |
 | `idort_cylinder` | `idort_cylinder` | homogeneous emitting cylinder (rho kappa = 10, a T^4 = 1) in vacuum, 128 x 128, with 32 x 256 lines, finer than a star's: E, the energy flux (`vet_phi1`, `2`, `F_out`) and the face momentum (`vet_f1`, `2`, `FH_out`) in 400 cells outside vs the exact light of the test's own cells (`ref/idort_cylinder_cells.npz`); E inside along y = 0 vs the same light averaged over each cell; `_dflt`: at the default lines, reported only | outside <= 0.0125 each; E inside <= 1.55e-3 (what 512 directions of the sweeping rays miss) |
@@ -161,15 +161,12 @@ fast-relaxation thermal equilibrium is `thermal_eq`). L1 is sum |q - q_exact| / 
 `--jobs 8`. The beams and shadow exact fields are computed in `run_tests.py`; the cylinder's
 (`ref/idort_cylinder_exact.npz`, x > 0 on the 128-cell grid) is the transport integral over 64
 Gauss polar angles x 4096 azimuths and the cylinder's periodic images. Notes:
-- **Beams.** The 4-cell beams stay straight, at their angle and 0.8 cells wider at half maximum
-  than the exact ones, but carry 1.19 x the exact energy (`lum_top`): the cap of the streaming
-  share at the beam edges. They cross and go on: the field differs from the sum of the two
-  single-beam fields by more than 0.05 E_b only in 40 of the 256 rows, around the crossings
-  (1.3 % of the energy; the largest E is 1.13 x the exact). The excess falls as the beam
-  widens: 1.76, 1.38, 1.19, 1.09 x at 1, 2, 4, 8 cells (L1 0.71, 0.35, 0.18, 0.093).
-  Both are regression references. The tilted rings (12 rays, I/3 exact; the beams stay on
-  in-plane rays) leave L1 and `lum_top` at the 4-ray values (0.17774, 1.1935). The energy
-  flux through every row equals the injected flux to 6e-8 (`flux_err`).
+- **Beams.** The 4-cell beams stay straight, at their angle, and carry the exact energy
+  (`lum_top` 1). L1 is a regression reference: 0.062. The mark of 0.1777 (until 12-26) was that
+  of an old build, whose beams carried 1.19 x the energy. Each line carries the light of its
+  own strip of the bottom face; the strips' geometry alone gives an L1 of 0.064 at these cells
+  and 0.032 at half their size, the lines' angle does not change it, and exact cell means would
+  give 0. The energy flux through every row equals the injected flux to 8e-7 (`flux_err`).
 - **Cylinder flux.** E outside the cylinder is within 1.1 % of exact transport and the
   energy flux Phi (`F_out`, `vet_phi1`, the flux the method paper measures) within 1.2 %
   (r F at x = 2-3.5 is 0.989 of exact). The face momentum F (`vet_f1`, `FH_out`) is 20 %
