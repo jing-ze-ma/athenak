@@ -68,7 +68,7 @@ struct Entry {
   virtual bool Differs() {return false;}   // audit: changed since Save (Views only)
   virtual void PoisonPrepare(bool whole) {(void) whole;}   // audit: before the put-back
   virtual void Poison() {}                 // audit: NaN where the attempt wrote
-  virtual void Moved(const void *a) {(void) a;}   // ArenaMoved
+  virtual bool Moved(const void *a) {(void) a; return false;}   // ArenaMoved
   // the member's arrays that may lie in the mem_arena, and their places in it at the
   // checkpoint (-1: outside), for DtRetry's test of the put-back
   virtual void Handles(std::vector<const void *> *h) const {(void) h;}
@@ -79,7 +79,7 @@ struct Entry {
 // contents dead), or set the arena's mark at a: the cycle's checkpoint takes that member
 // as it is now.  The first step then does not hold the old memory to its end, and a retry
 // of it finds the scratch where every later step has it
-void ArenaMoved(const void *a);
+void ArenaMoved(const void *a, bool place = false);
 
 // file-scope state of a problem generator that a cycle reads from the cycle
 // before (or that a once-per-cycle update guards with a cycle stamp) joins the

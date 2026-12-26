@@ -598,8 +598,8 @@ void RadiationVet::TraceRays() {
 //! \brief light falls on an x1 end: the steady light of the same state without it, for the
 //! outflow per J of the end cells that the cells alone send, h_c = H_c/J_c, and J_c
 //! (cln_bcf).  Summed as such, not as a difference: under a strong bath the cells' light
-//! is a small rest.  The build leaves nothing else: its closure has an array of its own,
-//! old light is neither read nor kept
+//! is a small rest.  The build leaves nothing else: the closure is put back (the source of
+//! the step's own build, which follows, reads D), old light is neither read nor kept
 
 void RadiationVet::RaysNoBath() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -607,7 +607,8 @@ void RadiationVet::RaysNoBath() {
   const Real e0 = iebath_x1min, e1 = iebath_x1max, q = vgd_tdq, rm = cln_raymin;
   const bool s1 = vgd_tds1, tf = vgd_tdf, had = vgd_tds.is_allocated();
   const int nb = ibm_nr;
-  auto cs0 = cln_s;
+  auto scs = Kokkos::create_mirror(HostMemSpace(), cln_s);
+  Kokkos::deep_copy(scs, cln_s);
   MakeArgs();   // (makes the clamp counts)
   auto cc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_ccnt);
   cln_nbon = true;
@@ -617,7 +618,6 @@ void RadiationVet::RaysNoBath() {
   cln_raymin = 0.0;   // (any light of the cells, however small beside the bath's)
   vgd_tds1 = vgd_tdf = false;
   ibm_nr = 0;
-  cln_s = DvceArray5D<Real>("cln_nobath", cs0.layout());
   ScBuild();
   TrkClosure();
   if (cln_bcf.extent_int(0) != nmb) {
@@ -634,8 +634,8 @@ void RadiationVet::RaysNoBath() {
     bc(m,k,j,s) = on ? EndOut(x, 0, m, k, j, i + s, s) : 0.0;
     bc(m,k,j,2+s) = on ? x.cs(m,CLN_J,k,j,i) : 0.0;
   });
+  Kokkos::deep_copy(cln_s, scs);
   Kokkos::deep_copy(cln_ccnt, cc);
-  cln_s = cs0;
   cln_raymin = rm;
   iebath_x1min = e0;
   iebath_x1max = e1;
@@ -792,8 +792,7 @@ void RadiationVet::ClosureFill(const bool built) {
   const bool fwo = built && cln_w.o.data() != nullptr && !MemArenaIn(cln_w.o.data()) &&
                    cln_w.o.span() >= nfsc;
   Real *const fpa = fwo ? cln_w.o.data() :
-      (built && static_cast<int64_t>(nfsc) <= MemArenaBuildNeed()) ? MemArenaBuild(nfsc) :
-      nullptr;
+      built ? MemArenaBuild(nfsc) : nullptr;
   const DvceArray5D<Real> fsc = (fpa != nullptr) ?
       DvceArray5D<Real>(fpa, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
                         cln_s.extent_int(3), cln_s.extent_int(4)) :
