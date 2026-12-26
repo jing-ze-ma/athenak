@@ -82,6 +82,7 @@ void TrkShellSet(TrkData &D) {
   if (D.mir[0] || D.mir[1]) {   // (the same exits feed the same ends; no lanes to turn)
     M.eo = DvceArray2D<TrkReal>("trk_meo", D.eo.extent(0), 4);
     M.ei = DvceArray2D<TrkReal>("trk_mei", D.ei.extent(0), 4);
+    M.en = DvceArray2D<TrkReal>("trk_men", D.ei.extent(0), 4);
     M.md = DvceArray2D<int>("trk_mmd", D.md.extent(0), 3);
   }
   D.kt = DvceArray2D<Real>("trk_kt", TRK_N, nc);

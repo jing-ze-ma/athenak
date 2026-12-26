@@ -1018,6 +1018,9 @@ class RadiationVet {
   const void *trk_np = nullptr;   // (the state whose lag, of a restart file, has no parts)
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
   DvceArray1D<float> TrkLagOver();
+  // the light that enters at mirrors and periodic x1 ends, with each state (TrkTurns)
+  std::vector<std::pair<RayArr5D, DvceArray1D<Real>>> trk_ends;
+  DvceArray1D<Real> TrkEnds(const RayArr5D &x, const bool make), trk_0x;
   int TrkHoldNow() const;
   void TrkHoldTo(const int m);
   void TrkThin();   // (an accepted step: fewer points for a longer step)
