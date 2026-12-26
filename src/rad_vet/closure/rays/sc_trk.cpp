@@ -3763,6 +3763,7 @@ void RadiationVet::TrkRedo(const bool save) {
     Kokkos::deep_copy(e, trk_0l);
     trk_lags.push_back({vgd_tds, e, trk->pt.m});
   }
+  trk_dim = trk_dim || TrkLights() > 0.0;   // (I^0's own, whatever the try left)
   TrkCut(*trk, trk_0[1]);
   if (cln_rcut_on) {
     vgd_tdb0_rst = trk->i0;
