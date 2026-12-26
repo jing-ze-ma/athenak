@@ -272,12 +272,18 @@ inline bool Step(const std::vector<double> &rf, double fd, int i) { auto l = [&]
 // over some shells.  Where it turns, a family w = d ln r wide takes sqrt(2 w) of a cell's directions (mu from 0 to there), and its one
 // line gives them one light: J is wrong by their product with the change of light over the family, dJ = sqrt(2 w) dI (measured on an
 // uneven star: E .4 dJ too high).  Edges: the shells where a family starts: the ladder, and further ones so that dJ stays below q; I:
-// the mean light of the lines tangent to each shell, RadiationVet::TrkEdgeLight.  EdgeStep: the largest dJ of the starts e in a family
+// the mean light of the lines tangent to each shell, RadiationVet::TrkEdgeLight.  Beyond 1.05 times the radius of face top, from which
+// on no cell gives such a line a light of q, the ladder keeps every fourth start: lines one ray_trk_ang apart there, not half of it.
+// EdgeFine: the starts e have the whole ladder below top (else something shining or dark has risen through theirs).  EdgeStep: the largest dJ of the starts e in a family
 // of more than one shell (one cannot be cut)
 inline double EdgeJ(const std::vector<double> &rf, const std::vector<double> &I, int i, int e) { return sqrt(2*log(rf[e]/rf[i]))*fabs(I[i] - I[e]); }
-inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double q) {
-  std::vector<int> o; const int n = rf.size() - 1; for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && EdgeJ(rf, I, i, e) > q) { o.push_back(i + 1); e = i + 1; } if (i == 0 || Step(rf, fd, i)) { o.push_back(i); e = i; } }
+inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double q, int top) {
+  std::vector<int> o; const int n = rf.size() - 1; const double far = 1.05*rf[top];
+  for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && EdgeJ(rf, I, i, e) > q) { o.push_back(i + 1); e = i + 1; } if (i == 0 || Step(rf, rf[i] < far ? fd : 4*fd, i)) { o.push_back(i); e = i; } }
   std::reverse(o.begin(), o.end()); return o; }
+inline bool EdgeFine(const std::vector<double> &rf, double fd, int top, const std::vector<int> &e) {
+  for (int i = 1; i < top; ++i) if (Step(rf, fd, i) && !std::binary_search(e.begin(), e.end(), i)) return false;
+  return true; }
 inline double EdgeStep(const std::vector<double> &rf, const std::vector<double> &I, const std::vector<int> &e) {
   double m = 0; int o = I.size() - 1; for (size_t q = e.size(); q-- > 0; o = e[q]) if (o > e[q] + 1) m = std::max(m, EdgeJ(rf, I, e[q], o));
   return m; }
