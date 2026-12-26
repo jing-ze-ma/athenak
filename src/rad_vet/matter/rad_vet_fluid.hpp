@@ -24,6 +24,16 @@
 
 namespace radvet {
 
+//! \fn GasRho
+//! \brief density of cell (m,k,j,i) of FluidRef's u0; 1 without a fluid, whose u0 has no
+//! cells (there is no opacity then either)
+
+KOKKOS_INLINE_FUNCTION
+Real GasRho(const DvceArray5D<Real> &u, const int m, const int k, const int j, const int i) {
+  return (u.extent_int(0) > 0) ? u(m,IDN,k,j,i) : 1.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \struct FluidRef
 //! \brief handles, flags and EOS of the fluid (<hydro> or <mhd>)
 struct FluidRef {

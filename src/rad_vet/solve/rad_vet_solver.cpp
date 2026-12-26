@@ -481,7 +481,7 @@ void RadiationVet::KirchFaces() {
   const VetKapLaw kap(this, fl.eos);
   par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = uh(m,IDN,k,j,i), t = w(m,CLW_T,k,j,i);
+    const Real d = GasRho(uh, m, k, j, i), t = w(m,CLW_T,k,j,i);
     c(m,0,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300));
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
     c(m,2,k,j,i) = log(fmax(d, 1.0e-300));
