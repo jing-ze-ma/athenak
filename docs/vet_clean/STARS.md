@@ -233,6 +233,7 @@ defaults are safe for any star; the decks name what is chosen for theirs.
 | star | decks | `ray_trk_ang` | lines from each base cell | `ray_trk_past` |
 |---|---|---|---|---|
 | hot stars (m35mms, m35zams, bsg) | `prod/m35mms`, `prod/m35zams`, `prod/bsg`, `star_m35mms`, `star_bsg` | 0.3 | 12 x 8 = 96 (default) | 3 |
+| t9l62 | `prod/t9l62` | 0.3 | 96 (default) | 1 |
 | red supergiant | `star3d_cs`, `docs/vet_clean/migrate/rsg_prod` | 0.3 | 24 x 8 = 192 (`ray_trk_nc = 24`, `ray_trk_npsi = 8`) | not named (0) |
 
 - `ray_trk_ang` is the angle between the lines a cell sees near its horizon: 0.3 is the
@@ -241,6 +242,9 @@ defaults are safe for any star; the decks name what is chosen for theirs.
   step before as 3 parts a stretch. On one H200 a step of m35mms, bsg and m35zams takes 8.8, 11.2 and
   8.5 % less time than with 0; E of m35mms is then 1.5e-5 rms off (7e-6 with 0; halving the step
   changes it by 9e-5). It needs up to 1.6 GB more GPU memory.
+- `ray_trk_past = 1` on t9l62: a step takes 2.67 instead of 2.88 s (four H200, 7 % less) in the same
+  GPU memory. Against 0, E is 6.5e-7 to 1.8e-4 rms off by shell range, 12 to 460 times less than
+  halving the step changes it. More parts need more memory than its cards have (139.3 of 143.8 GB in use).
 - The red supergiant takes twice the lines from its base. A step then costs 5 % more (1.67 against
   1.60 s, 64 x 64 cells a panel, two H200).
 - `ray_trk_old = 0` (steady light, not named in the decks: 3, stored light) lets light cross the grid at
@@ -250,5 +254,5 @@ defaults are safe for any star; the decks name what is chosen for theirs.
   12 quiet steps the luminosity at the top is the same to 1e-6; longer runs have not been compared.
   `ray_trk_past` then has no effect.
 
-`prod/t9l62` and `star_t9l62` name `ray_trk_ang = 0.3` alone.
+`star_t9l62` names `ray_trk_ang = 0.3` alone.
 `star3d_cs_small` (the tests' star) and `star3d_sp` name none of these.

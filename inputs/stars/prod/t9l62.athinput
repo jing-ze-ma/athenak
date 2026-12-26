@@ -73,6 +73,7 @@ merge_lat_f = 2
 merge_lat_one = true   # a merged group is one cell of the radiation solve too (second order in time)
 <rad_vet>
 ray_trk_ang  = 0.3   # radians between the lines a cell sees near its horizon
+ray_trk_past = 1     # old light by one walk (7 % faster; its error far below a step's; more parts do not fit)
 floorcap_v                 = 3e7
 floorcap_rho               = 1e-14
 c_light                    = 2.99792458e10
