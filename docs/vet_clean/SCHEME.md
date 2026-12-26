@@ -648,8 +648,7 @@ after a stage fallback) are reported only in the end-of-run summary; the floor-g
 
 Every stored array has a declared valid range: interior only, interior plus the ghosts its
 last exchange filled (to the depth `dep` the `GhostFill` / `GhostDefer` call names; all
-`ng` with 0), or only the shells or layers a build wrote (`vgd_tds`, the past
-state: the stored shells from `vgd_tdb0`, the block's own nx2 x nx3). Rules for new code:
+`ng` with 0), or only the shells or layers a build wrote. Rules for new code:
 
 1. **A new stored array states its valid range** in the comment at its declaration, and its
    filler fills exactly that range (or the comment names what is left and why nobody

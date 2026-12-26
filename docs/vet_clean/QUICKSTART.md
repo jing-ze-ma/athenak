@@ -26,7 +26,7 @@ Clone the repository, switch to the production branch, and fetch Kokkos (a git s
 ```bash
 git clone <repo-url> athenak
 cd athenak
-git checkout prodnext
+git checkout trk-clean-release
 git submodule update --init kokkos
 ```
 

@@ -89,7 +89,7 @@ Paths are relative to `src/rad_vet/`.
 | `matter/rad_vet_fluid.hpp`, `matter/rad_vet_signal.hpp` | `FluidRef`: one accessor for `<hydro>` or `<mhd>`; the radiation signal speed for the hydrodynamics' time step |
 | `closure/rad_vet_closure.cpp`, `closure/rad_vet_closure.hpp` | Closure of a stage, predicted state, call of the rays, the first-step closure redo; Levermore's factor, boundary ghosts (device) |
 | `closure/rad_vet_closure_td.cpp` | The time-dependent ray state I^n, I^n-1 (`HrTdInit`, `HrTdBdfVec`, `HrTdAccept`, `HrTdStage1Vec`, the stored shells `HrTdBase`, restart channels `HrTdRst`) |
-| `closure/rad_vet_closure_rays.cpp`, `closure/rad_vet_closure_faces.cpp` | Closure of a cell, the ray cut (`RayCut`); ray sums on faces |
+| `closure/rad_vet_closure_rays.cpp` | Closure of a cell, the ray cut (`RayCut`) |
 | `closure/rad_vet_moments.hpp` | Moment device functions |
 | `grid/rad_vet_init.cpp`, `grid/rad_vet_geometry.cpp`, `grid/rad_vet_bvals.cpp`, `grid/rad_vet_reduce.hpp` | Arrays; geometry; ghost zones; global sums |
 | `io/rad_vet_ledger.cpp`, `io/rad_vet_restart.cpp` | Books of angular momentum and boundary energy, reports; restart records |

@@ -19,10 +19,9 @@
   30 s) is not counted.
 - Early / late: the mean of the first / last 1000 cycles (M20 BSG: cycles 50-1050 and
   28650-29650; a run of two segments: the first of the first, the last of the last segment).
-- The runs used builds older than the version described here, which sweeps the rays once per step
-  instead of
-  twice and runs on other grids (layers, attached cells): do not read these times as those of the
-  present production decks. The newer solver kernels alone save 9.8 % of the time per step (one
+- The runs used builds older than the version described here, with another ray method (not the lines of
+  [TRACKS.md](TRACKS.md)) and on other grids (no layers or attached cells): do not read these times as those of
+  the present production decks. The newer solver kernels alone save 9.8 % of the time per step (one
   GH200, one MeshBlock of t9l62, the same results bit for bit).
 - The runs used development builds made before the release; M35 MMS, M35 ZAMS and M56 LBV (radiative IC) changed
   the build once, at a restart. The cost profiles of section 3 used the release.
