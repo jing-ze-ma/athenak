@@ -3537,6 +3537,21 @@ RayArr5D RadiationVet::TrkMake(const char *n) const {
                   pmy_pack->nmb_thispack, id.nx1, id.nx2, id.nx3, TrkNpast());
 }
 
+// memory for n numbers of a lag; none left: the run ends and says what to do
+DvceArray1D<float> RadiationVet::TrkLagMem(const size_t n) const {
+  try {
+    return DvceArray1D<float>("trk_lag", n);
+  } catch (const std::exception &) {
+    char b[480];
+    std::snprintf(b, sizeof(b), "no memory left on the GPU of rank %d for the light of a past "
+                  "state: %.2f GiB at the time step %.4g, held on stretches of the lines at most "
+                  "<rad_vet>/ray_trk_hold = %g c dt long (the shorter the step, the more).  "
+                  "Restart from the last file on more GPUs", trk->me,
+                  n*sizeof(float)/1073741824.0, pmy_pack->pmesh->dt, trk_hold);
+    TrkFatal(b);
+  }
+}
+
 // the lag held with the state x of the cells (none: a settled light); make: x's own, 0
 DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   const TrkPts &P = trk->pt;
@@ -3571,7 +3586,7 @@ DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   if (o.size() == n && n > 0) {
     Kokkos::deep_copy(o, 0.0f);
   } else {
-    o = DvceArray1D<float>("trk_lag", n);
+    o = TrkLagMem(n);
   }
   trk_lags.push_back({x, o, P.m});
   return o;
@@ -3671,7 +3686,7 @@ void RadiationVet::TrkHoldTo(const int m) {
         if (aq(j).p < nu) {n = Kokkos::max(n, bq(k).p + 1); return;}
       }
     }, Kokkos::Max<int>(nv));
-    DvceArray1D<float> v("trk_lag", wb*nv);
+    DvceArray1D<float> v = TrkLagMem(wb*nv);
     Kokkos::parallel_for("trk_holdto", Kokkos::TeamPolicy<DevExeSpace>(D.pt.n, Kokkos::AUTO),
     KOKKOS_LAMBDA(const Kokkos::TeamPolicy<DevExeSpace>::member_type &t) {
       const int k = t.league_rank(), s = bs(k), l = sg(s).l;
@@ -3785,7 +3800,7 @@ void RadiationVet::TrkRedo(const bool save) {
   }
   if (trk_old != 0 && trk->pt.m != trk_0[2]) {TrkHold(*trk, trk_0[2]);}
   if (trk_0l.size() > 0) {
-    DvceArray1D<float> e("trk_lag", trk_0l.size());
+    DvceArray1D<float> e = TrkLagMem(trk_0l.size());
     Kokkos::deep_copy(e, trk_0l);
     trk_lags.push_back({vgd_tds, e, trk->pt.m});
   }
@@ -5347,7 +5362,7 @@ void RadiationVet::TrkLagRead() {
     if (!(g[2] & (q + 1))) {continue;}
     const RayArr5D &x = q ? vgd_tdo : vgd_tds;
     if (n > 0 && x.is_allocated()) {
-      DvceArray1D<float> e("trk_lag", wn*D.pt.n);
+      DvceArray1D<float> e = TrkLagMem(wn*D.pt.n);
       for (const auto &r : run) {
         for (int64_t y = 0; y < r[2]*w; y += io) {
           const int64_t m = std::min(io, r[2]*w - y), c = r[0]*w + y;
