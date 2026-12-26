@@ -326,6 +326,10 @@ no reference: they compare two runs of the same binary. `momentum_box` has only
 applies list-valued bounds (orders) to the last element only.
 `"open": {name: bound}` is a `min` bound the scheme must reach and does not yet: the test
 prints an `OPEN` line every time instead of failing.
+`"known": {name: [wanted, present]}` is a `max` or `min` bound the scheme does not reach, with
+its cause in `"_known_name"`: `max` / `min` keep the wanted bound, the test prints `KNOWN`, not
+`PASS`, and fails if the value gets more than 5 % worse than the present one. `"_limits_1225"`
+says in one line why a row was changed on 12-25.
 
 ## The decks
 

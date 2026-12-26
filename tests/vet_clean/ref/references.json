@@ -87,10 +87,20 @@
  },
  "layer_phi": {
   "_about": "new SC foot (overlap) + C6 (cone_residual; nda removed CLEAN6 12-13) keep the phi mirror across 2:1 layer interfaces on a wedge: streaming bath, per shell L3 = 0 by symmetry, 2:1:2 and the bsg layout, 1 | 4 ranks bitwise (SMRSC2-SP 12-12)",
-  "max": {"l3_212": 1e-14, "l3_bsg": 1e-14},
+  "max": {
+   "l3_212": 1e-14,
+   "l3_bsg": 1e-14
+  },
   "_float": "float rays: the phi mirror to one rounding of the stored rays (2^-32 of E turns a 1e-16 mirror difference into a 2.3e-10 step): measured l3_bsg 1.49e-14 on p14 float, 1.1e-16 on the same source with double rays (USER 12-19); double keeps 1e-14",
-  "max_float": {"l3_bsg": 1e-13},
-  "equal": {"ranks": 0.0, "warnings": 0}
+  "max_float": {
+   "l3_212": 2.3e-10,
+   "l3_bsg": 2.3e-10
+  },
+  "equal": {
+   "ranks": 0.0,
+   "warnings": 0
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): float rays, both layouts: 2^-32 of E, the step named in _float (1.7e-11, 3.4e-11 measured; 4e-16 with doubles, which keep 1e-14)"
  },
  "bath_thin": {
   "_about": "a bath 1e4 times the flux on cells of .1 mean free paths, steps of 1e4 light-crossings: the light in balance at an open face (BathRows). PROPOSED LIMITS (12-23), the user's to set",
@@ -207,11 +217,27 @@
  },
  "advect_face": {
   "_about": "advect_face = hydro: convection of an opaque unstable layer, 8 cells per wave (linear theory 1.29e3 cm/s, wall share 0.17; mean 0.96e3, 0.002); layer_spin with the key",
-  "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-5, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
-  "min": {"v_in": 1100.0, "wall": 0.08, "fo_fofc": 1, "order_dt": 1.9},
-  "near": {"key_fofc": [0.00179, 0.05]},
+  "max": {
+   "v3_ratio": 2.0,
+   "v_in": 1400.0,
+   "x3": 1e-05,
+   "dE_fofc": 1e-13,
+   "dLz_fofc": 1e-13
+  },
+  "min": {
+   "v_in": 1100.0,
+   "wall": 0.08,
+   "fo_fofc": 1,
+   "order_dt": 1.9
+  },
   "_key_fofc": "a sensitivity (F_r of hydro less mean on the same rays), not an error: 0.0114 on the overlap foot (step 3); 0.0097 with B5's thin share from all faces (C6CAP3 bisect 26d9b76a5); 0.0227 with option A's extra closure sweep (d431ffd88, reverted in 2347c5273, which gives 0.0097 again); 0.00756 on c6-batch1 52029fd49 (cb4) and with the hydro default (ahd), MEASURED obs/bse (ADVHYD); 0.0226 on batch 3 (1e5388d04, cd5 obs) = option A again (SPACEORD b890295b6, stage 2 takes its own closure), as 0.0227 above (C6CAP5); 0.00124 with advect_cross_face = true (option 1, USER 12-15, FIXA epl fb2); the mean-path control (22d3cf041, advect_pressure = mean) gives 0.00125: the 0.0226 pin was stale before option 1; 0.00179 (USER 12-20): e4eff16aa (stage-2 closure extrapolated to t^{n+1}, an intended time-order fix) plus the vet_gd_wall_flux series (+3.6 %); single and double rays give the same value; the new value is closer under dt refinement, though at the deck's dt the metric is ~10x below its converged value",
-  "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
+  "equal": {
+   "maxdiff_restart": 0.0,
+   "maxdiff_retry": 0.0,
+   "maxdiff_fofc": 0.0,
+   "warnings": 0
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): key_fofc is reported only: the sensitivity to a key, not an error"
  },
  "advect_face_cs": {
   "_about": "advect_face = hydro on the cubed sphere: E and the mass see the same divergence at the seams of a turning shell (mean: seam 0.13); first-order faces, one slip at a seam face whatever the panel numbers (sym), block layout, energy and L_z",
@@ -275,13 +301,38 @@
  },
  "lat_dark": {
   "_about": "light from an opaque cell into a dark thin one beside it, against the exact light (ref/lat_dark_exact.json, 1 %) since 12-16. KNOWN LIMIT, the flux is too low: 459298e77 measures 0.41 0.46 0.55 0.37, bounds 5 % above; ray_walk = true 0.23 0.27 0.31 0.32. In absolute flux the bounds are tighter than the old ones (0.38 0.46 0.44 of a reference 18 - 40 % too low) except at 2000, where the old scheme's flux was matched, not the exact one",
-  "max": {"err_30": 0.43, "err_100": 0.49, "err_300": 0.58, "err_2000": 0.39},
-  "equal": {"warnings": 0}
+  "max": {
+   "err_30": 0.43,
+   "err_100": 0.49,
+   "err_300": 0.58,
+   "err_2000": 0.39
+  },
+  "equal": {
+   "warnings": 0
+  },
+  "known": {
+   "err_2000": [
+    0.39,
+    0.697
+   ]
+  },
+  "_known_err_2000": "the slope of S inside a one-cell sheet is read from its clear neighbours, and the .3/.6 face blend; without both .028",
+  "_limits_1225": "12-25 (approved by the user, relayed by main): err_2000 is a known limit; .39 stays the wanted bound"
  },
  "lat_force_cs": {
   "_about": "lat_force on the cubed sphere, inside the panels and at the seams (face_average = split: 0.34 and 0.44 at 3, 0.45 and 0.53 at 10; seam_1 0.22)",
-  "max": {"in_1": 0.02, "in_3": 0.02, "in_10": 0.02, "seam_1": 0.07, "seam_3": 0.088, "seam_10": 0.106},
-  "equal": {"warnings": 0}
+  "max": {
+   "in_1": 0.02,
+   "in_3": 0.02,
+   "in_10": 0.02,
+   "seam_1": 0.07,
+   "seam_3": 0.088,
+   "seam_10": 0.106
+  },
+  "equal": {
+   "warnings": 0
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the cells judged are chosen by the exact flux (|n.grad mu| / r), not by the measured one, whose largest value in the light cells left none; limits unchanged"
  },
  "ray_mirror": {
   "_float": "float rays: mirror images to the rounding of the stored rays, 2^-32 of E, and what it makes of the momentum: measured d 2.6e-11, p 5.0e-10 (7.0e-10 on c92111fd6); double 1e-15 and 5e-14 keep 1e-11",
@@ -318,23 +369,178 @@
   "max": {"warnings": 0}
  },
  "star_noscat": {"_about": "star_small with vet_scatter = false (the table path without the kappa_e split): rc 0, 4 cycles, 0 CLEAN WARNING (FLUXCPP 12-13; face_closure = nda removed, CLEAN6 12-13, Claude Opus 5.5 for Jing-Ze Ma)", "equal": {"warnings": 0}, "min": {"cycles": 4}},
-  "flux_trans": {"_about": "diffusion to free streaming in one static shell, limits written before any run (12-22)", "max": {"scat_E": 0.03, "scat_F": 0.01, "scat_f": 0.02, "scat_FcE": 0.02, "abs_E": 0.03, "abs_F": 0.01, "abs_f": 0.02, "abs_FcE": 0.02, "eps01_E": 0.03, "eps01_F": 0.01, "eps01_f": 0.02, "eps01_FcE": 0.02}},
-  "flux_trans_fine": {"_about": "diffusion to free streaming in one static shell, limits written before any run (12-22)", "max": {"scat_E": 0.03, "scat_F": 0.01, "scat_f": 0.02, "scat_FcE": 0.02, "abs_E": 0.03, "abs_F": 0.01, "abs_f": 0.02, "abs_FcE": 0.02, "eps01_E": 0.03, "eps01_F": 0.01, "eps01_f": 0.02, "eps01_FcE": 0.02}},
+  "flux_trans": {
+  "_about": "diffusion to free streaming in one static shell, limits written before any run (12-22)",
+  "max": {
+   "scat_E": 0.03,
+   "scat_F": 0.01,
+   "scat_f": 0.02,
+   "scat_FcE": 0.02,
+   "abs_E": 0.03,
+   "abs_f": 0.02,
+   "abs_FcE": 0.02,
+   "eps01_E": 0.03,
+   "eps01_f": 0.02,
+   "eps01_FcE": 0.02
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): abs_F, eps01_F are out: the exact flux is about 0 in shell 0 (6e-6 c E); F/(cE), limit .02, judges the same flux"
+ },
+  "flux_trans_fine": {
+  "_about": "diffusion to free streaming in one static shell, limits written before any run (12-22)",
+  "max": {
+   "scat_E": 0.03,
+   "scat_F": 0.01,
+   "scat_f": 0.02,
+   "scat_FcE": 0.02,
+   "abs_E": 0.03,
+   "abs_f": 0.02,
+   "abs_FcE": 0.02,
+   "eps01_E": 0.03,
+   "eps01_f": 0.02,
+   "eps01_FcE": 0.02
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): abs_F, eps01_F are out: the exact flux is about 0 in shell 0 (6e-6 c E); F/(cE), limit .02, judges the same flux"
+ },
   "flux_advect": {"_about": "constant v_r through a gradient of S: lab flux and the comoving force, limits written before any run (12-22)", "max": {"t1_b0_E": 0.005, "t1_b0_F": 0.01, "t1_b0_force": 0.05, "t1_b0.0001_E": 0.005, "t1_b0.0001_F": 0.01, "t1_b0.0001_force": 0.05, "t1_b0.001_E": 0.005, "t1_b0.001_F": 0.01, "t1_b0.001_force": 0.05, "t1_b0.01_E": 0.005, "t1_b0.01_F": 0.01, "t1_b0.01_force": 0.05, "t30_b0_E": 0.005, "t30_b0_F": 0.01, "t30_b0_force": 0.05, "t30_b0.0001_E": 0.005, "t30_b0.0001_F": 0.01, "t30_b0.0001_force": 0.05, "t30_b0.001_E": 0.005, "t30_b0.001_F": 0.01, "t30_b0.001_force": 0.05, "t30_b0.01_E": 0.005, "t30_b0.01_F": 0.01, "t30_b0.01_force": 0.05, "t1000_b0_E": 0.005, "t1000_b0_F": 0.01, "t1000_b0_force": 0.05, "t1000_b0.0001_E": 0.005, "t1000_b0.0001_F": 0.01, "t1000_b0.0001_force": 0.05, "t1000_b0.001_E": 0.005, "t1000_b0.001_F": 0.01, "t1000_b0.001_force": 0.05, "t1000_b0.01_E": 0.005, "t1000_b0.01_F": 0.01, "t1000_b0.01_force": 0.05}},
   "flux_pulse": {"_about": "a pulse carried from thick to thin by the gas against photon packets, limits written before any run (12-22)", "max": {"dt1_total": 0.01, "dt1_left": 0.03, "dt1_pos": 0.5, "dt1_width": 0.03, "dt1_gain": 0.05, "dt1_work": 0.05, "dt1_absorb": 0.05, "dt1_L1": 0.05, "dt3_total": 0.01, "dt3_left": 0.03, "dt3_pos": 0.5, "dt3_width": 0.03, "dt3_gain": 0.05, "dt3_work": 0.05, "dt3_absorb": 0.05, "dt3_L1": 0.05, "dt10_total": 0.01, "dt10_left": 0.03, "dt10_pos": 0.5, "dt10_width": 0.03, "dt10_gain": 0.05, "dt10_work": 0.05, "dt10_absorb": 0.05, "dt10_L1": 0.05}},
   "flux_heat": {"_about": "a pulse leaking from gas that holds 100 times its energy, by c dt, limits written before any run (12-22)", "max": {"L1_o0_3": 0.02, "L1_o0_28": 0.02, "L1_o0_285": 0.02}},
-  "flux_edge_short": {"_about": "flux_edge, chi dr 1000 at 0.3 and 0.1 cells a step", "max": {"t1000_3_T": 0.02, "t1000_3_E": 0.05, "t1000_3_imp": 0.1, "t1000_3_Tmax": 0.1, "t1000_3_Emax": 0.2, "t1000_9_T": 0.02, "t1000_9_E": 0.05, "t1000_9_imp": 0.1, "t1000_9_Tmax": 0.1, "t1000_9_Emax": 0.2}},
+  "flux_edge_short": {
+  "_about": "flux_edge, chi dr 1000 at 0.3 and 0.1 cells a step",
+  "max": {
+   "t1000_3_T": 0.02,
+   "t1000_3_E": 0.05,
+   "t1000_3_imp": 0.1,
+   "t1000_3_Tmax": 0.1,
+   "t1000_9_T": 0.02,
+   "t1000_9_E": 0.05,
+   "t1000_9_imp": 0.1,
+   "t1000_9_Tmax": 0.1,
+   "t1000_9_Emax": 0.2,
+   "ser_T": 0.02,
+   "ser_E": 0.05,
+   "ser_imp": 0.1
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the largest E error beside the edge is out: 32 cells do not resolve the edge at any step; the series 32, 64, 128 against 256 cells judges it (ser_*, the limits of T, E, imp on 128 cells)",
+  "last": true
+ },
   "flux_flash": {"_about": "light-travel delay of a flash, limits written before any run (12-22)", "max": {"half": 1.5, "energy": 0.01}, "min": {"dark": 1}},
-  "star_spots": {"_about": "hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
+  "star_spots": {
+  "_about": "hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force",
+  "max": {
+   "gas": 1e-10,
+   "E_thin": 0.1,
+   "Fr_thin": 0.1,
+   "Fs_thin": 0.25,
+   "E_top": 0.1,
+   "Fr_top": 0.1,
+   "Fs_top": 0.25,
+   "E_photo": 0.1,
+   "Fr_photo": 0.1,
+   "Fs_photo": 0.25,
+   "E_deep": 0.1,
+   "Fr_deep": 0.1,
+   "Fs_deep": 0.25,
+   "above_hot": 1.25,
+   "side_hot": 1.25,
+   "above_cold": 1.25,
+   "side_cold": 1.25,
+   "above_hot1": 1.25,
+   "side_hot1": 1.25,
+   "above_cold1": 1.25,
+   "side_cold1": 1.25
+  },
+  "min": {
+   "above_hot": 0.8,
+   "side_hot": 0.8,
+   "above_cold": 0.8,
+   "side_cold": 0.8,
+   "above_hot1": 0.8,
+   "side_hot1": 0.8,
+   "above_cold1": 0.8,
+   "side_cold1": 0.8
+  },
+  "equal": {
+   "finite": 1
+  },
+  "known": {
+   "side_cold1": [
+    0.8,
+    0.79
+   ]
+  },
+  "_known_side_cold1": "the .3/.6 face blend beside a one-cell cold clump; clumps several cells wide 3.5 %",
+  "_limits_1225": "12-25 (approved by the user, relayed by main): side_cold1 is a known limit; .8 stays the wanted bound"
+ },
   "star_spots_b": {"_about": "hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
-  "star_spots_h": {"_about": "(harsh as evolved m35: H 2 shells, S x16, chi x100; limits of star_spots unchanged) hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
+  "star_spots_h": {
+  "_about": "(harsh as evolved m35: H 2 shells, S x16, chi x100; limits of star_spots unchanged) hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force",
+  "max": {
+   "gas": 1e-10,
+   "E_thin": 0.1,
+   "Fr_thin": 0.1,
+   "Fs_thin": 0.25,
+   "E_top": 0.1,
+   "Fr_top": 0.1,
+   "Fs_top": 0.25,
+   "E_photo": 0.1,
+   "Fr_photo": 0.1,
+   "Fs_photo": 0.25,
+   "E_deep": 0.1,
+   "Fr_deep": 0.1,
+   "Fs_deep": 0.25,
+   "above_hot": 1.25,
+   "side_hot": 1.25,
+   "above_cold": 1.25,
+   "side_cold": 1.25,
+   "above_hot1": 1.25,
+   "side_hot1": 1.25,
+   "above_cold1": 1.25,
+   "side_cold1": 1.25
+  },
+  "min": {
+   "above_hot": 0.8,
+   "side_hot": 0.8,
+   "above_cold": 0.8,
+   "side_cold": 0.8,
+   "above_hot1": 0.8,
+   "side_hot1": 0.8,
+   "above_cold1": 0.8,
+   "side_cold1": 0.8
+  },
+  "equal": {
+   "finite": 1
+  },
+  "known": {
+   "side_cold1": [
+    0.8,
+    0.322
+   ]
+  },
+  "_known_side_cold1": "the .3/.6 face blend beside a one-cell cold clump; clumps several cells wide 11 %",
+  "_limits_1225": "12-25 (approved by the user, relayed by main): side_cold1 is a known limit; .8 stays the wanted bound"
+ },
   "star_spots_hb": {"_about": "(harsh as evolved m35: H 2 shells, S x16, chi x100; limits of star_spots unchanged) hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
   "flux_breakout": {"_about": "shock breakout, limits written before any run (12-22)", "max": {"dt1_total": 0.001, "dt1_shock_r": 0.01, "dt1_shock_v": 0.02, "dt1_peak_t": 0.16, "dt1_peak_L": 0.05, "dt1_width": 0.05, "dt1_left": 0.02, "dt3_total": 0.001, "dt3_shock_r": 0.01, "dt3_shock_v": 0.02, "dt3_peak_t": 0.16, "dt3_peak_L": 0.05, "dt3_width": 0.05, "dt3_left": 0.02}},
   "flux_edge": {"_about": "a sharp opacity edge carried by the gas against small steps, limits written before any run (12-22)", "max": {"t1000_1_T": 0.02, "t1000_1_E": 0.05, "t1000_1_imp": 0.1, "t1000_1_Tmax": 0.1, "t1000_1_Emax": 0.2, "t1000_3_T": 0.02, "t1000_3_E": 0.05, "t1000_3_imp": 0.1, "t1000_3_Tmax": 0.1, "t1000_3_Emax": 0.2, "t1000_9_T": 0.02, "t1000_9_E": 0.05, "t1000_9_imp": 0.1, "t1000_9_Tmax": 0.1, "t1000_9_Emax": 0.2, "t30_1_T": 0.02, "t30_1_E": 0.05, "t30_1_imp": 0.1, "t30_1_Tmax": 0.1, "t30_1_Emax": 0.2, "t30_3_T": 0.02, "t30_3_E": 0.05, "t30_3_imp": 0.1, "t30_3_Tmax": 0.1, "t30_3_Emax": 0.2, "t30_9_T": 0.02, "t30_9_E": 0.05, "t30_9_imp": 0.1, "t30_9_Tmax": 0.1, "t30_9_Emax": 0.2}},
   "star_walk": {
   "_about": "star_smoke against the exact walk's history (ray_fvc, trk_c): limits written 12-22 before the runs of build trk3_h (L_top, 2-KE and 3-KE of an older tracks build had been seen)",
-  "max": {"Etot": 0.001, "e_gas": 0.001, "E_rad": 0.001, "mass": 0.001, "L_bot": 0.02, "L_midE": 0.02, "L_intE": 0.2, "L_top": 0.2, "1-KE": 0.05, "2-KE": 0.05, "3-KE": 0.05},
-  "equal": {"warnings": 0}
+  "max": {
+   "Etot": 0.001,
+   "e_gas": 0.001,
+   "E_rad": 0.001,
+   "mass": 0.001,
+   "L_bot": 0.02,
+   "L_midE": 0.02,
+   "L_intE": 0.2,
+   "L_top": 0.2,
+   "1-KE": 0.05,
+   "2-KE": 0.05,
+   "3-KE": 0.05
+  },
+  "equal": {
+   "warnings": 0
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): judged from cycle 9 on, as star_smoke; limits unchanged: the reference itself swings by 4.3 in cycles 4 to 6"
  },
   "open_end_sp": {
   "_about": "end cells at open x1 faces against exact 1-D light: limits written 12-22 after the first runs (tracks dE 0.0015, dF 0.017; with the outgoing momentum taken from the cell's centre dF 0.27; today's rays dE 0.07, dF 0.47)",
@@ -460,15 +666,45 @@
    "dLz": 1e-13
   }
  },
- "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14; ladder dt 1/128..1/2048 since TPIN 12-14 (the 1/32..1/512 ladder was pre-asymptotic: orders 1.67/1.81/1.90, rising; WFORM step-24 extended ladder 1.91-1.96); epl gatepar gp_new2 on 8b3ca552e: E 1.90/1.93/1.91; mirror theta walls for the rays too since 12-17 (CSCHECK, epl 38885 on e4eff16aa): 2.00 at every pair of E, F, T, errors 2-4x smaller, so the bounds went up to 1.95; pins: 38885",
-  "last": true, "min": {"order_E": 1.95, "order_F": 1.95, "order_T": 1.95, "order2_E": 1.95, "order2_F": 1.95, "order2_T": 1.95},
-  "near": {"err_E": [4.228e-07, 0.05], "err_F": [1.661e-06, 0.05], "err_T": [8.883e-08, 0.05]}},
+ "order_time": {
+  "_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14; ladder dt 1/128..1/2048 since TPIN 12-14 (the 1/32..1/512 ladder was pre-asymptotic: orders 1.67/1.81/1.90, rising; WFORM step-24 extended ladder 1.91-1.96); epl gatepar gp_new2 on 8b3ca552e: E 1.90/1.93/1.91; mirror theta walls for the rays too since 12-17 (CSCHECK, epl 38885 on e4eff16aa): 2.00 at every pair of E, F, T, errors 2-4x smaller, so the bounds went up to 1.95; pins: 38885",
+  "last": true,
+  "min": {
+   "order_E": 1.95,
+   "order_F": 1.95,
+   "order_T": 1.95,
+   "order2_E": 1.95,
+   "order2_F": 1.95,
+   "order2_T": 1.95
+  },
+  "max": {
+   "err_E": 4.228e-07,
+   "err_F": 1.661e-06,
+   "err_T": 8.883e-08
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the errors are upper bounds (differences of neighbouring steps, pinned to an older build: a smaller one is no fault); the orders are unchanged"
+ },
  "order_time_cells": {"_about": "tracks with crossings shorter than c dt: deck D at 64 x 16 x 16, dt 1/256, against the full store of the old light at dt 1/1024 (trk_pt2, 404cc66a8). Limits: twice the full store's own error at dt 1/256 (err_E 1.51e-5, err_F 3.63e-5, max_E 7.62e-5)",
   "max": {"err_E": 3.02e-05, "err_F": 7.26e-05, "max_E": 1.53e-04}},
  "trk_numbers": {"_about": "TrkCrossTime and TrkOldMix on the device over 2^20 sizes of light and depth: none without a number (4c6c2798d closed the reciprocals of numbers below 1.18e-38)", "equal": {"cross_time": 0, "old_mix": 0}},
- "order_time_mixed": {"_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 38885 (mirror theta walls for the rays, 12-17)",
-  "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.9, "order2_E": 1.9, "order2_F": 1.9, "order2_T": 1.9},
-  "near": {"err_E": [2.902e-06, 0.05], "err_F": [6.07e-06, 0.05], "err_T": [4.529e-07, 0.05]}},
+ "order_time_mixed": {
+  "_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 38885 (mirror theta walls for the rays, 12-17)",
+  "last": true,
+  "min": {
+   "order_E": 1.9,
+   "order_F": 1.9,
+   "order_T": 1.9,
+   "order2_E": 1.9,
+   "order2_F": 1.9,
+   "order2_T": 1.9
+  },
+  "max": {
+   "err_E": 2.902e-06,
+   "err_F": 6.07e-06,
+   "err_T": 4.529e-07
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the errors are upper bounds, as in order_time"
+ },
  "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_overlap": 0, "cs_overlap": 0}},
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, ulimit -f 2 MB) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
  "order_fref": {
@@ -489,13 +725,31 @@
    "order_E_cs": 1.9,
    "order_T_cs": 1.9,
    "order_v_cs": 1.9
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): cart starts at step 96 (its light still settles at 16), sp holds the old light at every crossing (the stretches round to whole cells at these steps); limits unchanged"
  },
  "order_time_mid": {"_about": "TIME ladder on deck D at kappa_s 0.8 (FLUXCPP k08, sp + GD rays; INTERMEDIATE regime, radial cells 1.0/0.5/0.25 optical depths; was order_thick, THICKSP 12-14), dynamic gas (hllc; kinematic advect has no IEN flux: O(dt) in T, POLESD 12-13); bounds as order_time, never loosened",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order2_E": 1.9, "order2_F": 1.9}},
- "order_thick": {"_about": "SPACE ladder in the optically THICK regime (USER 12-14: second order in space where thick): deck D at kappa_s 8 (radial cells 10/5/2.5 optical depths at nx1 32/64/128), dynamic hllc, dt 1/128 fixed; E, F_r, T >= 1.9; F_theta reported only (exact value 0: noise). THICKSP 12-14, pins: epl 36100 (E 2.26, F 2.08, T 2.20); err_E re-pinned 12-23 (USER) for the default advect_light = gas: 9.373e-04 -> 8.47e-04, tolerance kept (E 2.10, F 2.11, T 2.13)",
-  "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.9},
-  "near": {"err_E": [8.47e-04, 0.05], "err_F": [4.779e-03, 0.05], "err_T": [1.941e-04, 0.05]}},
+ "order_thick": {
+  "_about": "SPACE ladder in the optically THICK regime (USER 12-14: second order in space where thick): deck D at kappa_s 8 (radial cells 10/5/2.5 optical depths at nx1 32/64/128), dynamic hllc, dt 1/128 fixed; E, F_r, T >= 1.9; F_theta reported only (exact value 0: noise). THICKSP 12-14, pins: epl 36100 (E 2.26, F 2.08, T 2.20); err_E re-pinned 12-23 (USER) for the default advect_light = gas: 9.373e-04 -> 8.47e-04, tolerance kept (E 2.10, F 2.11, T 2.13)",
+  "last": true,
+  "min": {
+   "order_E": 1.9,
+   "order_F": 1.9,
+   "order_T": 1.9
+  },
+  "near": {
+   "err_E": [
+    0.000847,
+    0.05
+   ]
+  },
+  "max": {
+   "err_F": 0.004779,
+   "err_T": 0.0001941
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): err_F and err_T are upper bounds, as in order_time"
+ },
  "order_space_mid": {"_about": "SPACE ladder in the INTERMEDIATE regime: deck D at kappa_s 0.8 (radial cells 1.0/0.5/0.25 optical depths), as order_thick; first order acceptable outside thick gas (USER 12-14); WFORM kinematic c475a20fe: E 1.81, F 1.57, T 1.59. THICKSP 12-14; no pins yet (epl 36099 pending)",
   "last": true, "min": {"order_E": 1.0, "order_F": 1.0, "order_T": 1.0}},
  "start_given": {"_about": "AVGAUDIT 12-17 (crash found by RESTYLE on a 2:1 wedge): wb_level without a steady start", "max": {"restart_cart": 0, "restart_sp": 0, "restart_cs": 0}},
@@ -583,15 +837,28 @@
    ]
   }
  },
- "order_space": {"last": true, "min": {"order_E": 1.3, "order_v": 1.7},
-  "near": {"err_E": [0.0413, 0.05], "err_v": [0.00976, 0.05]}},
- "nlte_eps1e-1": {
+ "order_space": {
+  "last": true,
+  "min": {
+   "order_E": 1.3,
+   "order_v": 1.7
+  },
   "near": {
-   "L1": [
-    9.35e-05,
+   "err_v": [
+    0.00976,
     0.05
    ]
-  }
+  },
+  "max": {
+   "err_E": 0.0413
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): err_E is an upper bound, as in order_time (tracks .0108)"
+ },
+ "nlte_eps1e-1": {
+  "max": {
+   "L1": 9.8e-05
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): upper bound = the old reference 9.35e-5 + 5 % (a smaller error is no fault), run at ray_trk_ang .15"
  },
  "nlte_eps1e-4": {
   "near": {
@@ -630,7 +897,11 @@
   "max": {
    "dEtot": 1e-13,
    "dB": 1e-13
-  }
+  },
+  "max_float": {
+   "dB": 1.3e-11
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): float rays: the stored E keeps one rounding a step, the gas takes it up, its pressure moves the faces: 10 steps of one sign give 1.3e-11 (2.3e-13 measured; 0 with doubles, which keep 1e-13)"
  },
  "mhd_layout": {
   "equal": {
@@ -913,9 +1184,17 @@
  },
  "ray_cut_restart": {
   "_about": "a ray cut that falls to shell 0 in the first step (its redos read past the stored rays' end before e92a013e4), walks down shell by shell, rises at once: restarts across each bitwise",
-  "equal": {"drop": 0.0, "down": 0.0, "rise": 0.0, "drops": "22>0"},
-  "equal_trk": {"drops": "21>0"},
-  "min": {"moves": 2}
+  "equal": {
+   "drop": 0.0,
+   "down": 0.0,
+   "rise": 0.0,
+   "drop_to": 0
+  },
+  "min": {
+   "moves": 2,
+   "drop_from": 1
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the cut must fall from above 0 to 0; which shell it falls from (22 with the older rays) is the ray cut's"
  },
  "shell_force_cs": {
   "max": {
@@ -952,19 +1231,24 @@
  },
  "wedge_sym": {
   "_float": "float rays, the turning set carries their rounding on: fth_rot 8.1e-9 (8f4ea1606), 1.11e-8 (48cba3922); double 6.1e-9 keeps 1e-8; the fixed sets' numbers stay below 1e-8 with either",
-  "max_float": {"fth_rot": 3e-8},
+  "max_float": {
+   "fth_rot": 3e-08
+  },
   "_about": "fphi = max over the dumps of cycles 0 .. 8 (output1/dcycle = 1) of |sum F_phi| / sum |F_r| on the 20 deg (exact), 3.7 and 7.3 deg (vet_gd_wall_sym) wedges; fphi_ng = max of the net-to-gross |sum F_phi| / sum |F_phi| (independent of the F_r scale); fth, fth_ng = the same of F_theta on the theta-periodic 20 deg shell with vet_gd_theta_seam_sym (1.1e-5 before the seam image of the theta-periodic ghost rows, CleanSeamImage); fth_rot, fth_rot_ng = the same on the 30 deg theta-periodic wedge with GL 11 x 12 turning about z (EMA ring, cross-fade). The max over cycles, not the last dump: one sample swings with the solver settings. TRUNK LEVEL (11e0988d1, WEDGESTAT 12-07): fphi max 1.1e-10 (default keys), 1.6e-10 (newton_closure_budget = newton_maxnorm = false), 5.5e-9 (solver_mg_levels = 1); fth <= 3.5e-13; fth_rot <= 6.3e-10; fphi_ng <= 3.8e-8 / 6.4e-9 / 2.9e-7; fth_rot_ng <= 6.4e-9. Real breaks above the bars: the pre-41e3f6d98 C3 (TD I^n) w3.7 fphi 1.8e-8, fphi_ng 2.0e-6; C3 + hrflux_pass0_terr = 1 fth_rot 7.8e-6, fphi 4.2e-7",
   "max": {
    "fphi": 1e-08,
    "fth": 1e-08,
-   "fth_rot": 1e-08,
+   "fth_rot": 1e-08
+  },
+  "equal": {
+   "warnings": 0
+  },
+  "max_if_reported": {
    "fphi_ng": 1e-06,
    "fth_ng": 1e-06,
    "fth_rot_ng": 1e-06
   },
-  "equal": {
-   "warnings": 0
-  }
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the net-to-gross measures count only where the gross exceeds 2^-24 of the radial flux: below it the gross is itself rounding; fphi, fth decide, limits unchanged"
  },
  "floor_pay": {
   "_about": "dE from t = 0 (the initial floor energy is paid before the t = 0 output; dE0, the t = 0 -> 1 step, is reported); ekin_*: hydro/floor_from_ekin with vceil 1.2e-2 (energy, mass, L_z as conservation_sp); worst_*: the same run with hydro/floor_audit_worst prints and stays bitwise",
@@ -1147,14 +1431,22 @@
  "star_wave": {
   "_about": "distance to the answer of 1024 x 32 x 32 cells (dt 41 s), both keys, A100, 12-09. Measured on 256 x 8 x 8: L_bot 2.2e-3, L_mid 4.4e-4, L_intE 4.9e-4; 512: 1.2e-3, 8.3e-5, 1.1e-4. advect_face = mean: L_bot 9e-2; harmonic face opacity: L_mid 1.4e-3, L_intE 2.3e-3. The two forms' difference falls 3.6 and 4.2 (L_bot), 4.0 and 4.0 (L_mid, L_intE) per doubling, so the answer does not depend on the form",
   "max": {
-   "L_bot": 1e-2,
-   "L_mid": 8e-4,
-   "L_intE": 1e-3,
-   "dt": 1e-3
+   "L_bot": 0.01,
+   "L_mid": 0.0008,
+   "L_intE": 0.001,
+   "dt": 0.001
   },
   "equal": {
    "warnings": 0
-  }
+  },
+  "known": {
+   "L_intE": [
+    0.001,
+    0.00121
+   ]
+  },
+  "_known_L_intE": "the solver's depth between two centres holds the density constant in each half cell; 2.6e-4 at twice the cells",
+  "_limits_1225": "12-25 (approved by the user, relayed by main): L_intE is a known limit; .001 stays the wanted bound"
  },
  "large_step": {
   "_about": "the closed rotating scattering shell at c dt/dx ~ 200 to t = 60: the momentum a face flux gives the gas over one long step. Values of 4 x finer radial cells and of half the step: KE_r 8.0e-4, rho_min 88 to 96 (start 100). Measured on this grid: 8.09e-4, 87.4, dEgas 3.2e-4. C with the fresh start's closure redo (backward Euler's closure at t^n+1): 7.97e-4, 96.0, 2.5e-5. KE_r within 10 %, rho_min >= 75, dEgas <= about twice the measured value",
@@ -1258,22 +1550,17 @@
   "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value. 12-08 PLM-remap foot (slab): E_in 0.000523 -> 0.000528, E_out 0.00965 -> 0.01018, F_out 0.0121 -> 0.01092, FH_out 0.0119 -> 0.0110. 12-15 re-pin (FIXB) for the rotating set (the test runs vet_gd_rotate_dt auto since 46344dc27, pins kept then): ROTFIX2 92fd87ebc and its follow-ups (8c0cd6a5c, 41ff11409, 8e3c106eb, 5ad3143e4) moved E_in/E_out/F_out/FH_out from 0.000528/0.0102/0.0109/0.0110 (8da8b1172, epl 37150) to 0.000535/0.00880/0.00875/0.00884 (92fd87ebc, epl 37149) and to 0.000534/0.00924/0.01166/0.01198 on 22d3cf041 and 00b5730a8 (obs vc / u2, identical); FH_out stays under its 0.0125 bar. 12-18 re-pin (suitefix-ray): 1d1ff3196 (face_flux_share default cells -> flux, so light that crosses cell corners is no longer dropped; geo_wall pile-up 42x -> 1.1x) moved E_in/E_out/F_out/FH_out 0.000533/0.00916/0.01150/0.01184 -> 0.000535/0.00959/0.01228/0.01249 (bisected on obs float builds: 5370bf382 = 0.01150, 48cba3922 = 0.01228; 9afa5c0f3 with face_flux_share = cells = 0.011502, identical to 5370bf382; 5370bf382 with = flux = 0.012284, identical to 9afa5c0f3; nothing else in the range moves it). What changes: about 0.13 % more light leaves the box (the integral of Phi_x over y at x = 1.5 ... 3.95), and E and Phi_x on the y = 0 row are 0.2 % lower, moved to 22-45 deg. That is below the per-cell ray-effect wiggle of +-2 %, which is the same in both. The cylinder is a little less accurate on its axis; the change is kept because it conserves light. FH_out stays under its 0.0125 bar (0.012492 in float and double, obs 644365 and 644407)",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.2; Jiang 2021, ApJS 253, 49 sec. 4.6",
   "max": {
-   "FH_out": 0.0125
+   "FH_out": 0.0125,
+   "E_out": 0.0125,
+   "F_out": 0.0125
   },
   "near": {
    "E_in": [
     0.0005352,
     0.05
-   ],
-   "E_out": [
-    0.009587,
-    0.05
-   ],
-   "F_out": [
-    0.01228,
-    0.05
    ]
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): E and F outside are upper bounds at .0125, with 256 azimuths for this box: the exact light with 256 misses .0058 to .0131 (E), .0046 to .0115 (F), with 24 .043 to .150; E inside unchanged"
  },
  "line_uniform": {
   "_about": "closure_line_limit in a uniform box far from equilibrium: dE at most ten times newton_conv_max (1e-9; the whole line leaves 2e-9), the shares neither all 0 nor all 1; the share on the light's strength too gave dE 1e-2",
@@ -1284,7 +1571,11 @@
   "min": {
    "share_min": 0.05,
    "sets": 11
-  }
+  },
+  "max_float": {
+   "dE": 6e-08
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): float rays: one float rounding of E, 2^-24 (4.2e-8 measured; 8.2e-11 with doubles, which keep 1e-8)"
  },
  "idort_thermal_eq2": {
   "_about": "max |T/T_exact - 1| over the dumps (the first dump, after 5 steps of dt = 5e-4, 5 to 1e5 relaxation times each, dominates) and the total-energy drift",
@@ -1394,7 +1685,8 @@
   },
   "equal": {
    "warnings": 0
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): run with ray_trk_hold = 0: the held light's straight line over about c dt is above zero ahead of the front (Erise 1.3e-10); limits unchanged"
  },
  "advect_uniform": {
   "_about": "uniform medium at v = 0.01 c at the fixed point of the coupling (He, Wibking & Krumholz 2024 MNRAS 531 1228, arXiv:2404.08247, sec. 5.5; the IC solves it with the M1 chi(f), the scheme's VET closure differs at O(beta^2)): dT, dE = largest relative change over the run",
@@ -1416,7 +1708,11 @@
   },
   "equal": {
    "warnings": 0
-  }
+  },
+  "max_float": {
+   "sc_23": 6e-08
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): float rays: one float rounding, 2^-24 (4.2e-9 measured; 1.5e-14 with doubles, which keep 1e-12)"
  },
  "advect_pulse": {
   "_about": "advecting radiation pulse (Krumholz, Klein, McKee & Bolstad 2007 ApJ 667 626; Jiang 2021 sec. 4.4): L1 of the moving pulse shifted back by v t against the pulse at rest, per dump (Galilean invariance of the comoving diffusion); near: the last dump",
@@ -1442,13 +1738,14 @@
   },
   "near": {
    "umbra": [
-    0.005815,
-    0.05
+    0.00314,
+    0.22
    ]
   },
   "equal": {
    "warnings": 0
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the reference is the exact light (straight lines, 360 and 720 directions: .00314), its own scatter with 20 to 24 directions 22 %; before .005815, a value of the older rays"
  },
  "conservation_lean": {
   "_about": "open-x1 theta-periodic shell_sp (and the full sphere) under the run's own rays (lean by default): the radial momentum and L_z ledgers per step at round-off; dE, dM reported (open faces); fvc_E: ray_fvc (Cartesian walk) on a 16^3 wave box with open x2 walls, the HRFLUX energy books per solve at round-off",
@@ -1720,7 +2017,8 @@
   "min": {
    "shade_radial": 0.75,
    "shade_lateral": 0.75
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the exact cell means are the reference, as in geo_graze and geo_clump (the exact means score 1.245, 1.048 against the light at the centres); limits unchanged"
  },
  "geo_diffusion_cart": {
   "_about": "rays' thick diffusion limit (ray_fvc): linear-B absorbing slab, tau_cell 1/10/100/1000; booked x1 face sums, the run's -dE/dx/(3 chi) and the F rows' F/c within 3 e^-tau_b + 1e-4 of the exact -dB/dx/(3 chi) (dF_over_tol <= 1); E/B and E/J rms <= 1e-5 (geotests.diffusion_cart docstring: bath tail + float round-off)",
@@ -2138,7 +2436,8 @@
   },
   "min_if_reported": {
    "acts": 1
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): acts is not judged with tracks, as with the exact walk: 0 by construction; dE is the measure"
  },
  "geo_steady_sp": {
   "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 2.1e-3. acts (faces on the old memory diffusion branch at c E) is bound only without ray_fvc: the walk never reaches that branch, so under ray_fvc it is 0 by construction (reported as kmem, no bound; dE is the metric)",
@@ -2147,7 +2446,8 @@
   },
   "min_if_reported": {
    "acts": 1
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): acts is not judged with tracks, as with the exact walk: 0 by construction; dE is the measure"
  },
  "geo_steady_cs": {
   "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 1.7e-2. acts (faces on the old memory diffusion branch at c E) is bound only without ray_fvc: the walk never reaches that branch, so under ray_fvc it is 0 by construction (reported as kmem, no bound; dE is the metric)",
@@ -2156,7 +2456,8 @@
   },
   "min_if_reported": {
    "acts": 1
-  }
+  },
+  "_limits_1225": "12-25 (approved by the user, relayed by main): acts is not judged with tracks, as with the exact walk: 0 by construction; dE is the measure"
  },
  "geo_pulse_wedge": {
   "_about": "geo_pulse_sp's thick pulse on a periodic wedge, its limits",

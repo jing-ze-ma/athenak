@@ -468,7 +468,9 @@ def shadow(c, g, n=16, steps=32):
     sphere that it darkens most (exact E below half of that without it), E over the exact
     E; dark: the exact E there over that without it; L1 over all cells within 0.25 of the
     cold sphere.  sp: the full sphere (spf); spw: the 90 deg wedge, whose periodic walls
-    send light back into the shade."""
+    send light back into the shade.  cart: the exact E is the cell's mean (graze_ref), as
+    geo_graze and geo_clump have it: the code's E is one, and the exact means score shade
+    1.245, 1.048 against the light at the centres, which only picks the cells."""
     out, g = {}, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
@@ -481,6 +483,10 @@ def shadow(c, g, n=16, steps=32):
         ref = trace(gr, chi, s, x, PATH)
         bare = trace(gr, np.where(s > 0.5, chi, 1e-10), s, x, PATH)
         dark = (ref < 0.5*bare) & (((x - CENTRE)*e1).sum(1) > 0)
+        if g == 'cart':
+            nd = np.zeros(len(q), bool)
+            ref = graze_ref(gr, chi, s, q, dark)
+            bare = graze_ref(gr, np.where(s > 0.5, chi, 1e-10), s, q, nd)
         y = e.ravel()[q]
         out['shade_' + ax] = float((y*w)[dark].sum()/(ref*w)[dark].sum())
         out['dark_' + ax] = float((ref*w)[dark].sum()/(bare*w)[dark].sum())
@@ -938,7 +944,8 @@ def flux_trans(c, n=96):
     """from diffusion to free streaming in one static shell, chi falling as exp(-12 r):
     a cell's optical depth 100 -> 6e-4, the scale height's 800 -> 5e-3.  scat: scattering
     only, the flux given below; abs, eps01: S given, absorbed share 1 and 0.1.  Largest
-    errors over ALL shells of E, F r^2 (relative), f = P/E and F/(cE) (absolute) against
+    errors over ALL shells of E, F r^2 (relative; scat only: with S given the exact flux is
+    about 0 in the first shell, F/(cE) judges it), f = P/E and F/(cE) (absolute) against
     transfer1d.static."""
     kap, chi0 = 1.0e-9, 9600.0
     f = 1.0 + np.arange(n + 1)/n
@@ -971,6 +978,8 @@ def flux_trans(c, n=96):
             hx = 1.0e-3/rm**2
         er = {'E': np.abs(e/j - 1), 'F': np.abs(hc/hx - 1), 'f': np.abs(d11 - k/j),
               'FcE': np.abs(hc/e - hx/j)}
+        if eps > 0.0:        # (the exact flux is about 0 in shell 0, 6e-6 c E)
+            del er['F']
         for q, x in er.items():
             out['%s_%s' % (tag, q)] = float(x.max())
             out['%s_%s_at' % (tag, q)] = int(x.argmax())
@@ -1463,6 +1472,49 @@ def flux_edge(c, n=32, taus=(1000.0, 30.0), arms=('1', '3', '9', 'half')):
             for k in arms + ('ref',):
                 print(tau, q, '%-4s' % k, ' '.join('%9.2e' % y for y in
                                                    res['%s_%s' % (tau, k)][a][i-5:i+5]))
+    return out
+
+
+def flux_edge_short(c):
+    """flux_edge at chi dr = 1000 with 0.3 and 0.1 cells a step, and the same gas (opacity
+    per length, edge, distance travelled) at 0.3 cells a step on 32, 64 and 128 cells
+    against 256, all read as volume means on 32 cells: ser_E, ser_T, ser_imp, L1 over the
+    shells, order_E.  32 cells do not resolve the edge (1000 to .03 between two cells), at
+    any step, so the largest error of E in the cells beside it is no score of the step."""
+    out = flux_edge(c, taus=(1000.0,), arms=('3', '9'))
+    v, rungs, sp = 10.0, (32, 64, 128, 256), []
+    for n in rungs:
+        steps = 42*n//32
+        o = bath_keys('w60', n, 3.0, 5.0)
+        for k in ('mesh/nx2', 'mesh/nx3', 'meshblock/nx2', 'meshblock/nx3'):
+            o[k] = 16
+        o.update(TIGHT)
+        o.update({'time/nlim': steps, 'time/dt_fixed': 12.6/16.0/v/steps,
+                  'time/cfl_number': 1.0e6, 'rad_vet/c_light': 3000.0,
+                  'rad_vet/implicit_cfl': -1.0, 'rad_vet/arad': 1.0e12,
+                  'problem/gas_rho': 6700.0, 'rad_vet/kappa_p': 1000.0*16.0/6700.0,
+                  'rad_vet/kappa_s': 0.0, 'rad_vet/gas_feedback': 'true',
+                  'problem/edge_f': 0.03/1000.0, 'problem/edge_r': 3.5,
+                  'problem/gas_vr0': v, 'hydro/rsolver': 'hllc',
+                  'rad_vet/implicit_ebath_x1max': 0.0, 'output1/dcycle': steps,
+                  'output4/file_type': 'bin', 'output4/variable': 'hydro_w',
+                  'output4/bin_double': 'true', 'output4/dcycle': steps,
+                  'output4/dt': 0.0})
+        sp.append(('bath_uniform.athinput', 'ser%d' % n, o, {}))
+    res = []
+    for n, d in zip(rungs, c.runs(sp)):
+        f = 3.0 + 2.0*np.arange(n + 1)/n
+        vol = np.diff(f**3).reshape(32, -1)
+        r, u, p = shells(d, 'hydro_w', 'dens', 'velx', 'eint')
+        r, p, e, m = [(x.reshape(32, -1)*vol).sum(1)/vol.sum(1) for x in
+                      (r, p, shells(d, 'vet', 'vet_e')[0], r*(u - v))]
+        res.append((p*(2.0/3.0)/r, e, m/r))
+    w = vol.sum(1)
+    for q, name in enumerate(('T', 'E', 'imp')):
+        z = res[-1][q]
+        out['ser_' + name] = [float((np.abs(a[q] - z)*w).sum()/(np.abs(z)*w).sum())
+                              for a in res[:-1]]
+    out['order_E'] = [float(np.log2(a/b)) for a, b in zip(out['ser_E'], out['ser_E'][1:])]
     return out
 
 
@@ -2216,10 +2268,12 @@ def steady(c, g, n=12):
     with open(ds[1] + '/run.log', errors='replace') as fp:
         acts = int(re.findall(r'kmem (\d+)', fp.read())[-1])
     out = {'dE': float(np.abs(a - b).max()/b.mean())}
-    # (acts counts faces on the old memory diffusion branch at c E; under ray_fvc the
-    # walk never reaches that branch, so it is 0 by construction on every build: reported
-    # as kmem, no bound; dE is the test's metric there)
-    if str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true':
+    # (acts counts faces on the old memory diffusion branch at c E; tracks, as the exact
+    # walk (ray_fvc), never reach that branch, so it is 0 by construction: reported as
+    # kmem, no bound; dE is the test's metric there)
+    with open(ds[1] + '/run.log', errors='replace') as fp:
+        trk = 'ray_trk: ' in fp.read()
+    if trk or str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true':
         out['kmem'] = acts
     else:
         out['acts'] = acts
