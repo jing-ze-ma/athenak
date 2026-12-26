@@ -1334,7 +1334,8 @@
  "stall_retry": {
   "_about": "the passes of a step of 4 crossing times of a cell diverge: a solve the stall switch took over must not pass for settled (xt .44 when it did, 1e-5 settled), dt_retry cuts dt",
   "max": {
-   "xt": 1e-3
+   "xt": 1e-3,
+   "xt_long": 1e-2
   },
   "min": {
    "stalls": 1,

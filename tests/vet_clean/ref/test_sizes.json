@@ -395,7 +395,7 @@
   "mem_gb": 4
  },
  "stall_retry": {
-  "wall": 15,
+  "wall": 60,
   "cpus": 4,
   "mem_gb": 4
  },

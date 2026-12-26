@@ -738,6 +738,8 @@ class RadiationVet {
   // gas + radiation + ledger L_z (part 1: gas of ug or u0 alone, 2: radiation alone)
   Real LzTotal(const int part = 0, const DvceArray5D<Real> *ug = nullptr);
   bool cln_gpic = false;   // a stalled solve's passes without the gas Newton slope
+  Real cln_dgas = 0.0;    // its pass's way left for E and T, over themselves
+  Real cln_pmore = 0.0;   // and the passes that takes
   Real cln_ngnsw = 0.0;   // solves switched so far
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
   static constexpr bool cln_extrap = true;   // closure_form = extrap1 (the only form)
