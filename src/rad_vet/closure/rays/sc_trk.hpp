@@ -22,12 +22,13 @@
 //! q' = q, the time term's 1/(c dt).  Transported is D = I - Sx, so a face's net light is the sum of the exits' D.
 //!
 //! Several ranks: every rank holds the source of the whole mesh and walks its own lines
-//! (their tables and old light are here alone).  The lines are cut into ng fixed runs
-//! (leaves, ray_trk_leaves), each tallied alone; leaves are added two by two, then four by
-//! four .., on a rank and on over the ranks, so the sums are the same bits on any number
-//! of ranks (up to ng) and in any MeshBlock layout (ray_trk_leaves = 0: a leaf a rank, no
-//! second tally; another number of ranks then differs by round-off).  A rank has leaves in a row, r ng/nr on; where
-//! they are no whole branch of the tree (nr no power of two) it hands on several sums (TrkShare).
+//! (their tables and old light are here alone).  The lines are cut into ng runs (leaves),
+//! each tallied alone: one a rank (ray_trk_leaves = 0; another number of ranks then differs
+//! by round-off), or a fixed power of two of them (ray_trk_leaves), added two by two, then
+//! four by four .., on a rank and on over the ranks, so that the sums are the same bits on
+//! any number of ranks up to ng.  In any MeshBlock layout the same bits.  A rank has leaves in
+//! a row, r ng/nr on; where they are no whole branch of the tree (nr no power of two) it hands
+//! on several sums (TrkShare).
 
 #include <array>
 #include <climits>

@@ -28,7 +28,8 @@ Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
   with scattering and where the gas-radiation exchange is stiff; second order in space where the
   gas is optically thick;
 - bitwise restarts and dt retries;
-- bitwise across MPI rank counts (dumps, restart files, `hydro.hst`, `user.hst`), and across
+- the same bits on the same number of MPI ranks, round-off between different numbers (the rays' sums;
+  bitwise there too with `ray_trk_leaves = 8`, up to 8 ranks); bitwise across
   layouts of whole tiles (along x1 with `layout_tile_x1`);
 - CPU and GPU agree to round-off (not bitwise);
 - no silent fallbacks: unsupported options are FATAL, handled events print `CLEAN WARNING`;

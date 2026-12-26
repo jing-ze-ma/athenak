@@ -229,7 +229,7 @@ reason it holds, where it stops holding, and the test in `tests/vet_clean` that 
 | diffusion limit | the right diffusion coefficient at any cell optical depth (asymptotic preserving) |
 | moving media | radiation advected with the gas; comoving diffusion Galilean invariant |
 | restart, dt retry | bitwise |
-| reproducibility | bitwise across rank counts; across tile layouts with the conditions below |
+| reproducibility | bitwise across rank counts where `ray_trk_leaves` is named, else round-off; bitwise across tile layouts with the conditions below |
 | CPU / GPU | agreement to round-off, not bitwise |
 | no silent fallbacks | every change of method prints or stops the run |
 | phi mirror symmetry | exact on 3-D spherical-polar wedges (mirror-paired walls) |
@@ -595,7 +595,9 @@ Test: `restart_sp`, `restart_cs`, `dt_retry` (difference 0).
 ### Reproducibility
 
 - **Same binary, same layout:** bitwise from run to run.
-- **MPI rank count:** bitwise (dumps, restart files, `hydro.hst`, `user.hst`). With
+- **MPI rank count:** the sums over the lines are added rank by rank, so another number of ranks
+  gives round-off differences. Bitwise (dumps, restart files, `hydro.hst`, `user.hst`) on up to
+  N ranks with `ray_trk_leaves = N`, a power of two ([TRACKS.md](TRACKS.md)). With
   `<mesh>/layout_invariant = true` (default) every global, shell or history sum goes
   through an exact binned accumulator, so it does not depend on the order of its terms.
   Test: `mpi_ranks` (1 and 2 ranks), `hst_ranks` (1, 2, 4, 8 ranks on different whole-tile
@@ -1029,7 +1031,8 @@ pieces behind the kernels. The four production decks keep everything on the GPU.
 
 **Restart.** The restart file holds the lag of $I^n$ and $I^{n-1}$, $\chi$ and $S$ of those states, their
 times, the last two moment sets with their times, and the ray cut with its counters. A restarted run therefore
-takes the same single walk in its first step and continues bit for bit, on any number of ranks (`restart_sp`,
+takes the same single walk in its first step and continues bit for bit on the same number of ranks, with
+`ray_trk_leaves` named on any number up to it (`restart_sp`,
 `restart_cs`, `trk_ranks_cs`).
 
 **Keys.** `ray_trk_old`, `ray_trk_past`, `rays_td_init`, `ray_cut_*` ([KEYS.md](KEYS.md)).

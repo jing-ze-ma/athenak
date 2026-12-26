@@ -73,29 +73,30 @@ fronts such as a shock breakout.
 ## Several GPUs
 
 Every rank holds the source of the whole mesh and walks its own share of the lines from end to end. No light is
-handed from one MeshBlock to the next. At the end the ranks add up their sums, in an order that does not
-depend on the number of ranks, so the result is the same bit for bit on any number of ranks and for
-any MeshBlock layout. The price: the source of the whole mesh has to fit on each GPU, and the sums are
+handed from one MeshBlock to the next. At the end the ranks add up their sums. The
+result is the same bit for bit for any MeshBlock layout on the same number of ranks; another number of ranks
+changes it by round-off, unless `ray_trk_leaves` is named (below). The price: the source of the whole mesh has to fit on each GPU, and the sums are
 added up over all ranks at every build.
 
-The order is a tree over `ray_trk_leaves` (8) fixed runs of lines, a power of two. With more ranks than
-that the run takes the next power of two that suffices, says so in the log and writes it into its
-restart files; the results then differ by round-off from those with 8. With named leaves take 4, 8, 16 ..
-GPUs: only then do the GPUs of a node add their sums before anything crosses the network. Seconds a step on
-4, 8 and 12 H200 (24 MeshBlocks of m35, stored light): .817, .527 and .561 (16 leaves; .769 with 64), so 12
-are slower than 8.
-
-`ray_trk_leaves = 0` is one leaf a GPU, on any number of GPUs: .800, .527 and .403 s, and no second tally
-(t9l62 on 4 H200: 127 GB a card in place of 139). The same number of GPUs gives the same bits; another number
-does not. After 18 steps of an evolved t9l62, 4 against 8 GPUs: L_top differs by 1.5e-12; the cells' E,
-relative to their shell's rms, by 5e-9 rms and 7e-6 at most (the solver stops at its own tolerance, 1e-8, and
-so amplifies the round-off); gas held at the density floor by up to 9e-3 in its internal energy. A round
+`ray_trk_leaves = 0` (default) is one sum a GPU, on any number of GPUs. A step of m35 (24 MeshBlocks, stored
+light) takes .800, .527 and .403 s on 4, 8 and 12 H200, and t9l62 on 4 H200 needs 127 GB a card in place of
+139 with 8 leaves. After 18 steps of an evolved t9l62, 4 against 8 GPUs: L_top differs by 1.5e-12; the cells'
+E, relative to their shell's rms, by 5e-9 rms and 7e-6 at most (the solver stops at its own tolerance, 1e-8,
+and so amplifies the round-off); gas held at the density floor by up to 9e-3 in its internal energy. A round
 star's sideways flow grows from round-off, so its convection cells come out as other ones.
+
+`ray_trk_leaves = 8` (or another power of two) gives the same bits on every number of GPUs up to it, for tests
+and comparisons: the lines are summed in 8 fixed runs, added as a tree. With more ranks than that the run takes
+the next power of two that suffices, says so in the log and writes it into its restart files; the results then
+differ by round-off from those with 8. With named leaves take 4, 8, 16 .. GPUs: only then do the GPUs of a node
+add their sums before anything crosses the network: .817, .527 and .561 s on 4, 8 and 12 (16 leaves; .769 with
+64), so 12 are slower than 8.
 
 ## Restart
 
 The restart file holds the lag of the last two steps, by line, and the state of the gas it belongs to. Any
-number of ranks reads it back, and a restarted run goes on bit for bit. A file written before
+number of ranks reads it back. A restarted run goes on bit for bit on the same number of ranks, by round-off
+on another one (bit for bit there too with `ray_trk_leaves` named). A file written before
 `ray_trk_ang` had its default, without the key, starts without stored light, with a NOTE in the log.
 
 ## Known limits

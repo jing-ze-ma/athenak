@@ -982,7 +982,7 @@ class RadiationVet {
   std::shared_ptr<TrkData> trk;
   bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
   RayArr5D trk_cur;
-  int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
+  int trk_leaves = 0;     // runs of lines tallied alone; 0: one a rank (rays/sc_trk.hpp)
   int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
   int trk_i00 = -1, trk_low = -1;   // that of the run's first lines; the lowest one the
                           // first step's tries needed (TrkLower; in no copy)
