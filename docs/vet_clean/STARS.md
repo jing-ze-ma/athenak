@@ -221,6 +221,9 @@ outputs, and in the inner boundary: attached cells or layers, a damping layer, a
 on the grid ([SCHEME.md](SCHEME.md), sections 3 and 4). They all use the Gauss-Legendre 7 x 18 ray
 set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). The phi walls
 of the wedge are mirror-paired for any width ([KEYS.md](KEYS.md), the wedge rule).
+The decks of m35mms, bsg, m35zams and t9l62 name `newton_conv_max = 1e-8`: a step's passes end when none changes
+a cell's energy by more than this part of its budget (the code's default is 1e-9); a step takes 5 % longer than with 1e-7
+for m35mms, 0 to 9 % for the others.
 
 ## 6. The lines of light: settings for each kind of star
 

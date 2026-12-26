@@ -80,6 +80,7 @@ implicit_flux_x1min         = 2.8098291450e14
 implicit_bc_x1max           = marshak
 force_reference_work        = split
 solver_maxit                = 200                                                                        # UNISET IA9: IA9 all three 200 (FLAG: deck had 800; fresh start may need more -> see FLAGS) (was 800)
+newton_conv_max             = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
 <problem>
 star_seed_band       = n2                                                                             # [NS] seed not stated: AthenaK default n2 band seed (amplitude 1e-3)
 star_ic_eint_from_t  = true                                                                           # eint from the IC T with the code EOS

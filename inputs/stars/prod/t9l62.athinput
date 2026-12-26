@@ -80,6 +80,7 @@ arad                       = 3.2670356041e-47
 temp_unit_kelvin           = 8.1063567271e-09
 implicit_flux_x1min        = 1.5472441287e14
 solver_maxit               = 200
+newton_conv_max            = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
 time_scheme                = sdirk2
 solver_mg_levels           = 2   # the default
 wb_level_nbin              = 512   # the default

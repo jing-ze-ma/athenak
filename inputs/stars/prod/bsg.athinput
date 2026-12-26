@@ -75,6 +75,7 @@ implicit_flux_x1min         = 2.279110626602e13
 implicit_bc_x1max           = auto   # the default (marshak: ox1_bc = user)
 force_reference_work        = split
 solver_maxit                = 800
+newton_conv_max             = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
 solver_mg_levels            = 2   # the default
 wb_level_nbin               = 256   # the default
 <problem>
