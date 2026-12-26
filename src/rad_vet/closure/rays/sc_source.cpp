@@ -159,7 +159,7 @@ void RadiationVet::VetRaySourceEnd(const bool cut) {
 //! traces: a solve's start gas (SolveBegin), the stage-1 iterate's (it: u0 + DM, as
 //! CLW_BT; ClosureIterate) and the step-end gas (HrTdAccept).  A beta frozen at t^n lags
 //! the stage and accept sets by O(dt): the step first order.  Each is of the stored
-//! state, so a restart makes the same; |beta| >= 1/2 stops the run (ScPost)
+//! state, so a restart makes the same; |beta| >= 1/2 fails the solve (ScPost)
 
 void RadiationVet::VetRayBeta(const bool it) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -193,7 +193,7 @@ void RadiationVet::VetRayBeta(const bool it) {
       bv(m,c,k,j,i) = b*ic/uh(m,IDN,k,j,i);
       b2 += SQR(bv(m,c,k,j,i));
     }
-    // |beta| < 1/2 keeps Gamma^-4 bounded: else ScPost stops the run (a NaN:
+    // |beta| < 1/2 keeps Gamma^-4 bounded: else ScPost fails the solve (a NaN:
     // VetRaySource)
     if (b2 >= 0.25) {Kokkos::atomic_max(&cnt(0), b2);}
   });

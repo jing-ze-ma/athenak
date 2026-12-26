@@ -734,7 +734,7 @@ void RadiationVet::RayMoments(HistArr5D dst, const bool solve) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RaysBad
-//! \brief a ray build with values that are not finite: the solve that uses it fails
+//! \brief a ray build with values that are not finite, or gas too fast for it: its solve fails
 //! (SolveEnd: dt_retry, or the run stops); c: 1 + such a cell of this rank, 0 none
 
 void RadiationVet::RaysBad(const int c, const char *what) {
