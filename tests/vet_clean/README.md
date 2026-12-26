@@ -1,7 +1,7 @@
 # VET radiation test suite
 
 A self-contained CPU test suite for the VET radiation scheme: one command, a PASS / FAIL
-line per test. The quick subset has 41 tests, the full suite 112.
+line per test. The quick subset has 62 tests, the full suite 237.
 
 ```bash
 # build a CPU binary (into build_vettest/) and run the quick subset
