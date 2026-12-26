@@ -2861,7 +2861,7 @@ def t_ray_cut_start(c):
         'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
     d = c.run('shell_sp.athinput', 'run', dict(o, **{'rad_vet/ray_cut_now': 8}))
     log = open(os.path.join(d, 'run.log')).read()
-    neg = sum(int(v) for v in re.findall(r'mean light < 0: (\d+)', log) +
+    neg = sum(int(v) for v in re.findall(r'mean light < 0 in (\d+)', log) +
               re.findall(r'told J <= 0 in (\d+)', log))
     return dict(neg=neg, warnings=warn(d),
                 cut='%s>%s' % re.search(r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
