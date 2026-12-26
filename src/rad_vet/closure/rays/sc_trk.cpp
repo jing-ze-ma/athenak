@@ -3719,7 +3719,6 @@ std::vector<Real> RadiationVet::TrkEdgeLight(const Real q, int &top) {
   }
   std::vector<Real> I(nsh + 1, 0.0);
   for (int i = 0; i < nsh; ++i) {I[i] = s[is+i]/s[is+nsh+is+i];}
-  top = 0;
   Kokkos::parallel_reduce("trk_edge_top", Kokkos::MDRangePolicy<DevExeSpace,
                           Kokkos::Rank<4>>(DevExeSpace(), {0, id.ks, id.js, is},
                           {pmy_pack->nmb_thispack, id.ke + 1, id.je + 1, ie + 1}),
@@ -3727,6 +3726,7 @@ std::vector<Real> RadiationVet::TrkEdgeLight(const Real q, int &top) {
     const int g = i - is + nx1*row(m);
     if (1.0 - exp(-exp(v(m,0,k,j,i))*l(g)) >= q) {t = Kokkos::max(t, g + 1);}
   }, Kokkos::Max<int>(top));
+  top = std::max(top, 0);   // (no such cell: the reducer's smallest int)
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &top, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
 #endif
