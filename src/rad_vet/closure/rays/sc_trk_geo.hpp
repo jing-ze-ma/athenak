@@ -274,8 +274,9 @@ inline bool Step(const std::vector<double> &rf, double fd, int i) { auto l = [&]
 // uneven star: E .4 dJ too high).  Edges: the shells where a family starts: the ladder, and further ones so that dJ stays below q; I:
 // the mean light of the lines tangent to each shell, RadiationVet::TrkEdgeLight.  Beyond face top no cell gives such a
 // line a light of q.  From where the limb of that disc stands two ray_trk_ang above a cell's horizon (2 ang in mu, ang^2 = 8 fd) the
-// ladder keeps every fourth start: lines one ray_trk_ang apart, not half of it.  (Closer in, the one or two wide families level in a
-// cell are too few for its dark solid angle: from one ray_trk_ang on, F's error grew by half there; from two on by nothing measured)
+// ladder keeps every fourth start: lines one ray_trk_ang apart, not half of it.  THE TWO IS READ OFF A TEST, not derived: exact light
+// on t9l62's evolved gas, six draws of the lines.  At ray_trk_ang .3, from one on, F's error grew by half just outside (one or
+// two wide families level in a cell stand for its dark solid angle), from two on by nothing measured; at .2 one would do as well
 // EdgeFine: the starts e have the whole ladder below top (else something shining or dark has risen through theirs).  EdgeStep: the largest dJ of the starts e in a family
 // of more than one shell (one cannot be cut)
 inline double EdgeJ(const std::vector<double> &rf, const std::vector<double> &I, int i, int e) { return sqrt(2*log(rf[e]/rf[i]))*fabs(I[i] - I[e]); }
