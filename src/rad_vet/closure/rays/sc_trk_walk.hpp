@@ -1072,6 +1072,14 @@ template <int G> struct TrkRows {
       return sg(s).xi[0] + sg(s).xi[3];
     }
   }
+  KOKKOS_INLINE_FUNCTION float N0(const unsigned e) const {   // (n[0])
+    if constexpr (TrkStep<G>::rec) {
+      return rc(e).n[0];
+    } else {
+      const unsigned y = sx(e);
+      return ((y & 1u) ? -1.0f : 1.0f)*sg(y/2).n[0];
+    }
+  }
   KOKKOS_INLINE_FUNCTION TrkRec operator()(const unsigned e) const {
     if constexpr (TrkStep<G>::rec) {
       // (two loads of 16 bytes: a thread keeps count of few loads at a time)
@@ -1320,10 +1328,24 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   auto side = KOKKOS_LAMBDA(const int c, const int f, const int k, const bool out, Real *F) {
     Real D = 0.0, w = 0.0, h0 = 0.0, h1 = 0.0, h2 = 0.0;
     const unsigned e1 = off(ob + 6*static_cast<size_t>(c) + f + 1);
-    for (unsigned e = off(ob + 6*static_cast<size_t>(c) + f); e < e1; ++e) {
-      const TrkExit v = q.X(e - eb, k);
-      const TrkRec g = rec(e);
-      const TrkReal lw_ = rec.W(e);
+    unsigned e = off(ob + 6*static_cast<size_t>(c) + f);
+    // (asked for before their turn, as the cell's light above)
+    constexpr int la = 4;
+    TrkExit va[la+1] = {};
+    float na[la+1] = {};
+    TrkReal wa[la+1] = {};
+    auto ask = [&](const int m, const unsigned r) {
+      va[m] = q.X(r - eb, k); na[m] = rec.N0(r); wa[m] = rec.W(r);
+    };
+    for (int m = 0; m < la && e < e1; ++m) {ask(m, (e + m < e1) ? e + m : e1 - 1);}
+    #pragma unroll (2)
+    for (; e < e1; ++e) {
+      ask(la, (e + la < e1) ? e + la : e1 - 1);
+      const TrkExit v = va[0];
+      TrkRec g = rec(e);
+      g.n[0] = na[0];
+      const TrkReal lw_ = wa[0];
+      for (int m = 0; m < la; ++m) {va[m] = va[m+1]; na[m] = na[m+1]; wa[m] = wa[m+1];}
       D = Kokkos::fma(lw_, out ? v.d + (v.s - tp) : v.d, D);
       const Real wi = lw_*(v.d + v.s);
       w += wi;
