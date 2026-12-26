@@ -1416,8 +1416,7 @@ def t_dt_retry(c):
     maxdiff and redo_maxdiff take a failure of stage 1, before the build (bits again), and
     TrkRedo adds the failure at the step's end."""
     o = {'time/nlim': 16, 'time/dt_retry': 'true'}
-    trk = (str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true' and
-           str(c.keys.get('rad_vet/ray_trk_old', '3')) != '0')
+    trk = str(c.keys.get('rad_vet/ray_trk_old', '3')) != '0'   # (the light is stored)
     st1 = {'time/dt_retry_force_stage': 1} if trk else {}
     a = c.run('shell_sp.athinput', 'straight', o)
     b = c.run('shell_sp.athinput', 'retry1', dict(o, **st1, **{
@@ -5552,8 +5551,6 @@ def one(a, name, fn):
         if a.ray_float:
             ref = dict(ref, **{q: dict(ref.get(q, {}), **ref.get(q + '_float', {}))
                                for q in ('max', 'min')})
-        if str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true':
-            ref = dict(ref, equal=dict(ref.get('equal', {}), **ref.get('equal_trk', {})))
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]

@@ -1254,9 +1254,6 @@ def star_spots(c, draw=0):
         o.update(sphere_keys(q, z[:3], repr(float(z[3])), KAPPA*np.exp(z[4]),
                              repr(float(np.exp(z[5]/4)))))
         o['problem/cyl%d_rho' % q] = repr(float(np.exp(z[4])))
-    if 'rad_vet/ray_trk' in c.keys and not any(q.startswith('rad_vet/ray_trk_n') or
-                                               q == 'rad_vet/ray_trk_ang' for q in c.keys):
-        o['rad_vet/ray_trk_ang'] = 0.3                 # (thin shells: a star's angle)
     d = c.run('geo_objects.athinput', 'd%d' % draw, o)
     v, g = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
     ref = np.load(SPOTS % draw)['light'].astype(float)      # (rule, k, j, i, E Fr Ft Fp)
@@ -1396,26 +1393,21 @@ def flux_heat(c, n=64):
     """the same pulse without motion in gas that absorbs and holds 100 times the light's
     energy where it starts (LTE; the light leaks as slowly as from a star), c t = 107 at
     c dt = 285, 28 and 3 cells.  L1 of E against the run at 3 cells with the lines' time
-    term (--keys' ray_trk_old named here).  Without tracks: against its own 3 cells."""
-    trk = str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true'
+    term (--keys' ray_trk_old named here)."""
     f = 1.0 + 2.0*np.arange(n + 1)/n
     vol = (f[1:]**3 - f[:-1]**3)/3.0
     # (heavy gas, its T low by as much: the light cannot push it to v ~ c)
     chi0, rho0 = 2217.0, 66.7e4*np.exp(2.0)
     sp = []
-    for old in ((0, 3) if trk else (None,)):
+    for old in (0, 3):
         for cells, steps in ((3, 1140), (28, 122), (285, 12)):
             o = pulse_deck(chi0, chi0/rho0, n, steps, 12*285*2.0/n/steps, **{
                 'rad_vet/kappa_p': chi0/rho0, 'problem/e_out': 1.0e-2,
-                'rad_vet/arad': 1.0e16})
-            if old is not None:
-                o['rad_vet/ray_trk_old'] = old
+                'rad_vet/arad': 1.0e16, 'rad_vet/ray_trk_old': old})
             sp.append(('bath_uniform.athinput', 'o%s_%d' % (old, cells), o, {}))
     ds = c.runs(sp, 2)
     es = {q[1]: shells(d, 'vet', 'vet_e')[0] for d, q in zip(ds, sp)}
-    ref, out = es['o3_3' if trk else 'oNone_3'], {}
-    if not trk:                         # (the limits' names)
-        es = {k.replace('None', '0'): v for k, v in es.items()}
+    ref, out = es['o3_3'], {}
     for k, e in es.items():
         out['L1_' + k] = float((np.abs(e - ref)*vol).sum()/(ref*vol).sum())
         out['thin_' + k] = float((np.abs(e - ref)*vol)[n//2:].sum()/(ref*vol)[n//2:].sum())
@@ -1699,8 +1691,7 @@ def bits(c, g):
     largest difference of the dumps; finite: no NaN."""
     n, a = BITS_N[g], bits_run(c, g, 'one', {})
     out = {'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
-    book = c.keys.get('rad_vet/ray_book') == 'true'   # (sp: one MeshBlock along x1)
-    for k in {'cs': '1', 'spf': '13', 'sp': '23' if book else '123'}.get(g, '123'):
+    for k in {'cs': '1', 'spf': '13'}.get(g, '123'):
         m = n if g == 'spf' and k == '3' else n//2
         out['blocks_x' + k] = vett.compare_dirs(
             a, bits_run(c, g, 'x' + k, {'meshblock/nx' + k: m}), last_only=True)[1]
@@ -1826,15 +1817,12 @@ def layer(c, g='sp'):
     their 8 (bitwise); finite: no NaN; E_ratio: the mean of vet_e against the
     same run without layers."""
     n = BITS_N[g]
-    fvc = str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true'
-    # (ray_fvc: its tiles are the layout tile's, so lay1 takes lat's, n/4: the same walk
-    # on both layouts; ray_local n/2 as before)
     # (the interface half way along x1: sp 0.45 of 0.2 .. 0.7, cs 0.4 of 0.15 .. 0.65; the
     # slab its centre)
     x1i = {'cart': float(CENTRE[0]), 'sp': 0.45, 'cs': 0.4}[g]
     t = {'mesh/layout_tile_x1': n//4, 'mesh/layer_f': '2:1', 'mesh/layer_x1': x1i,
          'mesh/layer_rows': '1:1', 'meshblock/nx1': n//2, 'meshblock/nx2': n//2,
-         'meshblock/nx3': n//2, 'mesh/layout_tile': n//4 if fvc else n//2}
+         'meshblock/nx3': n//2, 'mesh/layout_tile': n//2}
     a = bits_run(c, g, 'lay1', dict(t, **{'rad_vet/dbg_lay_book': 'true'}))
     e = vett.last_bin(a, 'vet')['vet_e']
     out = {'finite': bool(np.all(np.isfinite(e)))}
@@ -1854,8 +1842,6 @@ def layer(c, g='sp'):
     out['restart'] = vett.compare_dirs(b, r, last_only=True)[1]
     f = bits_run(c, g, 'flat', {k: v for k, v in t.items() if 'layer' not in k})
     out['E_ratio'] = float(np.mean(e)/np.mean(vett.last_bin(f, 'vet')['vet_e']))
-    # (ray_fvc: the converging builds of cycle 0 only: a time step's one pass reads the
-    # planes one pass behind on one side of the face, its booking lags by a pass)
     out.update(lay_book(a, False))
     # convergence of the layered answer to the uniform one: L1 = sum w |E_lay - E_flat| /
     # sum w E_flat (w the cell volumes' lateral weight; the coarse layer read on the fine
@@ -1865,7 +1851,7 @@ def layer(c, g='sp'):
     def l1(nn, tg):
         tt = dict(t, **{'mesh/layout_tile_x1': nn//4, 'meshblock/nx1': nn//2,
                         'meshblock/nx2': nn//2, 'meshblock/nx3': nn//2,
-                        'mesh/layout_tile': nn//4 if fvc else nn//2})
+                        'mesh/layout_tile': nn//2})
         la = vett.last_bin(bits_run(c, g, tg + '_lay', tt, n=nn), 'vet')['vet_e']
         fl = vett.last_bin(bits_run(c, g, tg + '_flat', {k: v for k, v in tt.items()
                                                        if 'layer' not in k}, n=nn),
@@ -2269,15 +2255,8 @@ def steady(c, g, n=12):
     with open(ds[1] + '/run.log', errors='replace') as fp:
         acts = int(re.findall(r'kmem (\d+)', fp.read())[-1])
     out = {'dE': float(np.abs(a - b).max()/b.mean())}
-    # (acts counts faces on the old memory diffusion branch at c E; tracks, as the exact
-    # walk (ray_fvc), never reach that branch, so it is 0 by construction: reported as
-    # kmem, no bound; dE is the test's metric there)
-    with open(ds[1] + '/run.log', errors='replace') as fp:
-        trk = 'ray_trk: ' in fp.read()
-    if trk or str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true':
-        out['kmem'] = acts
-    else:
-        out['acts'] = acts
+    # (kmem: faces on the old memory diffusion branch at c E; the lines never reach it)
+    out['kmem'] = acts
     return out
 
 
