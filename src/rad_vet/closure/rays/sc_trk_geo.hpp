@@ -272,13 +272,15 @@ inline bool Step(const std::vector<double> &rf, double fd, int i) { auto l = [&]
 // over some shells.  Where it turns, a family w = d ln r wide takes sqrt(2 w) of a cell's directions (mu from 0 to there), and its one
 // line gives them one light: J is wrong by their product with the change of light over the family, dJ = sqrt(2 w) dI (measured on an
 // uneven star: E .4 dJ too high).  Edges: the shells where a family starts: the ladder, and further ones so that dJ stays below q; I:
-// the mean light of the lines tangent to each shell, RadiationVet::TrkEdgeLight.  Beyond 1.05 times the radius of face top, from which
-// on no cell gives such a line a light of q, the ladder keeps every fourth start: lines one ray_trk_ang apart there, not half of it.
+// the mean light of the lines tangent to each shell, RadiationVet::TrkEdgeLight.  Beyond face top no cell gives such a
+// line a light of q.  From where the limb of that disc stands two ray_trk_ang above a cell's horizon (2 ang in mu, ang^2 = 8 fd) the
+// ladder keeps every fourth start: lines one ray_trk_ang apart, not half of it.  (Closer in, the one or two wide families level in a
+// cell are too few for its dark solid angle: from one ray_trk_ang on, F's error grew by half there; from two on by nothing measured)
 // EdgeFine: the starts e have the whole ladder below top (else something shining or dark has risen through theirs).  EdgeStep: the largest dJ of the starts e in a family
 // of more than one shell (one cannot be cut)
 inline double EdgeJ(const std::vector<double> &rf, const std::vector<double> &I, int i, int e) { return sqrt(2*log(rf[e]/rf[i]))*fabs(I[i] - I[e]); }
 inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double q, int top) {
-  std::vector<int> o; const int n = rf.size() - 1; const double far = 1.05*rf[top];
+  std::vector<int> o; const int n = rf.size() - 1; const double c = 1 - 32*fd, far = c > 0 ? rf[top]/sqrt(c) : 2*rf[n];
   for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && EdgeJ(rf, I, i, e) > q) { o.push_back(i + 1); e = i + 1; } if (i == 0 || Step(rf, rf[i] < far ? fd : 4*fd, i)) { o.push_back(i); e = i; } }
   std::reverse(o.begin(), o.end()); return o; }
 inline bool EdgeFine(const std::vector<double> &rf, double fd, int top, const std::vector<int> &e) {
