@@ -3682,9 +3682,9 @@ void RadiationVet::TrkRedo(const bool save) {
 //! edge of an uneven star is wider than one column's, and its shells' mean opacity is their
 //! clumps', whose edge lies further out: the light is averaged, not the opacity.  A cell's
 //! line has the depth chi l, l the path that the typical column (the mean of ln chi) gives
-//! a line tangent to that shell
+//! a line tangent to that shell.  top: the face above which no cell has a light of q
 
-std::vector<Real> RadiationVet::TrkEdgeLight() {
+std::vector<Real> RadiationVet::TrkEdgeLight(const Real q, int &top) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const std::vector<Real> &rf = trk_rfa;
   const int is = id.is, ie = id.ie, nx1 = id.nx1, nsh = rf.size() - 1;
@@ -3719,6 +3719,17 @@ std::vector<Real> RadiationVet::TrkEdgeLight() {
   }
   std::vector<Real> I(nsh + 1, 0.0);
   for (int i = 0; i < nsh; ++i) {I[i] = s[is+i]/s[is+nsh+is+i];}
+  Kokkos::parallel_reduce("trk_edge_top", Kokkos::MDRangePolicy<DevExeSpace,
+                          Kokkos::Rank<4>>(DevExeSpace(), {0, id.ks, id.js, is},
+                          {pmy_pack->nmb_thispack, id.ke + 1, id.je + 1, ie + 1}),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &t) {
+    const int g = i - is + nx1*row(m);
+    if (1.0 - exp(-exp(v(m,0,k,j,i))*l(g)) >= q) {t = Kokkos::max(t, g + 1);}
+  }, Kokkos::Max<int>(top));
+  top = std::max(top, 0);   // (no such cell: the reducer's smallest int)
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &top, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+#endif
   return I;
 }
 
@@ -3726,24 +3737,28 @@ std::vector<Real> RadiationVet::TrkEdgeLight() {
 //! \fn void RadiationVet::TrkRimMove
 //! \brief where families of tangents start at the star's edge for the next lines (trk::Edges),
 //! from the opacity of the light now made.  Those held stay until the light changes by twice
-//! the step over one of their families: a photosphere that breathes does not draw new lines
-//! at every breath.  In the restart file: the held ones are not a function of the state
+//! the step over one of their families, or something shines or shades beyond the narrow ones:
+//! a photosphere that breathes does not draw new lines at every breath.  In the restart
+//! file: the held ones are not a function of the state
 
 void RadiationVet::TrkRimMove() {
   const std::vector<Real> &rf = trk_rfa;
-  const std::vector<double> I = TrkEdgeLight();
   constexpr Real dI = 0.0125;   // (the error of J that a family may make)
+  const Real fd = SQR(trk_ang)/8.0;
+  int top = 0;
+  const std::vector<double> I = TrkEdgeLight(dI, top);
   const Real m = trk_rimk ? trk::EdgeStep(rf, I, trk_rim) : 1.0;
-  if (trk_rimk && m <= 2.0*dI) {
+  if (trk_rimk && m <= 2.0*dI && trk::EdgeFine(rf, fd, top, trk_rim)) {
     TrkRimTell();   // (a repeated step has its own back)
     return;
   }
-  trk_rim = trk::Edges(rf, I, SQR(trk_ang)/8.0, dI);
+  trk_rim = trk::Edges(rf, I, fd, dI, top);
   trk_rimk = true;
   TrkRimTell();
   if (global_variable::my_rank == 0 && cln_verbose > 0) {
-    std::printf("CLEAN ray edge cycle %d (J of a family wrong by up to %.4f): starts%s\n",
-                pmy_pack->pmesh->ncycle, m,
+    std::printf("CLEAN ray edge cycle %d (J of a family wrong by up to %.4f, light below face "
+                "%d): starts%s\n",
+                pmy_pack->pmesh->ncycle, m, top,
                 pin_trk_->GetString("rad_vet", "ray_trk_rim_now").c_str());
     std::printf("CLEAN ray edge light, shells with .02 to .98:");
     for (size_t i = 0; i < I.size(); ++i) {

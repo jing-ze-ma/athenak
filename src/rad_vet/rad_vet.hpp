@@ -996,7 +996,7 @@ class RadiationVet {
   // (the first lines wait for the first build's opacity; a box has no tangents)
   bool TrkNoRim() const {return vgd_slab != 1 && !trk_rimk;}
   std::vector<Real> trk_rfa;
-  std::vector<Real> TrkEdgeLight();
+  std::vector<Real> TrkEdgeLight(const Real q, int &top);
   void TrkRimMove();
   void TrkRimTell();
   bool trk_put = false;   // (TrkLoad: this build's cells are kept)

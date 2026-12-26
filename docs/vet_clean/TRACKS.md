@@ -13,7 +13,11 @@ star: [STARS.md](STARS.md), section 6.
   - lines from the base: `ray_trk_nc` rings in angle times `ray_trk_npsi` azimuths start from every
     base cell (12 x 8 = 96 unless named; 192 for a red supergiant);
   - lines that miss the base, tangent to a shell above it. `ray_trk_ang` (0.3 rad) is the spacing of
-    their families and azimuths.
+    their families and azimuths. Up to somewhat beyond the star's edge the families lie half of that
+    apart. Far out, where no cell gives a line tangent to its shell a light of .0125, they lie one
+    `ray_trk_ang` apart. This starts where the star's limb stands higher above a cell's horizon than
+    the widest directions of such a family reach, one `ray_trk_ang` in mu: 1.05 times the edge's
+    radius at 0.3, 1.02 at 0.2. No key.
 - **Cartesian.** Every cell of the bottom x1 face starts the same set: Gauss-Legendre angles to x1
   times azimuths. An open side sends no light in unless a bath or a beam is set there.
 - **Weights.** Uniform, isotropic light is exact in every cell and through every face. A line's
