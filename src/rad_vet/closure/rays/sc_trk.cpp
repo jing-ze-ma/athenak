@@ -519,10 +519,12 @@ constexpr int kTrkRounds = 4096;   // (TrkTurn)
 // share t known from a pass with p more light at every end (how 1: that pass): with it the
 // rounds that light makes from end to end are summed here, without the lines, until they add
 // nothing.  how 0: t not known, one round; 2: known.  tm: no more than this can come through
-// (kTrkRounds of them do not end where next to nothing is on the way: there the light of each
-// direction is the same at all its ends but for what a round changes, d, and loses the share g
-// of itself a round, so all the rounds that are left add d/g.  g = 0: nothing decides that
-// light, it stays what it is)
+// (kTrkRounds of them do not end in a periodic box with next to nothing on the way: the light
+// of a direction is then the same at all its ends but for what a round changes, d, and loses
+// the share g of itself a round, so all the rounds that are left add d/g.  Only where the next
+// round changes it by d again, to 1e-3: light that still swings between its ends, as between
+// mirrors without opacity, has no such sum and stays what the rounds made of it, as light does
+// that loses more a round, for the next passes.  g = 0: nothing decides it, it stays)
 Real TrkTurn(TrkData &D, const bool td, const int how, const TrkReal tm, Real &p) {
   auto eo = D.eo, x = D.ei, en = D.en, mw = D.mw;
   auto ms = D.ms, md = D.md;
@@ -577,7 +579,29 @@ Real TrkTurn(TrkData &D, const bool td, const int how, const TrkReal tm, Real &p
     if (how == 0 || dm == 0.0 || (k > 1 && dm >= d0)) {break;}
     d0 = dm;
   }
-  if (k == kTrkRounds) {
+  Real dm = 0.0, dn = 0.0;   // (the largest d, and how far the next is from it)
+  if (k == kTrkRounds && D.per) {
+    Kokkos::parallel_reduce("trk_round1", all, KOKKOS_LAMBDA(const int q, Real &v) {
+      const int e = q/n3, a = q % n3;
+      TrkReal d = 0.0;
+      for (int b = 0; b < 3; ++b) {
+        const int f = ms(e,b)^1, l = ce.Lane(a, md(e,b));
+        d += mw(e,b)*(en(f,n3 + l) + en(f,2*n3 + l)*(x(f,l) - en(f,l)) - x(e,a));
+      }
+      en(e,3*n3 + a) = d;
+      v = fmax(v, fabs(d));
+    }, Kokkos::Max<Real>(dm));
+    Kokkos::parallel_reduce("trk_round2", all, KOKKOS_LAMBDA(const int q, Real &v) {
+      const int e = q/n3, a = q % n3;
+      TrkReal d = 0.0;
+      for (int b = 0; b < 3; ++b) {
+        const int f = ms(e,b)^1, l = ce.Lane(a, md(e,b));
+        d += mw(e,b)*en(f,2*n3 + l)*en(f,3*n3 + l);
+      }
+      v = fmax(v, fabs(d - en(e,3*n3 + a)));
+    }, Kokkos::Max<Real>(dn));
+  }
+  if (dm > 0.0 && dn < 1.0e-3*dm) {
     // g: what the rounds make of the share 1 - t that each way keeps, over what is left of 1
     DvceArray2D<Real> g("trk_loss", ne, 3*n3);
     for (k = 0; k <= kTrkRounds; ++k) {
@@ -599,16 +623,8 @@ Real TrkTurn(TrkData &D, const bool td, const int how, const TrkReal tm, Real &p
     }
     Kokkos::parallel_for("trk_roundz", all, KOKKOS_LAMBDA(const int q) {
       const int e = q/n3, a = q % n3;
-      TrkReal d = 0.0;
-      for (int b = 0; b < 3; ++b) {
-        const int f = ms(e,b)^1, l = ce.Lane(a, md(e,b));
-        d += mw(e,b)*(en(f,n3 + l) + en(f,2*n3 + l)*(x(f,l) - en(f,l)) - x(e,a));
-      }
       const Real w = g(e,a)/(1.0 - g(e,2*n3 + a));
-      en(e,3*n3 + a) = x(e,a) + ((w > std::numeric_limits<Real>::epsilon()) ? d/w : 0.0);
-    });
-    Kokkos::parallel_for("trk_roundw", all, KOKKOS_LAMBDA(const int q) {
-      x(q/n3,q % n3) = en(q/n3,3*n3 + q % n3);
+      if (w > std::numeric_limits<Real>::epsilon()) {x(e,a) += en(e,3*n3 + a)/w;}
     });
   }
   Real c = 0.0;
