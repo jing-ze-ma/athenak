@@ -44,6 +44,7 @@
 #include "mesh/mesh_layers.hpp"
 #include "outputs/io_wrapper.hpp"
 #include "coordinates/coordinates.hpp"
+#include "driver/dt_retry.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_kirch.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
@@ -3205,7 +3206,11 @@ DvceArray1D<float> RadiationVet::TrkLagOver() {
 // (0: every crossing).  Before the first step's dt is known a settled start holds 0, on the
 // longest ones, a local start every crossing
 int RadiationVet::TrkHoldNow() const {
-  const Real dt = pmy_pack->pmesh->dt, x = 2.0*trk_hold*c_light*dt*trk->xu;
+  // (a retried step and those of its way back, up to that step's dt again (DtRetry's episode),
+  // keep the stretches it began with: they are as short as they were, for a lag no larger, and
+  // finer ones for a few steps would hold 1/dt as much)
+  const Real dt = std::max(pmy_pack->pmesh->dt, dtretry::g_dt_ep);
+  const Real x = 2.0*trk_hold*c_light*dt*trk->xu;
   if (!(trk_hold > 0.0)) {return 0;}
   if (!(dt > 0.0) || !(x < 1.0e9)) {return vgd_tdloc ? 0 : 4*29;}
   return std::max(static_cast<int>(std::floor(4.0*std::log2(std::max(x, 1.0)))), 0);

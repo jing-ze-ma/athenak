@@ -163,6 +163,8 @@ void RegisterView(const char *name, V *p) {
   PgenStageEntries().push_back(std::move(f));
 }
 
+// the step that a retry's episode began with (<= 0: none runs)
+inline Real g_dt_ep = -1.0;
 // the run's retried steps (not the closure redos), with a restart's: user.hst dt_retry
 inline std::int64_t g_nretry = 0;
 // the run's cycles taken under a dt_retry cap below the CFL dt: user.hst dt_capped
@@ -207,7 +209,7 @@ class DtRetry {
   int poison_ = 0;
   Real fac_ = 0.5, grow_ = 2.0, grow_slow_ = 1.25;
   bool slow_ = false;    // this episode failed again: grow_slow_
-  Real ep_dt_ = -1.0;    // the episode's first failed dt (> 0 while the episode lasts)
+  Real &ep_dt_ = g_dt_ep;   // the episode's first failed dt (> 0 while the episode lasts)
   int ep_n_ = 0;         // its accepted cycles since the cap went off
   static constexpr int maxcut_ = 8;   // cuts of one cycle before the run stops
   int ngood_req_ = 0;
