@@ -1006,7 +1006,6 @@ void RhseHist(HistoryData *pdata, Mesh *pm) {
   auto ur = pmbp->pradvet->u0;
   auto vol = pmbp->pcoord->volume;
   auto &size = pmbp->pmb->mb_size;
-  const bool sph = rh_sph;
   const bool xa = rh_xa;
   const Real gam = fl.eos.gamma, ic = 1.0/pmbp->pradvet->c_light;
   // (the sums in a fixed order, repro::HistSums: rank-count and layout invariant)

@@ -1136,7 +1136,6 @@ template <int GW>
 void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int lv,
                            const bool sides) {
   constexpr int G = GW % TRK_WALL;
-  constexpr bool WALL = (GW >= TRK_WALL);
   if constexpr (GW < TRK_WALL) {
     if (D.Wall(ib)) {
       TrkBook<GW + TRK_WALL>(D, ib, top, lv, sides);

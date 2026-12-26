@@ -270,7 +270,6 @@ struct HrRow {
       // sph phi's L_z: ring, as cs)
       if (!x.cub) {   // (sph and the slab)
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
-        const int d3[3] = {c == 0, c == 1, c == 2};
         // (tg is read only where w != 0: a thick cell (w = 0) skips the face fluxes, two
         // FaceFlux calls per cell with x.bkff; the same bits)
         if (w == 0.0 || WallTarget(c, m, k, j, i, tg)) {

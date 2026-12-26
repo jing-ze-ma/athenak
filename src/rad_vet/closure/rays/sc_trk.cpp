@@ -2471,7 +2471,6 @@ void TrkNodes(TrkData &D, const bool dop) {
   auto eg = D.eg;
   auto hr = D.hr;
   const int n1 = D.n1, n3 = D.n3;
-  const bool one = (D.kd == 0), per = D.per;
   const TrkCells ce = D.ce;
   const int64_t ne = D.nge;
   const int64_t nr = D.per ? nt : static_cast<int64_t>(D.hs[std::min(D.Nodes() + 1, n1)].c0)*n3;
@@ -4807,7 +4806,6 @@ void RadiationVet::TrkTdInit() {
     trk_inb = in;
   }
   TrkData &D = *trk;
-  const int n3 = D.n3;
   const TrkCells ce = D.ce;
   const bool rf = HrTdFileFits();
   // (in a step ScSweepPost makes and names the steady light it starts from)

@@ -207,7 +207,8 @@ inline bool March(const MeshCs &M, double r0, const MeshCs::Pt &p0, int i, int j
     q[0] = 2*(sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2]) - rv)/hr; q[1] = put(j, atan2(X[0], X[2]), (k + 0.5)*w, w); q[2] = put(k, atan2(X[1], X[2]), (j + 0.5)*w, w); };
   auto way = [&](double *ue) { double z[3], y[3]; const double r = sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2]), q = 1/sqrt(X[0]*X[0] + X[2]*X[2]); for (int a = 0; a < 3; ++a) z[a] = X[a]/r;
     const double t[3] = {X[2]*q, 0, -X[0]*q}; for (int a = 0; a < 3; ++a) y[a] = z[(a+1)%3]*t[(a+2)%3] - z[(a+2)%3]*t[(a+1)%3];
-    for (int a = 0; a < 3; ++a) ue[a] = 0; for (int a = 0; a < 3; ++a) { ue[0] += z[a]*n[a]; ue[1] += t[a]*n[a]; ue[2] += y[a]*n[a]; } };   // the direction in the frame of r, xi here
+    ue[0] = ue[1] = ue[2] = 0;
+    for (int a = 0; a < 3; ++a) { ue[0] += z[a]*n[a]; ue[1] += t[a]*n[a]; ue[2] += y[a]*n[a]; } };   // the direction in the frame of r, xi here
   for (int it = 0; it < 100000; ++it) {
     const double b = X[0]*n[0] + X[1]*n[1] + X[2]*n[2], r2 = X[0]*X[0] + X[1]*X[1] + X[2]*X[2], p2 = r2 - b*b; const int F = M.F(i), nh = M.N2/F; double s = 1e300; int x = -1;
     auto cand = [&](double q, int f) { if (q < 0) q = 0; if (q < s) { s = q; x = f; } };
