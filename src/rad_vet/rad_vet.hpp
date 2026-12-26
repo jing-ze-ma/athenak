@@ -708,7 +708,7 @@ class RadiationVet {
                                // a shell
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
-  void FaceDonor(const bool first, const bool lat = true);
+  void FaceDonor(const bool first, const bool lat = true, const bool made = false);
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
