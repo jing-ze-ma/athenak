@@ -1745,8 +1745,8 @@ def trk_leaves(c, n=4):
     """tracks tallied in n leaves (ray_trk_leaves; n ranks then hold one tally each and
     take the others' parts over the batch's light): bits' run in 2 x 2 blocks on 1, 2 and
     4 ranks (r2, r4), and 4 steps on 4 ranks carried on by 1, 2 and 4 from the restart
-    file, which holds the leaves: the key is not named again (rst1, rst2, rst4).  said: the
-    log names n leaves in every run"""
+    file, which holds the leaves: the key is not named again (rst1, rst2, rst4).  more: n/2
+    leaves named, n ranks: n are taken.  said: the log names n leaves in every run"""
     m = BITS_N['sp']//2
     o = {'meshblock/nx2': m, 'meshblock/nx3': m, 'rad_vet/ray_trk': 'true'}
     q = dict(o, **{'rad_vet/ray_trk_leaves': n})
@@ -1760,6 +1760,9 @@ def trk_leaves(c, n=4):
         d['s%d' % r] = c.run('', 'rst%d' % r, {'time/nlim': 8, 'output9/dcycle': 1000},
                              restart=f, ranks=r)
         out['rst%d' % r] = vett.compare_dirs(d[1], d['s%d' % r], last_only=True)[1]
+    d['more'] = bits_run(c, 'sp', 'more', dict(o, **{'rad_vet/ray_trk_leaves': n//2}),
+                         ranks=n)
+    out['more'] = vett.compare_dirs(d[1], d['more'], last_only=True)[1]
     out['said'] = int(all(' %d leaves on ' % n in open(os.path.join(x, 'run.log')).read()
                           for x in d.values()))
     return out
