@@ -2829,7 +2829,9 @@ void TrkHold(TrkData &D, const int m) {
         v += n;
         w += n*z*z;
       }
-      v_(j) = static_cast<float>(1.0/v);
+      // (0: a stretch of no length, where a line passes from cell to cell through an edge, as
+      // a box's lines at 45 degrees do: it holds no lag)
+      v_(j) = (v > 0.0) ? static_cast<float>(1.0/v) : 0.0f;
       w_(j) = (b - s_(j) > 1 && w > 0.0) ? static_cast<float>(1.0/w) : 0.0f;
       const int ca = sg(s_(j)).c, cb = sg(b-1).c;
       q_(j) = {s_(j), b - 1, e_(j), (ca > cb) ? ca : cb, v_(j), w_(j), 0, 0.0f};
