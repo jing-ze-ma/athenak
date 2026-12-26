@@ -153,8 +153,9 @@ tests/vet_clean/run_tests.sh --exe build_tests/src/athena --quick --jobs 12
 ```
 
 Tests that need something you did not give print a `SKIP` line; the last line is `N passed, M
-failed`. Each line reads `PASS|FAIL  test  wall-time  measured
-values`; a `FAIL` line names the failed criterion after `<-` and keeps the run directory in
+failed`. Each line reads `PASS|KNOWN|PART|FAIL  test  wall-time  measured
+values`; `KNOWN` meets its limits but for a known one, `PART` left a part of the test out (its
+values read `SKIPPED`, `SKIPPED limits:` names what was not judged); a `FAIL` line names the failed criterion after `<-` and keeps the run directory in
 `vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (237 tests) runs without
 `--quick`; its star tests need `--star-exe build_star/src/athena` and are skipped
 otherwise. What each test checks:

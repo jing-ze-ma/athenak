@@ -125,7 +125,7 @@ def status(a):
     for ln in open(os.path.join(w, 'jobs.txt')):
         n, jid, cpus, tmin = ln.split()
         last[n] = (jid, int(cpus), int(tmin))   # (a resubmit replaces the earlier job)
-    sz, rows, npass, nfail, nwait = sizes(), [], 0, 0, 0
+    sz, rows, npass, npart, nfail, nwait = sizes(), [], 0, 0, 0, 0
     for n, (jid, cpus, tmin) in last.items():
         st, el, rss = sacct(jid)
         res = os.path.join(w, 'res', n + '.json')
@@ -133,11 +133,14 @@ def status(a):
         for lg in sorted(os.listdir(os.path.join(w, 'logs'))):
             if lg.startswith(n + '.' + jid + '.'):
                 for x in open(os.path.join(w, 'logs', lg), errors='replace'):
-                    if re.match(r'^(PASS|FAIL|SKIP) ', x):
+                    if re.match(r'^(PASS|KNOWN|PART|FAIL|SKIP) ', x):
                         line = x.strip()
         if line.startswith('PASS'):
             v = 'PASS'
             npass += 1
+        elif line.startswith(('KNOWN', 'PART')):   # (a known limit; a part left out)
+            v = line.split()[0]
+            npart += 1
         elif line.startswith('SKIP'):
             v = 'SKIP'
         elif line.startswith('FAIL'):
@@ -162,11 +165,12 @@ def status(a):
         print('%-7s %-24s %8s %6d s %s -c %2d peak %s  %.1f GB  %s' % (
             v, n, jid, el, 'SLOW' if el > SLOW else '    ', cpus, pk, rss,
             line[:160] if v != 'PASS' else ''))
-    redo = [r[0] for r in rows if r[2] not in ('PASS', 'FAIL', 'SKIP', 'PENDING', 'RUNNING')]
+    redo = [r[0] for r in rows if r[2] not in ('PASS', 'KNOWN', 'PART', 'FAIL', 'SKIP',
+                                             'PENDING', 'RUNNING')]
     if redo:   # (preempted, timed out, node failure: no verdict; submit them again)
         print('no verdict (resubmit with submit --only): %s' % ','.join(sorted(redo)))
-    print('%d passed, %d failed, %d pending/running, of %d; longest %d s' % (
-        npass, nfail, nwait, len(rows), max([r[3] for r in rows] or [0])))
+    print('%d passed, %d known or in part, %d failed, %d pending/running, of %d; longest %d s' % (
+        npass, npart, nfail, nwait, len(rows), max([r[3] for r in rows] or [0])))
     if a.update_sizes:
         json.dump(dict(sorted(sz.items())), open(SIZES, 'w'), indent=1)
         print('sizes written to', SIZES)

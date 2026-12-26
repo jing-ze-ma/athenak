@@ -1432,7 +1432,7 @@ def t_dt_retry(c):
               dict(o, **dict(fr, **st1, **{'time/dt_retry_force_fac': 1.0})))
     out['redo_maxdiff'] = vett.compare_dirs(a, r)[1]
     out.update(trk_redo(c, o, fr) if trk else
-               dict(redo_restored=0, redo_twin=0.0, redo_dt_err=0.0))
+               dict.fromkeys(('redo_restored', 'redo_twin', 'redo_dt_err'), SKIPPED))
     fr['time/dt_retry_force_fac'] = 0.5
     lo = dict(o, **dict(fr, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16,
                                'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16}))
@@ -5452,14 +5452,18 @@ TESTS = [  # name, function, in --quick
     for g in ('sp', 'cs')]
 
 
+# the value of a result whose part of the test this run left out: its limits are not judged
+# and the row's word is PART, not PASS
+SKIPPED = 'SKIPPED'
+
+
 def check(name, res, ref):
     """PASS / FAIL of a test's measured values against its criteria in references.json:
     {"max": {k: bound}, "min": {k: bound}, "equal": {k: value},
      "near": {k: [reference, relative tolerance]}}; "open" (still_open) is a bound of
     "min" that is not met yet: no FAIL, but a line of its own; "min_if_reported": a bound of
     "min" on a value the test reports only in some runs (none when absent),
-    "max_if_reported" the same for "max"; "equal_trk": values of "equal" with the
-    shared-track rays (rad_vet/ray_trk = true); "max_float", "min_float"
+    "max_if_reported" the same for "max" (not_judged names them); "max_float", "min_float"
     replace bounds of "max", "min" in a build that stores the rays as float (their
     round-off);
     list-valued results are checked element by element, or by their last element only
@@ -5470,6 +5474,8 @@ def check(name, res, ref):
     fails if the value is more than KNOWN_TOL worse than the present one.  known_limit
     names these: such a test prints KNOWN, not PASS."""
     ref = with_known(ref)
+    ref = {s: {k: b for k, b in v.items() if not is_skipped(res.get(k))}
+           if isinstance(v, dict) else v for s, v in ref.items()}
     bad = []
     for k, b in ref.get('max', {}).items():
         v = np.atleast_1d(res[k])
@@ -5499,6 +5505,17 @@ def check(name, res, ref):
     return bad
 
 
+def is_skipped(v):
+    return isinstance(v, str) and v == SKIPPED
+
+
+def not_judged(res, ref):
+    """the limits that were not judged: of parts left out, of values not reported"""
+    return sorted({k for s, v in ref.items() if s in ('max', 'min', 'equal', 'near') or
+                   s.endswith('_if_reported') for k in v
+                   if is_skipped(res.get(k)) or (s.endswith('_if_reported') and k not in res)})
+
+
 KNOWN_TOL = 0.05
 
 
@@ -5520,7 +5537,7 @@ def known_limit(res, ref):
     out = []
     for k, (want, now) in ref.get('known', {}).items():
         up = now > want
-        if k in res and not (res[k] <= want if up else res[k] >= want):
+        if k in res and not is_skipped(res[k]) and not (res[k] <= want if up else res[k] >= want):
             out.append('%s %s, wanted %s %g, known %g: %s' % (
                 k, fmt(res[k]), '<=' if up else '>=', want, now, ref['_known_' + k]))
     return out
@@ -5531,7 +5548,8 @@ def still_open(res, ref):
     element >= bound) and does not yet; when it does, the bound belongs in "min"."""
     return ['%s %s, bound %g: %s' % (
         k, fmt(res[k]), b, 'MET, move it to "min"' if np.all(np.atleast_1d(res[k]) >= b)
-        else 'not met yet') for k, b in ref.get('open', {}).items() if k in res]
+        else 'not met yet') for k, b in ref.get('open', {}).items()
+        if k in res and not is_skipped(res[k])]
 
 
 def fmt(v):
@@ -5627,23 +5645,27 @@ def main():
     a.ray_float = built_with(a, r'Rays of rad_vet stored as:\s*float')
     print('clean VET test suite: %d tests, %s, %d at a time x %d threads, binary %s' % (
         len(sel), 'quick' if a.quick else 'full', a.jobs, a.threads, a.exe))
-    t0, rows, nk = time.time(), [], 0
+    t0, rows, nk, npart = time.time(), [], 0, 0
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         futs = [ex.submit(one, a, n, f) for n, f, _ in sel]
         for f in cf.as_completed(futs):
             name, res, bad, wall = f.result()
             rows.append((name, res, bad, wall))
             known = [] if bad else known_limit(res, REF.get(name, {}))
-            nk += bool(known)
-            print('%-4s %-16s %6.0f s  %s%s' % (
-                'FAIL' if bad else 'KNOWN' if known else 'PASS', name, wall,
+            part = not bad and any(is_skipped(v) for v in res.values())
+            nk += bool(known) and not part
+            npart += part
+            left = not_judged(res, REF.get(name, {}))
+            print('%-4s %-16s %6.0f s  %s%s%s' % (
+                'FAIL' if bad else 'PART' if part else 'KNOWN' if known else 'PASS', name, wall,
                 ' '.join('%s %s' % (k, fmt(v)) for k, v in res.items()),
+                '  SKIPPED limits: ' + ' '.join(left) if left else '',
                 ('  <- ' + '; '.join(bad or known)) if bad or known else ''), flush=True)
             for o in still_open(res, REF.get(name, {})):
                 print('OPEN %-16s %s' % (name, o), flush=True)
     nf = sum(1 for r in rows if r[2])
-    print('%d passed, %d at a known limit, %d failed, %.0f s' % (
-        len(rows) - nf - nk, nk, nf, time.time() - t0))
+    print('%d passed, %d at a known limit, %d checked in part, %d failed, %.0f s' % (
+        len(rows) - nf - nk - npart, nk, npart, nf, time.time() - t0))
     if a.record:
         json.dump({r[0]: dict(r[1], wall=r[3])
                   for r in rows}, open(a.record, 'w'), indent=1)
