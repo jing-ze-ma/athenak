@@ -4058,25 +4058,35 @@ def t_idort_shadow_gl(c):
 
 
 def t_idort_cylinder(c):
-    """homogeneous emitting cylinder: E inside and outside, the energy flux Phi_x
-    (vet_phi1) and the face momentum F_x (vet_f1, FH_out) outside, along y = 0 against the
-    exact transport solution (ref/idort_cylinder_exact.npz, x > 0).  Rotation on, as
-    production (vet_gd_rotate_dt auto); the fixed set is ~20 % off (E_out 0.0122 vs
-    0.0102)."""
-    # (256 azimuths, a setting of this box: the exact light itself with 24 misses E outside
-    # by .043 to .150, with 192 by .0071 to .0168, with 256 by .0058 to .0131; 6 polar
-    # angles, as .3 gives)
-    d = c.run('idort_cylinder.athinput', 'run', {
-        'rad_vet/ray_trk_nc': 6, 'rad_vet/ray_trk_npsi': 256})
-    m, (x1, x2, _) = vett.last_bin(d, 'vet'), vett.cell_centres(d)
-    cl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
-               ['rad_vet']['c_light'])
-    ex = np.load(os.path.join(HERE, 'ref', 'idort_cylinder_exact.npz'))
-    j, s = np.argsort(np.abs(x2))[:2], x1 > 0          # the two rows next to y = 0
-    E, F, H = (m[v][0][j].mean(axis=0)[s] for v in ('vet_e', 'vet_phi1', 'vet_f1'))
-    i, o = ex['x'] < 1.0, ex['x'] > 1.05
-    return dict(E_in=l1(E[i], ex['E'][i]), E_out=l1(E[o], ex['E'][o]),
-                F_out=l1(F[o]/cl, ex['F'][o]), FH_out=l1(H[o]/cl, ex['F'][o]))
+    """homogeneous emitting cylinder: E, the energy flux (vet_phi1, 2: F_out) and the face
+    momentum (vet_f1, 2: FH_out) in 400 cells outside, against the exact light of the test's
+    own cells with all periodic neighbours (ref/idort_cylinder_cells.npz,
+    make_cylinder_ref.py), relative L1, the fluxes as vectors.  (The round disc's light,
+    the reference until 12-25, is 1.3 % fainter than that of the cells that make it here:
+    perfect light missed it by .020.)  E_in: E along y = 0 inside, against the disc's
+    (ref/idort_cylinder_exact.npz).
+    THE LINES ARE FINER HERE THAN IN THE STARS: 32 polar angles x 256 azimuths, a setting of
+    this test.  _dflt: the same at the lines ray_trk_ang gives by default (6 x 24, as the
+    stars have them), reported without a limit: what so few directions miss far from a
+    small body."""
+    out, z = {}, np.load(os.path.join(HERE, 'ref', 'idort_cylinder_cells.npz'))
+    runs = c.runs([('idort_cylinder.athinput', 'run', {
+        'rad_vet/ray_trk_nc': 32, 'rad_vet/ray_trk_npsi': 256}, {}),
+                   ('idort_cylinder.athinput', 'dflt', {}, {})])
+    for tag, d in zip(('', '_dflt'), runs):
+        m, (x1, x2, _) = vett.last_bin(d, 'vet'), vett.cell_centres(d)
+        cl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
+                   ['rad_vet']['c_light'])
+        ex = np.load(os.path.join(HERE, 'ref', 'idort_cylinder_exact.npz'))
+        j, s = np.argsort(np.abs(x2))[:2], x1 > 0          # the two rows next to y = 0
+        i = ex['x'] < 1.0
+        out['E_in' + tag] = l1(m['vet_e'][0][j].mean(axis=0)[s][i], ex['E'][i])
+        q = (z['j'], z['i'])
+        out['E_out' + tag] = l1(m['vet_e'][0][q], z['E'])
+        for k, v in (('F_out', 'vet_phi'), ('FH_out', 'vet_f')):
+            e = [m[v + a][0][q]/cl - z['F' + b] for a, b in (('1', 'x'), ('2', 'y'))]
+            out[k + tag] = float(np.hypot(*e).sum()/np.hypot(z['Fx'], z['Fy']).sum())
+    return out
 
 
 def t_idort_radshock(c, m, deck='idort_radshock_m%s.athinput'):

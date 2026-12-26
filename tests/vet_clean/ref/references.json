@@ -1577,7 +1577,7 @@
     0.05
    ]
   },
-  "_limits_1225": "12-25 (approved by the user, relayed by main): E and F outside are upper bounds at .0125, with 256 azimuths for this box: the exact light with 256 misses .0058 to .0131 (E), .0046 to .0115 (F), with 24 .043 to .150; E inside unchanged"
+  "_limits_1225": "12-26 (approved by the user, relayed by main): E and both flux vectors in 400 cells outside against the exact light of the test's own cells with all neighbours (before: along y = 0 against the round disc, which perfect light through these cells misses by .020), limits .0125 kept, 32 x 256 lines in this test; _dflt: the default lines, no limit. _about's numbers outside are against the disc. E inside unchanged"
  },
  "line_uniform": {
   "_about": "closure_line_limit in a uniform box far from equilibrium: dE at most ten times newton_conv_max (1e-9; the whole line leaves 2e-9), the shares neither all 0 nor all 1; the share on the light's strength too gave dE 1e-2",
