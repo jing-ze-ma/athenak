@@ -471,7 +471,8 @@ Real TrkTurn(TrkData &D, const bool td, const int how, Real &p) {
       en(e,n3 + a) = y;
       if (how == 0) {en(e,2*n3 + a) = 0.0;}
     }
-    v = fmax(v, fabs(en(e,n3 + a)));
+    // (the light is known to the round-off of its steady part, though it may be far below that)
+    v = fmax(v, fmax(fabs(en(e,n3 + a)), fabs(eo(e^1,a))));
   }, Kokkos::Max<Real>(vm));
   const Real s = (vm > 0.0) ? 1.0/vm : 0.0;
   Real d0 = 0.0;
