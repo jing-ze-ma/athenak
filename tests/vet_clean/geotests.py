@@ -1480,7 +1480,7 @@ def flux_edge_short(c):
     per length, edge, distance travelled) at 0.3 cells a step on 32, 64 and 128 cells
     against 256, all read as volume means on 32 cells: ser_E, ser_T, ser_imp, L1 over the
     shells, order_E.  32 cells do not resolve the edge (1000 to .03 between two cells), at
-    any step, so the largest error of E in the cells beside it is no score of the step."""
+    any step, so the largest error of E in the cells beside it (t1000_3_Emax) is a known limit."""
     out = flux_edge(c, taus=(1000.0,), arms=('3', '9'))
     v, rungs, sp = 10.0, (32, 64, 128, 256), []
     for n in rungs:

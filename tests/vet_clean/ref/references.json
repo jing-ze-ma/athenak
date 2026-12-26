@@ -418,10 +418,18 @@
    "t1000_9_Emax": 0.2,
    "ser_T": 0.02,
    "ser_E": 0.05,
-   "ser_imp": 0.1
+   "ser_imp": 0.1,
+   "t1000_3_Emax": 0.2
   },
-  "_limits_1225": "12-25 (approved by the user, relayed by main): the largest E error beside the edge is out: 32 cells do not resolve the edge at any step; the series 32, 64, 128 against 256 cells judges it (ser_*, the limits of T, E, imp on 128 cells)",
-  "last": true
+  "_limits_1225": "12-25 (approved by the user, relayed by main): the series 32, 64, 128 against 256 cells (ser_*: the limits of T, E, imp on 128 cells); the largest E error beside the edge on 32 cells is a known limit, .2 stays the wanted bound",
+  "last": true,
+  "known": {
+   "t1000_3_Emax": [
+    0.2,
+    0.285
+   ]
+  },
+  "_known_t1000_3_Emax": "the pulse beside the edge is one cell wide on 32 cells: not resolved, at any step"
  },
   "flux_flash": {"_about": "light-travel delay of a flash, limits written before any run (12-22)", "max": {"half": 1.5, "energy": 0.01}, "min": {"dark": 1}},
   "star_spots": {
