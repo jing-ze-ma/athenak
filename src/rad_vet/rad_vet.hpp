@@ -1017,6 +1017,7 @@ class RadiationVet {
   std::vector<TrkLagOf> trk_lags;
   const void *trk_np = nullptr;   // (the state whose lag, of a restart file, has no parts)
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
+  DvceArray1D<float> TrkLagMem(const size_t n) const;
   DvceArray1D<float> TrkLagOver();
   int TrkHoldNow() const;
   void TrkHoldTo(const int m);
