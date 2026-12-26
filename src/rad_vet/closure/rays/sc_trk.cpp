@@ -2333,7 +2333,8 @@ static DvceArray1D<float> TrkRises(TrkData &D, const int64_t n) {
 //! times the longest way that a line can have in the shells, in and out: over all of them less
 //! than ray_cut_err, the error the ray cut leaves at the thick end, for every line.  Of the rows
 //! of shells for which this holds, the longest.  Left out: chi l squared, and the digits of the
-//! sums themselves
+//! sums themselves.  One cell is enough to show that a shell is not in such a row: some cells of
+//! each first, then all those of the shells that are left
 
 void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose) {
   if (D.kd == 0 || D.per || D.mir[1]) {return;}
@@ -2349,13 +2350,20 @@ void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose) {
   const int64_t ne = D.nge;
   const bool td = (rt.size() > 0);
   const int ns = (!td || D.qr == 0.0) ? 1 : ((D.wv != 0.0 && !D.one) ? 3 : 2);
+  // (not the first shell walked: a line that starts there has S's slope over the cell's depth)
+  const int lo = std::max(D.ic, 0) + 1;
   // (r: of what changes the light along a line; b: of what the cell's own tally takes off.
-  // Every rank has all cells: each looks at its part of them)
-  const int64_t nt = static_cast<int64_t>(D.nc)*n3;
+  // Every rank has all cells: each looks at its part of the slots so, every st-th cell)
   Kokkos::View<Real *[2], DevMemSpace> top("trk_thin", D.nc);
+  DvceArray1D<int> so("trk_slots", D.nc);
+  auto hso = Kokkos::create_mirror_view(so);
+  auto look = [&](const int64_t nso, const int st) {
+  Kokkos::deep_copy(DevExeSpace(), so, hso);
+  const int64_t c0 = nso*n3/st*D.me/D.nr, c1 = nso*n3/st*(D.me + 1)/D.nr;
   Kokkos::parallel_for("trk_thin", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(nt*D.me/D.nr, nt*(D.me + 1)/D.nr),
-  KOKKOS_LAMBDA(const int64_t t) {
+                       Kokkos::IndexType<int64_t>>(c0, c1),
+  KOKKOS_LAMBDA(const int64_t w_) {
+    const int64_t t = static_cast<int64_t>(so(w_*st/n3))*n3 + w_*st % n3;
     const TrkPos p = sh.Pos(t);
     if (ce.Off(p)) {return;}
     auto hold = [&](const int64_t c, const int q) {
@@ -2413,7 +2421,7 @@ void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose) {
     if (m0 > top(c,0)) {Kokkos::atomic_max(&top(c,0), m0);}
     if (m1 > top(c,1)) {Kokkos::atomic_max(&top(c,1), m1);}
   });
-  const auto b = Kokkos::create_mirror_view_and_copy(HostMemSpace(), top);
+  };
   // The longest way in shell k of a line whose nearest place to the centre lies in shell j <= k: a
   // line that touches shell j's high face (k > j), its low one (k = j).  A box: the flattest line's
   const bool box = (ce.g == TRK_CART);
@@ -2426,19 +2434,29 @@ void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose) {
   };
   // (ray_cut_err = 0: no cut there either)
   const Real eps = std::max(err, 0.5*std::numeric_limits<float>::epsilon());
-  // (not the first shell walked: a line that starts there has S's slope over the cell's depth)
-  const int lo = std::max(D.ic, 0) + 1;
   std::vector<Real> s(n1, 0.0), x(2*n1, 0.0);
   Real *y = x.data() + n1;
-  for (int i = lo; i < n1; ++i) {
-    for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {
-      x[i] = std::max(x[i], b(c,0));
-      y[i] = std::max(y[i], b(c,1));
+  auto b = Kokkos::create_mirror_view(top);
+  for (const int st : {61, 1}) {
+    int64_t n = 0;
+    for (int i = lo; i < n1; ++i) {   // (fits below: false for it whatever the others show)
+      const Real l = way(i, i);
+      if (!(y[i]*l < eps) || x[i]*l > 1.000001*eps) {continue;}
+      for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {hso(n++) = c;}
     }
-  }
+    if (n == 0) {break;}
+    look(n, st);
+    Kokkos::deep_copy(b, top);
+    for (int i = lo; i < n1; ++i) {
+      for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {
+        x[i] = std::max(x[i], b(c,0));
+        y[i] = std::max(y[i], b(c,1));
+      }
+    }
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, x.data(), 2*n1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, x.data(), 2*n1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
 #endif
+  }
   // the most shells in a row [it, iz): for every end z how far down, a, the lines' sums s of
   // [a, z) stay below it
   auto fits = [&](const int i) {
@@ -2586,9 +2604,10 @@ struct TrkPast {
 //! \brief old light: the shared values (TrkNodes) of the cells of the shells [i0,
 //! i1), from D.nw0 on, and what they are above those of the two past states, each of its own E,
 //! dS/dE and chi (TrkRate) by the same rule: 0 to the last bit in a cell that has not changed
-//! and whose neighbours have not
+//! and whose neighbours have not.  all: each rank those of its part of the slots, then every
+//! rank has them all (a card makes them slower than the others' reach it)
 
-void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
+void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1, const bool all) {
   constexpr int nv = TRK_NTD;
   D.nws = nv;
   const TrkSharer sh(D);
@@ -2615,8 +2634,12 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
       for (int d = 0; d < 3; ++d) {us(3*((t - r0)*ns + q) + d) = u[d];}
     }
   });
+  std::vector<int64_t> o_;   // (the ranks' slots)
+  const int64_t s0 = D.hs[i0].c0, s1 = D.hs[i1].c0;
+  for (int r = 0; r <= D.nr; ++r) {o_.push_back(s0 + (s1 - s0)*r/D.nr);}
   Kokkos::parallel_for("trk_nodes_td", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(D.hs[i0].c0*n, D.hs[i1].c0*n),
+                       Kokkos::IndexType<int64_t>>((all ? o_[D.me] : s0)*n,
+                                                   (all ? o_[D.me+1] : s1)*n),
   KOKKOS_LAMBDA(const int64_t t) {
     const TrkPos p = sh.Pos(t);
     const int64_t o = ((t - w0)/n*nv)*n + t % n;   // (a slot's lanes side by side)
@@ -2660,6 +2683,9 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
       }
     }
   });
+  if (!all) {return;}
+  for (int64_t &r : o_) {r = (r*n - w0)*nv;}
+  TrkAll(nw, o_, D);
 }
 
 //----------------------------------------------------------------------------------------
@@ -2668,26 +2694,55 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
 //! for S at their face), in the end of the store of the batch's light (TrkRanges leaves room;
 //! what goes between the ranks lies elsewhere).  The next batch keeps those of its own shells.
 //! Every pair of leaves and both ways ask for the same shells again: where all of them fit
-//! (TrkRanges: D.nt) they are made once a pass
+//! (TrkRanges: D.nt) they are made once a pass, those below the thin shells and those above
+//! them one after the other, by all ranks together if each makes them so (a pass has no other
+//! exchange before its end)
 
 void TrkWindow(TrkData &D, const bool dop, const int ib) {
-  int i0 = D.rg[ib].w0, i1 = D.rg[ib].w1;
+  const TrkRange &g = D.rg[ib];
   const bool all = (D.nt.size() > 0);
-  if (D.rg[ib].thin) {   // (its light may lie where the last window was)
+  const int b1 = D.Below(), a0 = D.Above(), n1 = D.n1;
+  const bool made = all && D.wi[0] == D.nti && D.wi[1] == b1;
+  if (ib == 0) {
+    bool any = false;
+    for (const TrkRange &r : D.rg) {any = any || !r.thin;}
+    int j = (all && any && !made);
+#if MPI_PARALLEL_ENABLED
+    if (D.nr > 1 && D.kd != 0) {
+      MPI_Allreduce(MPI_IN_PLACE, &j, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+    }
+#endif
+    D.join = (j == 1 && D.nr > 1 && D.kd != 0);
+  }
+  if (g.thin) {   // (its light may lie where the last window was)
     if (!all) {D.wi[0] = D.wi[1] = -1;}
     return;
   }
-  if (all) {i0 = D.nti; i1 = D.Nodes();}
-  if (D.wi[0] == i0 && D.wi[1] == i1) {return;}
-  const int64_t n = static_cast<int64_t>(D.hs[i1].c0 - D.hs[i0].c0)*D.n3*TRK_NTD;
+  const int64_t n3 = D.n3;
   if (all) {
+    const int64_t c = D.hs[D.nti].c0, cu = D.hs[a0].c0 - (D.hs[b1].c0 - c);
     D.nw = D.nt;
-  } else {
-    const int64_t at = D.nq*static_cast<int64_t>(sizeof(Real)/sizeof(float)) - n;
-    D.nw = DvceArray1D<float>(reinterpret_cast<float *>(D.q.data()) + at, n);
+    D.nws = TRK_NTD;
+    if (!made) {
+      D.nw0 = c*n3;
+      TrkNodesOf(D, dop, D.nti, b1, D.join);
+      if (a0 < n1) {
+        D.nw0 = cu*n3;
+        TrkNodesOf(D, dop, a0, n1, D.join);
+      }
+      D.wi[0] = D.nti;
+      D.wi[1] = b1;
+    }
+    D.nw0 = ((g.i0 >= a0) ? cu : c)*n3;
+    return;
   }
-  D.nw0 = static_cast<int64_t>(D.hs[i0].c0)*D.n3;
-  TrkNodesOf(D, dop, i0, i1);
+  const int i0 = g.w0, i1 = g.w1;
+  if (D.wi[0] == i0 && D.wi[1] == i1) {return;}
+  const int64_t n = static_cast<int64_t>(D.hs[i1].c0 - D.hs[i0].c0)*n3*TRK_NTD;
+  const int64_t at = D.nq*static_cast<int64_t>(sizeof(Real)/sizeof(float)) - n;
+  D.nw = DvceArray1D<float>(reinterpret_cast<float *>(D.q.data()) + at, n);
+  D.nw0 = static_cast<int64_t>(D.hs[i0].c0)*n3;
+  TrkNodesOf(D, dop, i0, i1, false);
   D.wi[0] = i0;
   D.wi[1] = i1;
 }
@@ -2916,7 +2971,8 @@ void TrkHold(TrkData &D, const int m) {
 
 // (their floats)
 static int64_t TrkAllNodes(const TrkData &D, const int i0) {
-  return static_cast<int64_t>(D.hs[std::max(D.Nodes(), i0)].c0 - D.hs[i0].c0)*D.n3*TRK_NTD;
+  return static_cast<int64_t>(D.hs[std::max(D.Below(), i0)].c0 - D.hs[i0].c0 +
+                              D.hs[D.n1].c0 - D.hs[D.Above()].c0)*D.n3*TRK_NTD;
 }
 
 void TrkRanges(TrkData &D) {

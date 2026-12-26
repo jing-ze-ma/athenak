@@ -834,6 +834,9 @@ struct TrkData {
                                     // values (TrkEmpty)
   // (the end of the shells that need them)
   int Nodes() const {return (it < n1 && iz >= n1) ? it + 1 : n1;}
+  // (with old light: [.., Below) and [Above, n1), one shell more than need them on either side)
+  int Above() const {return (it < n1 && iz < n1 && iz - it > 2) ? iz - 1 : n1;}
+  int Below() const {return (Above() < n1) ? it + 1 : Nodes();}
   bool Wall(const int ib) const {return wall && !rg[ib].thin;}   // (batch ib reads them)
   double ev = 0.0;            // the lines' worst volume error of a cell row
   std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
@@ -909,6 +912,7 @@ struct TrkData {
   int64_t nw0 = 0;
   int nws = TRK_NW;                  // (or TRK_NTD)
   int wi[2] = {-1, -1};
+  bool join = false;                 // (all ranks make them together in this pass)
   // the store: nqb Reals from q on, the light, from nqs (TrkReals) on the mean S; or with all
   // cells' values from shell nti on (nt, made once a pass) at its end (TrkRanges)
   int64_t nqb = 0, nqs = 0;
@@ -976,7 +980,8 @@ void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkEmpty(TrkData &D, const bool dop, const Real err, const int verbose);   // (cs, gd, eg, rt -> it)
 void TrkNodes(TrkData &D, const bool dop);  // (cs, eg -> nw, dp)
-void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1);   // (td: co, rt, eg)
+void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1,
+                const bool all = false);   // (td: co, rt, eg)
 void TrkWindow(TrkData &D, const bool dop, const int ib);
 void TrkNodesCount(const TrkData &D);
 void TrkShellSet(TrkData &D);
