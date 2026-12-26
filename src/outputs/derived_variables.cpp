@@ -36,6 +36,18 @@
 #include "utils/current.hpp"
 
 //----------------------------------------------------------------------------------------
+//! \struct CsCell
+//! \brief what RayFlux and CsFrame read of the solver's arguments: the cubed sphere's
+//! geometry (cub: it is one)
+
+template <typename G>
+struct CsCell {
+  bool cub;
+  G g;
+  DvceArray2D<Real> x1v;
+};
+
+//----------------------------------------------------------------------------------------
 // BaseTypeOutput::ComputeDerivedVariable()
 
 void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
@@ -1292,27 +1304,49 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     });
     i_dv += 1;
   }
-  // vet_vsc: J and F/c of the vet_sc formal solution
+  // vet_vsc: J and F/c of the light the step's solves read.  A Cartesian mesh: the formal
+  // solution's own (vet_cell).  sp, cs: the closure's (cln_s), J (CLN_JR) and J (h+ + h-)
+  // as the solver makes a flux of them (RayFlux), in the frame of vet_f1..3.  0 in a dump
+  // before the first build (cycle 0)
   if (name.compare("vet_vsc") == 0) {
     if (derived_var.extent(4) <= 1)
       Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
     auto dv = derived_var;
-    if (pm->pmb_pack->pradvet->vet_cellz) {   // (made only for the outputs that read it)
+    auto prm = pm->pmb_pack->pradvet;
+    if (prm->vet_cellz) {   // (made only for the outputs that read it)
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << ": vet_cell was not made for this output" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    auto vc_ = pm->pmb_pack->pradvet->vet_cell;
-    const bool hv = pm->pmb_pack->pradvet->vet_sc && (vc_.extent_int(0) >= nmb);
-    auto csj = pm->pmb_pack->pradvet->cln_s;
-    const bool sphj = pm->use_spherical_polar && csj.extent_int(1) > radvet::CLN_JR;
+    auto vc_ = prm->vet_cell;
+    const bool hv = prm->vet_sc && (vc_.extent_int(0) >= nmb);
+    auto csj = prm->cln_s;
+    const bool crv = (pm->use_spherical_polar || prm->cs_geom) &&
+                     csj.extent_int(0) >= nmb && csj.extent_int(1) > radvet::CLN_JR;
+    const CsCell<decltype(prm->cln_gn)> x{crv && prm->cs_geom, prm->cln_gn,
+                                          pm->pmb_pack->pcoord->x1v};
     par_for("vet_vsc_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      for (int c = 0; c < 4; ++c) {
-        dv(m,i_dv+c,k,j,i) = (sphj && c == 0) ? csj(m,radvet::CLN_JR,k,j,i) :
-                             (hv ? vc_(m,radvet::VETRAY_J+((c == 0) ? 0 : (6 + c)),k,j,i)
-                                : 0.0);
+      Real y[4] = {0.0, 0.0, 0.0, 0.0};
+      if (crv) {
+        Real s[3], h[3];
+        for (int a = 0; a < 3; ++a) {
+          s[a] = csj(m,radvet::CLN_HP+a,k,j,i) + csj(m,radvet::CLN_HM+a,k,j,i);
+        }
+        radvet::RayFlux(x, m, k, j, i, s, h);
+        if (x.cub) {   // (Cartesian: to the cell's own frame)
+          Real q[3][3];
+          radvet::CsFrame(x, m, k, j, i, q);
+          for (int a = 0; a < 3; ++a) {s[a] = q[a][0]*h[0] + q[a][1]*h[1] + q[a][2]*h[2];}
+          for (int a = 0; a < 3; ++a) {h[a] = s[a];}
+        }
+        y[0] = csj(m,radvet::CLN_JR,k,j,i);
+        for (int a = 0; a < 3; ++a) {y[1+a] = y[0]*h[a];}
+      } else if (hv) {
+        y[0] = vc_(m,radvet::VETRAY_J,k,j,i);
+        for (int a = 0; a < 3; ++a) {y[1+a] = vc_(m,radvet::VETRAY_J+7+a,k,j,i);}
       }
+      for (int c = 0; c < 4; ++c) {dv(m,i_dv+c,k,j,i) = y[c];}
     });
     i_dv += 4;
   }

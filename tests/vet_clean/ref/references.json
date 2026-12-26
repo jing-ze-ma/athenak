@@ -2799,6 +2799,21 @@
   "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 64 cells, 48 steps: bitwise",
   "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
  },
+ "geo_light_cart": {
+  "_about": "vet_vsc's J and flux against the closure the solver reads: round-off; F_H is reported, not judged",
+  "max": {"J": 1e-12, "H": 1e-12},
+  "min": {"lit": 100, "H_max": 0.01}
+ },
+ "geo_light_sp": {
+  "_about": "vet_vsc's J and flux against the closure the solver reads: round-off; F_H is reported, not judged",
+  "max": {"J": 1e-12, "H": 1e-12},
+  "min": {"lit": 100, "H_max": 0.01}
+ },
+ "geo_light_cs": {
+  "_about": "vet_vsc's J and flux against the closure the solver reads: round-off; F_H is reported, not judged",
+  "max": {"J": 1e-12, "H": 1e-12},
+  "min": {"lit": 100, "H_max": 0.01}
+ },
  "geo_noise_cs": {
   "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 32 cells, 48 steps: bitwise",
   "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}

@@ -64,6 +64,10 @@ With stored light (`ray_trk_old = 3`, the default) the lines solve
 The lag is what a line holds between steps. It is kept as a mean and a slope over stretches of the
 line, whose length follows the way that light travels in a step (at most a share of the radius there), which
 needs far less memory than one value per crossing. It is exactly 0 where nothing changes. A retried step takes the same lag again.
+In a closed box (periodic or reflecting ends) with c dt longer than the opaque bodies in it, a stretch runs through
+a body and loses some of the light beside it, and E remembers that: the stored light is good to a few % in E there.
+`ray_trk_hold` < 1 shortens the stretches, for more memory. One body, c dt = 5 of its diameters = the box: E off by
+up to 4.2 % with 1, 1.4 % with 0.5, 0.6 % with 0.25 and 0.13 % with 0.125.
 Ahead of a light front the two terms cancel, and their difference would be the round-off of the steady
 light. A stretch whose light is less than half its steady light therefore holds the light itself, and there the
 light now is the sum of what came in, what the gas gave and what was there: nothing is subtracted, so it is
