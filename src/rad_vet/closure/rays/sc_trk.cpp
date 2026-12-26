@@ -2877,7 +2877,7 @@ void TrkHold(TrkData &D, const int m) {
 //! \brief the batches (TrkRange) for the present ray cut: as many shells as the store holds
 //! the light of, and the pieces of lines in each.  With old light the store (D.nqb) holds the
 //! light, the crossings' mean S and the cells' shared values: those of all cells (TrkWindow)
-//! if that adds no more batches than it saves windows, else those of each batch's own shells
+//! if that saves more than its smaller batches cost, else those of each batch's own shells
 
 // (their floats)
 static int64_t TrkAllNodes(const TrkData &D, const int i0) {
@@ -2939,22 +2939,31 @@ void TrkRanges(TrkData &D) {
   };
   if (D.win && D.nqb > 0) {
     D.nti = std::max(from(ic) - 1, 0);
+    int64_t made = 0;   // (the cells whose values the windows of a pass make: a window for each
+                        // range on the way in and out, the turn's once, for every two halves)
     auto num = [&]() {   // (-1: a shell alone does not fit)
       int n = 0;
+      made = 0;
       for (const Part &p : cut(ic, n1)) {
         if (!fit(p.first, p.second)) {return -1;}
+        const bool thin = (p.first >= it && p.first < iz);
+        const int64_t c = thin ? 0 : static_cast<int64_t>(D.hs[std::min(p.second + 1, n1)].c0 -
+                                     D.hs[std::max(from(p.first) - 1, 0)].c0)*D.n3;
+        made += (p.first == ic) ? c : 2*c;
         ++n;
       }
       return n;
     };
     const int n0 = num();
+    int64_t mw = 0;
+    for (int f = 0; f < nlf; f = mate(f)) {mw += made;}
     win = false;
     rows = (D.nqb*re - TrkAllNodes(D, D.nti)*static_cast<int64_t>(sizeof(float)))/
            (rl + D.n3*static_cast<int64_t>(sizeof(TrkReal)));
     const int na = (rows > 0) ? num() : -1;
-    int nw = 0;   // (a window for each range on the way in and out, the turn's once)
-    for (int f = 0; f < nlf; f = mate(f)) {nw += std::max(2*n0 - 1, 0);}
-    if (na < 0 || (n0 >= 0 && 2*nlf*(na - n0) > nw - 1)) {win = true; rows = row0;}
+    // (a batch's launches cost about what the values of 1e4 cells do, .05 ms on an H200)
+    const int64_t all = TrkAllNodes(D, D.nti)/TRK_NTD;
+    if (na < 0 || (n0 >= 0 && all + int64_t{20000}*nlf*(na - n0) > mw)) {win = true; rows = row0;}
     if (D.me == 0 && D.whole != static_cast<int>(!win)) {
       std::printf("<rad_vet> ray_trk: the cells' shared values (%.2f GB of a store of %.2f) made "
                   "once %s, %d ranges of shells (otherwise %d)\n",
