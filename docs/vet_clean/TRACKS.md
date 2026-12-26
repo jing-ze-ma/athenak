@@ -61,10 +61,11 @@ needs far less memory than one value per crossing. It is exactly 0 where nothing
 **Periodic and reflecting x1 ends.** What leaves one end has to enter again. Only the whole light, steady plus
 lag, must be the same on both sides, so all of it enters in the steady part and the lag enters as 0. That is one
 unknown number for each line and direction. The lines are walked, the entering light is set from what
-came out, and the second walk ends it where light does not cross the box in a step or meets matter on its way
-(the same to `solver_tol`, or to the round-off of the lines' floats). Else a third walk with more light at every
+came out, and the second walk ends it where light is spent on its way through the box, in the step or in the gas
+(the same to `solver_tol`, or to the round-off of the lines' floats). Else one walk with more light at every
 end tells which share of the entering light comes out again, the rounds of the box are summed on the ends
-alone, without a walk, and the fourth walk has the answer, however often light crosses the box in a step. The entering light belongs to
+alone, without a walk, and one or two walks more end it: four or five in all, however often light crosses the
+box in a step. The entering light belongs to
 the state of a step: the next step starts from it, and the restart file holds it. A steady start
 between periodic ends in empty gas has no answer (nothing sets how much light is there): the log then has a
 `CLEAN WARNING`. Start such a box with `rays_td_init = local`, which needs no such search.
