@@ -71,6 +71,7 @@ temp_unit_kelvin            = 7.3967502555e-09
 time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck; the old name hesdirk2 retired 11-27)
 implicit_flux_x1min         = 2.279110626602e13
 newton_conv_max             = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
+ray_trk_hold = 4   # old light held on stretches 4 c dt long (at most r/4): less memory at small dt
 solver_mg_levels            = 4
 <problem>
 star_ic_eint_from_t        = true   # eint from the column's T with the EOS, as the other stars

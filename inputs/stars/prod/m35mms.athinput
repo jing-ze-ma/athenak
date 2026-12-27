@@ -78,6 +78,7 @@ arad                       = 2.3619941258e-47
 temp_unit_kelvin           = 7.4749268633e-09
 implicit_flux_x1min        = 4.1473890273e14
 newton_conv_max            = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
+ray_trk_hold = 4   # old light held on stretches 4 c dt long (at most r/4): less memory at small dt
 time_scheme                = sdirk2
 <problem>
 star_ic_eint_from_t  = true

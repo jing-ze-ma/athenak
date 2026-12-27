@@ -40,7 +40,9 @@ The layers, the attached cells, the damping and the start are explained in
 [SCHEME.md](SCHEME.md), sections 3 and 4. All four take their light from shared straight
 lines ([TRACKS.md](TRACKS.md)), start with
 `star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds,
-and keep their state on the GPU (`time/dt_retry_host = false`). The launch
+hold old light on stretches of 4 c dt (`ray_trk_hold = 4`) and keep their state on the GPU
+(`time/dt_retry_host = false`; t9l62 keeps the checkpoint of a retried step in the host's
+memory). The launch
 build has `-D Athena_VET_RAY_FLOAT=ON`. All four write packed restart files. t9l62 also writes its snapshots packed and, except density and
 internal energy, rounded to 14 bits (below).
 

@@ -10,8 +10,8 @@
 # defaults).
 # Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 # (docs/vet_clean/BUILD.md; rays kept between steps in 5 bytes).
-# Memory: time/dt_retry_host = false keeps the dt_retry checkpoint on the GPU (faster).  If
-# it does not fit: dt_retry_host = true (same output).
+# Memory: time/dt_retry_host = true keeps the dt_retry checkpoint in the host's memory (same
+# output, +1.4 % time): with ray_trk_hold = 4 the star fits 4 cards of 141 GB down to dt 5.5 s.
 # The production launch runs this deck from the column docs/handover/fullset_1216 (branch
 # bsg-files-1009): ic_t9l62_LIC_deepP.txt, md5 53a6d87ad2bd0a4d62dd6cb30e392993.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
@@ -49,7 +49,7 @@ nx2 = 128
 nx3 = 128
 
 <time>
-dt_retry_host = false   # dt_retry checkpoint in GPU memory
+dt_retry_host = true   # dt_retry checkpoint in the host: 3.3 GiB a card less, +1.4 % time
 nlim = -1
 tlim = 2.682e6
 ndiag = 50
@@ -76,6 +76,7 @@ arad                       = 3.2670356041e-47
 temp_unit_kelvin           = 8.1063567271e-09
 implicit_flux_x1min        = 1.5472441287e14
 newton_conv_max            = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
+ray_trk_hold = 4   # old light held on stretches 4 c dt long (at most r/4): less memory at small dt
 time_scheme                = sdirk2
 solver_mg_levels           = 4
 <problem>

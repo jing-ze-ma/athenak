@@ -73,6 +73,7 @@ temp_unit_kelvin            = 7.4809404811e-09                                  
 time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck)
 implicit_flux_x1min         = 2.8098291450e14
 newton_conv_max             = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
+ray_trk_hold = 4   # old light held on stretches 4 c dt long (at most r/4): less memory at small dt
 <problem>
 star_ic_eint_from_t  = true                                                                           # eint from the IC T with the code EOS
 star_gm              = 4.6449357021e+27                                                               # [PAPER] 35 Msun point mass (G 6.6743e-8, Msun 1.98841e33)
