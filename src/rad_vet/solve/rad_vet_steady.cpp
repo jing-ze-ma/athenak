@@ -6,9 +6,9 @@
 //! \file rad_vet_steady.cpp
 //! \brief the steady start (steady_init = steady) and the first face fluxes of a run.
 //!
-//!  called from: rad_vet_tasks.cpp, driver/driver.cpp
-//!  calls into: rad_vet.cpp, rad_vet_bvals.cpp, rad_vet_gas.cpp, rad_vet_geometry.cpp,
-//!    rad_vet_init.cpp, rad_vet_reference.cpp, rad_vet_tasks.cpp
+//!  called from: driver/driver.cpp (SteadyStart), rad_vet_init.cpp (InitFaceFluxes)
+//!  calls into: rad_vet_geometry.cpp (MeshBlock0Dx), rad_vet_gas.cpp (FluidRefresh),
+//!  rad_vet_reference.cpp, rad_vet.cpp (SetSubsteps) and others
 
 #include <math.h>
 
@@ -34,19 +34,37 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
+//! \fn Real OwnScale
+//! \brief what a change of cell (k,j,i) is measured by: the largest E of its row, the cell's
+//! and its face neighbours' (the linear solve's own bound of a row, SolveBiCGStab).  A star's
+//! E spans eleven decades: over the grid's largest E its thin layers would never count
+
+KOKKOS_INLINE_FUNCTION
+static Real OwnScale(const DvceArray5D<Real> &u, const int dj, const int dk, const int m,
+                     const int k, const int j, const int i) {
+  Real e = u(m,VET_E,k,j,i);
+  for (int o = -1; o <= 1; o += 2) {
+    e = fmax(e, fmax(u(m,VET_E,k,j,i+o), fmax(u(m,VET_E,k,j+o*dj,i),
+                                              u(m,VET_E,k+o*dk,j,i))));
+  }
+  return fmax(e, 1.0e-300);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::SteadyStart
 //! \brief <rad_vet>/steady_init = steady (fresh start, at the first dt): relaxes the
 //! initial radiation to the initial matter and sources.
 //! The gas is frozen (no hydro, no feedback) and backward-Euler radiation steps of
 //! f t_lc (t_lc the light-crossing time of the domain, f = 1e6 or
 //! problem/star_ic_equil_dtfac; 10x more after each pass that halves the change less) are
-//! taken until max(|dE|, |dF|/c) < steady_tol max E; as the step -> infinity the fixed
+//! taken until max(|dE|, |dF|/c) < steady_tol E in every cell (OwnScale); as the step -> infinity the fixed
 //! point is the scheme's own steady solution (closure included).  No pass is made at the
 //! run's dt: runs of any dt start from one state, to steady_tol (test steady_dt).  A
-//! failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt.
+//! failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt; so it does
+//! where the passes swing.
 //! With smaller ray storage the change ends in the stored rays' rounding (kRayRound,
 //! 2^-32 of a ray; 0 in a double build): a change below it that a pass no longer halves
-//! is converged too.  Tracks: so is one below 2^-24 that every second pass repeats.
+//! is converged too.  Lines: so are changes below 2^-24 that no longer add up.
 //! Only E and F change, except the gas internal energy with force_reference = clean or
 //! icr_fmeas; the closure history is dropped afterwards.
 
@@ -85,7 +103,12 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   // icr_fmeas: reach the full step by x10 per pass from dt (the gas solves fail when
   // started at the top)
   const bool lad = relax && icr_fmeas;
-  Real dp = 0.0, fac = lad ? dt0/tlc : cln_steady_dtfac, emax = 0.0;
+  // (a later round goes on at the step the last one reached)
+  const bool one = lad && icr_mode == VET_ICR_ONE;
+  const bool rough = lad && icr_mode == VET_ICR_ROUGH;
+  Real dp = 0.0, dg = 0.0, dgp = 0.0;
+  Real fac = lad ? fmax(dt0/tlc, icr_fac) : cln_steady_dtfac;
+  const int djn = pm->multi_d, dkn = pm->three_d;
   cln_insteady = true;
   auto u0_ = u0;
   DvceArray5D<Real> uo("cln_steady_u", nmb1 + 1, 4, u0.extent(2), u0.extent(3),
@@ -141,10 +164,10 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     });
     if (relax && !save) FluidRefresh(pdrive);
   };
-  // icr_hold (pgen, star_ic_equil with mlt_flux_frozen): the held cells' gas energy of the
-  // start is restored after every pass (their T stays the IC's), and the pseudo step
-  // stays at its cap (problem/star_ic_equil_dtfac): within one pass the held gas moves by
-  // its exchange over that step only
+  // icr_hold (pgen, star_ic_equil with mlt_flux_frozen): the held cells' gas energy of
+  // the start is kept (their T stays the IC's).  They have no gas row in the solve
+  // (GasHeld), so the pseudo step may grow past its cap here too: thin released gas far
+  // out takes its new T from the light only over a long step
   const bool hld = relax && icr_hold.extent_int(0) == nmb1 + 1;
   DvceArray4D<Real> eh0("cln_steady_hold", hld ? nmb1 + 1 : 1, u0.extent(2),
                         u0.extent(3), u0.extent(4));
@@ -168,9 +191,32 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   sums(t0);
   int n = 0;
   Real d = 0.0;
-  int nfr = -1, nlo = -1;   // (tracks: the first pass below the rounding, that of the least
-  Real dlo = 0.0;           // change dlo since)
-  for (; n < cln_steady_n; ++n) {
+  // lines, below the rounding: the pass nrf whose E and F are kept, for nwn passes; since then
+  // the sum of the changes' squares and the least change
+  int nrf = -1, nwn = 2;
+  Real ssq = 0.0, dlo = 0.0;
+  int nsw = -1;   // above it: the pass whose E and F are kept to see a swing
+  DvceArray5D<Real> ur;
+  // keep E and F (save), or how far they have moved since: max(|dE|, |dF|/c)/E, each cell's own
+  auto moved = [&](const bool save) {
+    if (ur.size() == 0) ur = DvceArray5D<Real>("cln_steady_r", nmb1 + 1, 4, nk, nj, ni);
+    auto r = ur;
+    Real mv = 0.0;
+    Kokkos::parallel_reduce("cln_steady_moved", Kokkos::RangePolicy<>(DevExeSpace(), 0, ntot),
+    KOKKOS_LAMBDA(const int q, Real &x) {
+      const int m = q/(ni*nj*nk), k = (q/(ni*nj))%nk, j = (q/ni)%nj, i = q%ni;
+      const Real e = OwnScale(u0_, djn, dkn, m, k + ks, j + js, i + is);
+      for (int c = 0; c < 4; ++c) {
+        const Real u = u0_(m,VET_E+c,k+ks,j+js,i+is);
+        if (save) r(m,c,k,j,i) = u;
+        x = fmax(x, fabs(u - r(m,c,k,j,i))/(c == 0 ? e : cl*e));
+      }
+    }, Kokkos::Max<Real>(mv));
+    return GlobalReduce(mv, true);
+  };
+  int nend = cln_steady_n, n0 = 0;
+  Real d0 = 0.0;   // (the change of n0, the first pass that held)
+  for (; n < nend; ++n) {
     const Real dtn = fac*tlc;
     pm->dt = dtn;
     dt_sub = pm->dt;
@@ -193,10 +239,11 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       }
       if (fac <= dt0/tlc) break;
       fac = fmax(1.0e-3*fac, dt0/tlc);
+      nrf = nsw = -1;
       continue;
     }
     if (hld) hold(false);
-    // its largest change of E and F/c over max E
+    // its largest change of E and F/c over the cell's own E (rough: over the largest E)
     Real dm = 0.0, em = 0.0;
     Kokkos::parallel_reduce("cln_steady_chg", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             ntot),
@@ -207,19 +254,18 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       for (int c = 1; c < 4; ++c) {
         x = fmax(x, fabs(u0_(m,VET_E+c,k,j,i) - uo(m,c,k,j,i))/cl);
       }
-      dl = fmax(dl, x);
+      dl = fmax(dl, rough ? x : x/OwnScale(u0_, djn, dkn, m, k, j, i));
       el = fmax(el, fmax(u0_(m,VET_E,k,j,i), uo(m,0,k,j,i)));
     }, Kokkos::Max<Real>(dm), Kokkos::Max<Real>(em));
-    emax = fmax(emax, GlobalReduce(em, true));
-    d = GlobalReduce(dm, true)/fmax(emax, 1.0e-300);
+    d = GlobalReduce(dm, true)/(rough ? fmax(GlobalReduce(em, true), 1.0e-300) : 1.0);
     if (global_variable::my_rank == 0) {
-      std::printf("<rad_vet> clean_init steady pass %d: max(|dE|, |dF|/c)/max E = %.3e\n",
-                  n, d);
+      std::printf("<rad_vet> clean_init steady pass %d: max(|dE|, |dF|/c)/%sE = %.3e\n",
+                  n, rough ? "max " : "", d);
     }
     // (icr_hold: the released cells' gas must be steady too, its largest relative change
-    // of the pass below steady_tol: at the capped step the gas of opaque released cells
-    // relaxes over many passes while E barely changes in one)
-    Real dg = 0.0;
+    // of the pass below steady_tol: at a step that is short for it the gas goes on over
+    // many passes while E barely changes in one)
+    dg = 0.0;
     if (hld) {
       Real gl = 0.0;
       Kokkos::parallel_reduce("cln_steady_gchg", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -238,31 +284,62 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       }
     }
     // (or it no longer halves below the stored rays' rounding: what is left is theirs)
-    // (tracks: the values of S that cells share are floats.  Below their rounding, 2^-24, the
-    // passes can step round between a few roundings for ever, two, three or no fixed number of
-    // them.  Settled: since the smallest change, at pass nlo, no pass was below it by more than
-    // the tolerance, for two passes and for more than came between the rounding, pass nfr, and
-    // nlo.  A change that falls, however slowly, goes on)
+    // (lines: the values of S that cells share are floats: below their rounding, 2^-24, the
+    // passes can step round between roundings for ever, in cycles or without order.  How small
+    // these changes are depends on how many values a cell's light is made of, but not that they
+    // lead nowhere: k changes that go on add up, as long as they fall, however slowly, to more
+    // than the root of the sum of their squares; those of a rounding reach that at most, as a
+    // random walk.  Settled: E and F have moved from pass nrf, k >= 2 passes ago, by no more
+    // than that, and the last change is not the least since.  nrf moves up when k has doubled:
+    // the fall down to the rounding leaves the count)
     const Real fr = 0.5*std::numeric_limits<float>::epsilon();
     bool rnd = false;
-    if (d < fr) {
-      if (nfr < 0) {nfr = n;}
-      if (nlo < 0 || d < dlo - cln_steady_tol) {
-        nlo = n;
-        dlo = d;
+    if (!(d < fr) || (lad && fac < cln_steady_dtfac)) {   // (a small step changes little)
+      nrf = -1;
+    } else if (d >= cln_steady_tol) {
+      Real mv = 0.0;
+      if (nrf >= 0) {
+        mv = moved(false);
+        ssq += d*d;
+        rnd = n - nrf >= 2 && mv*mv <= ssq && !(d < dlo - cln_steady_tol);
+        dlo = fmin(dlo, d);
       }
-      rnd = n - nlo >= 2 && n - nlo > nlo - nfr;
-      if (rnd && d >= cln_steady_tol && !(dg > cln_steady_tol) &&
-          global_variable::my_rank == 0) {
-        std::printf("<rad_vet> NOTE clean_init steady: settled at pass %d, change %.3e, least "
-                    "%.3e at pass %d: the rounding of the tracks' shared source values "
-                    "(2^-24)\n", n, d, dlo, nlo);
+      if (rnd && !(dg > cln_steady_tol) && global_variable::my_rank == 0) {
+        std::printf("<rad_vet> NOTE clean_init steady: settled at pass %d, change %.3e: the "
+                    "last %d passes moved E and F by %.3e in all, a random walk by %.3e: the "
+                    "rounding of the lines' shared source values (2^-24)\n", n, d, n - nrf,
+                    mv, sqrt(ssq));
+      }
+      if (nrf < 0 || n - nrf == nwn) {
+        nwn = (nrf < 0) ? 2 : 2*nwn;
+        nrf = n;
+        ssq = 0.0;
+        dlo = fr;
+        (void) moved(true);
+      }
+    }
+    // a swing: two passes lead less far than the last alone, and it does not halve the change.
+    // At a large step the light's direction of the last pass (the faces' half fluxes of thin
+    // gas) carries E past its place, to where it then comes from: a larger step makes it worse
+    bool swing = false;
+    if (d >= fr && !lad) {
+      if (nsw >= 0 && n - nsw == 2) {
+        swing = d > 0.5*dp && moved(false) < d;
+        nsw = -1;
+      }
+      if (nsw < 0) {
+        nsw = n;
+        (void) moved(true);
       }
     } else {
-      nfr = nlo = -1;
+      nsw = -1;
     }
     const bool cv = (d < cln_steady_tol || (n > 0 && d < kRayRound && d > 0.5*dp) || rnd) &&
                     !(dg > cln_steady_tol);
+    if (one && fac >= cln_steady_dtfac) {   // (the rounds themselves relax E and T)
+      ok = true;
+      break;
+    }
     if (cv && (!lad || fac >= cln_steady_dtfac)) {
       ok = true;
       break;
@@ -271,10 +348,25 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     // change less grows the pseudo step 10x: it is short of the slowest relaxation
     // (opaque columns; dt -> infinity is the fixed point)
     if (lad && fac < cln_steady_dtfac) fac = fmin(10.0*fac, cln_steady_dtfac);
-    else if (n > 0 && d > 0.5*dp && !hld) fac = fmin(10.0*fac, 1.0e30);
+    else if (swing) fac = fmax(1.0e-3*fac, dt0/tlc);
+    else if (n > 0 && (d > 0.5*dp || dg > 0.5*dgp)) fac = fmin(10.0*fac, 1.0e30);
+    // (at the last pass: a change that falls goes on where, at the rate it falls, it ends
+    // within steady_n passes more, 2 steady_n in all.  steady_n is there for a start that
+    // does not settle; one that falls by 1/4 a pass needs 80 of them from 1 to the tolerance.
+    // The rate is that of the whole start: from one pass to the next the largest change may
+    // rise, where it passes to another cell)
+    if (!(d0 > 0.0)) {
+      d0 = d;
+      n0 = n;
+    } else if (n + 1 == nend && d < d0) {
+      const Real more = log(fmax(cln_steady_tol, kRayRound)/d)/log(d/d0)*(n - n0);
+      if (more > 0.0 && n + more < 2*cln_steady_n) {nend += static_cast<int>(ceil(more));}
+    }
     dp = d;
+    dgp = dg;
   }
   cln_insteady = false;
+  if (lad) icr_fac = fac;
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
   // wb_level: the first reference, from the last pass (x1 shells: unless the pgen's
@@ -296,17 +388,17 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     std::printf("<rad_vet> clean_init steady: %s after %d passes, last change %.3e (tol "
                 "%.1e; %.0f formal solutions); radiation E %.10e -> %.10e, F/c "
                 "%.4e %.4e %.4e -> %.4e %.4e %.4e (volume sums)\n",
-                ok ? "converged" : "NOT converged",
-                std::min(n + 1, cln_steady_n), d, cln_steady_tol,
+                ok ? (one ? "one round's share" : "converged") : "NOT converged",
+                std::min(n + 1, nend), d, cln_steady_tol,
                 vet_ncall - nc0, t0[0],
                 t1[0], t0[1]/cl, t0[2]/cl, t0[3]/cl, t1[1]/cl, t1[2]/cl, t1[3]/cl);
     if (!ok) std::printf("CLEAN WARNING clean_init steady: not converged (residual %.3e, "
-                         "tol %.1e)\n", d, cln_steady_tol);
+                         "tol %.1e; released gas %.3e)\n", d, cln_steady_tol, dg);
   }
   // a last change that is not small is a diverged start, not an unconverged one
-  if (!(d < 1.0e-2)) {
+  if (!(d < 1.0e-2) && !(one && ok)) {
     RadVetFatal("clean_init steady: the last pass changed E or F/c by " +
-                std::to_string(d) + " of max E (diverged: steady_n, "
+                std::to_string(d) + " of E (diverged: steady_n, "
                 "problem/star_ic_equil_dtfac)");
   }
 }

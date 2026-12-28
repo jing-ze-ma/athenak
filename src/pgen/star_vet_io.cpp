@@ -11,6 +11,7 @@
 
 #include "driver/dt_retry.hpp"
 #include "pgen/star_vet.hpp"
+#include "diffusion/resistivity.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
 #include "utils/x1_rows.hpp"
 
@@ -41,9 +42,9 @@ namespace star {
 void StarHist(HistoryData *pdata, Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   // w_mlt, L_MLT (= w max_faces F_MLT r^2 Omega) only with mlt_flux_frozen
-  // F4: + P_esrc (power the explicit source puts into E, (chat/c) sum
-  // esrc V) and P_sponge (kinetic-energy loss rate of the top sponge at this state), the
-  // two non-flux terms of d Etot/dt = L_in - L_top + P_esrc - P_sponge
+  // F4: + P_esrc (power the explicit source puts into E, (chat/c) sum esrc V: the step's
+  // mean, as L_in and L_top) and P_sponge (kinetic-energy loss rate of the top sponge at
+  // this state), the two non-flux terms of d Etot/dt = L_in - L_top + P_esrc - P_sponge
   const int nb = star_mlt_ ? 22 : 20;
   // The luminosities are the step's: the energy its solves moved through a shell over dt
   // (RadiationVet::StepLum).  L_midLab = L_midE, L_intLab = L_intE: the lab-frame flux,
@@ -211,6 +212,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       return (rk1 && g >= 0) ? pvet->StepLum(g, com) : 0.0;
     };
     pdata->hdata[0] = lum(is + 1, true);
+    pdata->hdata[nb] = rk1 ? pvet->cln_lsrc/pvet->cln_lsdt : 0.0;
     pdata->hdata[1] = sum_this.the_array[24] = lum(imid, false);
     pdata->hdata[2] = sum_this.the_array[25] = lum(gint, false);
     sum_this.the_array[26] = lum(imid, true);
@@ -227,6 +229,15 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   if (pam != nullptr && pam->am_bflx.extent_int(0) > 0 && pam->am_bdt > 0.0) {
     auto bf = pam->am_bflx;
     const int nkj = nx3*nx2;
+    // under RKG super-steps the diffusion's Poynting flux is not in the RK stages'
+    // fluxes: its mean over the step's two halves (Resistivity::rkg_bflx, slots 4|5)
+    Resistivity *prs = (pmbp->pmhd != nullptr) ? pmbp->pmhd->presist : nullptr;
+    const bool rkb = (prs != nullptr) && prs->track_x1_bflx &&
+                     prs->rkg_bflx.extent_int(0) == pmbp->nmb_thispack;
+    auto rb = rkb ? prs->rkg_bflx : DvceArray4D<Real>();
+    auto ar1 = pmbp->pcoord->area.x1f;
+    auto &bcs = pmbp->pmb->mb_bcs;
+    const Real bdt = pam->am_bdt;
     array_sum::GlobalSum fsum;
     repro::HistSums("star_hflx", pmbp->nmb_thispack, nkj, 1,
     KOKKOS_LAMBDA(const int &idx, array_sum::GlobalSum &msum) {
@@ -235,6 +246,14 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       for (int n=0; n<NREDUCTION_VARIABLES; ++n) h.the_array[n] = 0.0;
       for (int n=0; n<3; ++n) h.the_array[n] = bf(m,n,0,k,j) + bf(m,n,1,k,j);
       for (int n=0; n<6; ++n) h.the_array[3+n] = bf(m,n%3,n/3,k,j);   // (in, out)
+      for (int s=0; rkb && s<2; ++s) {
+        const BoundaryFlag f = bcs.d_view(m, s ? BoundaryFace::outer_x1
+                                               : BoundaryFace::inner_x1);
+        if (f == BoundaryFlag::block || f == BoundaryFlag::periodic) continue;
+        const Real q = (s ? bdt : -bdt)*rb(m,4+s,k,j)*ar1(m,k,j,s ? ie+1 : is);
+        h.the_array[1] += q;
+        h.the_array[4+3*s] += q;
+      }
       msum += h;
     }, fsum);
     for (int n=0; n<3; ++n) pdata->hdata[nb+2+n] = fsum.the_array[n]/pam->am_bdt;
@@ -314,8 +333,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
 
 //----------------------------------------------------------------------------------------
 //! \fn std::vector<char> StarAdaptiveRstWrite()
-//! \brief the adaptive closure's restart state: int32 nface, int32 0 or 2, Real t_last (the
-//! update clock), nface Reals F_sub.
+//! \brief the adaptive closure's restart state: int32 nface, int32 0 or 2, Real t_last
+//! (the update clock), nface Reals F_sub.
 
 std::vector<char> StarAdaptiveRstWrite() {
   std::vector<char> out;
@@ -349,6 +368,12 @@ std::vector<char> StarAdaptiveRstWrite() {
   // the auto relax time (in front of the ramp's trailer) and the auto ramp's two numbers
   // as the very last trailer
   auto rmp = [&out]() {
+    if (star_mrg_ > 0.0) {
+      const std::size_t o = out.size();
+      out.resize(o + sizeof(Real) + sizeof(kStarRgrTag));
+      std::memcpy(out.data() + o, &star_mrg_, sizeof(Real));
+      std::memcpy(out.data() + o + sizeof(Real), &(kStarRgrTag[0]), sizeof(kStarRgrTag));
+    }
     if (star_rlx_store_) {
       const std::size_t o = out.size();
       out.resize(o + sizeof(Real) + sizeof(kStarRlxTag));

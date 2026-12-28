@@ -8,7 +8,9 @@
 //! \file rad_vet_momentum.hpp
 //! \brief device functions of the momentum and L_z exchange and of the gas state.
 
+#include <cmath>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include "rad_vet/solve/rad_vet_rows.hpp"
 
@@ -229,6 +231,65 @@ void CsFamily(const SA &x, const int m, const int k, const int j, const int i,
 }
 
 //----------------------------------------------------------------------------------------
+//! The drag of gas on light that moves through it, exact in v/c: with X = F - a E (a:
+//! AdvectCoeff, X = 0 for light at rest in the gas) and chi = kappa times the lab density,
+//! chi (X + g g.X), g = sqrt(2) gamma beta.  (Sideways to beta the Lorentz transform gives
+//! chi X, along it chi gamma^2 (1 + beta^2) X.)  At a face, solved for X_n: the normal
+//! gradient's part is in the depth (DragDepth, KirchFaces), that of the gradient along the
+//! face one of the lagged cross fluxes (SideDrag, FaceCross).  Exact in the cells' rows
+//! (KdRow, SideDragSolve) and the gas's momentum (CellMomentumChange)
+
+//! \fn Real DragDepth
+//! \brief a face's depth in moving gas over that at rest: (1 + g^2)/(1 + g_t^2), g_t along
+//! the face (b2, bn: beta^2, beta.n)
+
+KOKKOS_INLINE_FUNCTION
+Real DragDepth(const Real b2, const Real bn) {
+  const Real s = 2.0/fmax(1.0 - b2, 0.25);
+  return (1.0 + s*b2)/(1.0 + s*(b2 - bn*bn));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void DragAxes
+//! \brief g of cell (k,j,i)'s beta along the axes of its F row (q: CsFrame's, cs)
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+void DragAxes(const SA &x, const Real q[3][3], const int m, const int k, const int j,
+              const int i, Real g[3]) {
+  Real b[3], b2 = 0.0;
+  for (int c = 0; c < 3; ++c) {
+    b[c] = x.w(m,CLW_BT+c,k,j,i);
+    b2 += b[c]*b[c];
+  }
+  const Real s = sqrt(2.0/fmax(1.0 - b2, 0.25));
+  for (int c = 0; c < 3; ++c) {
+    g[c] = s*(x.cub ? b[0]*q[c][0] + b[1]*q[c][1] + b[2]*q[c][2] : b[c]);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void SideDragSolve
+//! \brief the change of a cell's F by the sideways drag, all three components at once:
+//! (q + ct_b (1 + g_b^2)) d_b + ct_b g_b (g.(X + d) - g_b (X_b + d_b)) = 0, X = F - a E of
+//! the rows without it, r their chi over ct0's (KdRow, with 1 + g_b^2)
+
+KOKKOS_INLINE_FUNCTION
+void SideDragSolve(const Real q, const Real ct0, const Real r[3], const Real g[3],
+                   const Real xf[3], Real d[3]) {
+  Real h[3], a = 0.0, s = 0.0, t = 0.0;
+  for (int b = 0; b < 3; ++b) {
+    const Real ct = ct0*r[b]/(1.0 + g[b]*g[b]);
+    h[b] = ct*g[b]/(q + ct);
+    a += h[b]*g[b];
+    s += g[b]*xf[b];
+    t += h[b]*g[b]*g[b]*xf[b];
+  }
+  s = (s + t)/(1.0 + a);   // (g.(X + d))
+  for (int b = 0; b < 3; ++b) d[b] = -h[b]*(s - g[b]*xf[b]);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool KdRow
 //! \brief the depth of cell (k,j,i)'s F row along its axes over its own chi
 //! times its width: the mean of its two faces' factors, so that the row's chi F is the
@@ -244,6 +305,30 @@ bool KdRow(const SA &x, const int m, const int k, const int j, const int i, Real
     r[d] = 0.5*(x.kd(m,d,k,j,i) + x.kd(m,d,k + (d == 2),j + (d == 1),i + (d == 0)));
   }
   if (x.cub) {r[1] = r[2] = 0.5*(r[1] + r[2]);}
+  if (!x.feedback) {return true;}
+  // (the faces' DragDepth out, 1 + g_d^2 of the row's own axis in; an axis without cells
+  // has no faces: the drag alone)
+  Real q[3][3] = {}, g[3], g2 = 0.0;
+  if (x.cub) CsFrame(x, m, k, j, i, q);
+  DragAxes(x, q, m, k, j, i, g);
+  for (int d = 0; d < 3; ++d) g2 += g[d]*g[d];
+  auto dep = [&](const Real gn) {return (1.0 + g2)/(1.0 + g2 - gn*gn);};
+  Real lat = 0.0;   // (cs: the mean of the two lateral families)
+  for (int d = 1; d < 3 && x.cub; ++d) {
+    for (int s = 0; s < 2; ++s) {   // (both faces: neither end of the cell preferred)
+      Real gn = 0.0;
+      for (int b = 1; b < 3; ++b) {
+        for (int c = 0; c < 3; ++c) {
+          gn += g[b]*q[b][c]*CsG<CLG_N>(x, m,3*d+c,k + s*(d == 2),j + s*(d == 1),i);
+        }
+      }
+      lat += 0.25*dep(gn);
+    }
+  }
+  for (int d = 0; d < 3; ++d) {
+    const Real a = 1.0 + g[d]*g[d];
+    r[d] = (d < x.nf) ? r[d]*a/((x.cub && d > 0) ? lat : dep(g[d])) : a;
+  }
   return true;
 }
 
@@ -323,8 +408,40 @@ void GasMomentum(const SA &x, const DvceArray5D<Real> &uh, const int m,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void ComovingE
+//! \brief the exchange of moving gas, G^0 - v.G = (kP a T^4 - kE E_0)/gamma, with
+//! E_0 = gamma^2 (E - 2 beta.F/c + beta.P.beta), exact in beta: gm = 1/gamma, and
+//! E_0/gamma = E - dop E - f2 (beta.F/c - (beta.a/c) E), the last 0 for light at rest in
+//! the gas.  In: b2 = beta^2, ba = beta.a/c (AdvectCoeff: (beta^2 + beta.D.beta)/
+//! (1 + beta^2)).  ex: E_0/E at F = 0 over gamma^2, the bound of 2 beta.F/(c E)
+
+KOKKOS_INLINE_FUNCTION
+void ComovingE(const Real b2, const Real ba, Real &gm, Real &dop, Real &f2, Real &ex) {
+  gm = sqrt(fmax(1.0 - b2, 0.25));   // (|beta| >= 1/2 fails the solve, VetRayBeta)
+  const Real g = 1.0/gm, xb = ba*(1.0 + b2) - b2;   // (xb = beta.D.beta)
+  const Real h = b2*g*g/(g + 1.0) + g*b2;           // (gamma (1 + beta^2) - 1)
+  dop = (h + xb)/(1.0 + h);
+  f2 = 2.0*g;
+  ex = 1.0 + xb;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void AtRest
+//! \brief v + D v in a to v (1 - v.a/c^2) + D v (AdvectCoeff)
+
+KOKKOS_INLINE_FUNCTION
+void AtRest(const Real c, const Real v[3], Real a[3]) {
+  const Real s = (v[0]*a[0] + v[1]*a[1] + v[2]*a[2])/
+                 (c*c + v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+  for (int b = 0; b < 3; ++b) a[b] -= s*v[b];
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void AdvectCoeff
-//! \brief a = v + D v of cell (k,j,i), v in the frame of y
+//! \brief a = v (1 - v.a/c^2) + D v of cell (k,j,i), v in the frame of y: F = a E is the
+//! flux of light at rest in the gas (the Lorentz transform's F_0 = 0, exact in v/c and
+//! for any direction of v; v.a/c^2 = v.(v + D v)/(c^2 + v^2)).  Without v.a/c^2 trapped
+//! light ran ahead of the gas by (v/c)^2 v
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -335,6 +452,7 @@ void AdvectCoeff(const SA &x, const int m, const int k, const int j, const int i
       a[b] = v[b];
       for (int c = 0; c < 3; ++c) a[b] += DiagD(x, b, c, m, k, j, i)*v[c];
     }
+    AtRest(x.c, v, a);
     return;
   }
   Real q[3][3], vc[3], ac[3];
@@ -344,6 +462,7 @@ void AdvectCoeff(const SA &x, const int m, const int k, const int j, const int i
     ac[b] = vc[b];
     for (int c = 0; c < 3; ++c) ac[b] += DiagD(x, b, c, m, k, j, i)*vc[c];
   }
+  AtRest(x.c, vc, ac);
   for (int b = 0; b < 3; ++b) a[b] = q[b][0]*ac[0] + q[b][1]*ac[1] + q[b][2]*ac[2];
 }
 
@@ -430,13 +549,13 @@ void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real PressShare
-//! \brief the weight w of the other cell's P at a face, P_f - P = w (P' - P), for the lower
-//! (lo) or upper cell.  T = 3 int mu^2 e^-(t + t')/mu dmu: the part of the pressure that
-//! crosses both halves, t and t' the two half depths (HcTauW), of light that is nearly even
-//! in direction (assumed: a slanted beam crosses less, one along the normal more).  Light
-//! that crosses is the mean of the two centres (1/2: no depth to weigh by), the rest is
-//! linear in depth, t/(t + t').  The two sides' w add to 1: one value a face, between the
-//! two P for any light
+//! \brief the weight w of the other cell's P at a face, P_f - P = w (P' - P), for the
+//! lower (lo) or upper cell.  T = 3 int mu^2 e^-(t + t')/mu dmu: the part of the pressure
+//! that crosses both halves, t and t' the two half depths (HcTauW), of light that is
+//! nearly even in direction (assumed: a slanted beam crosses less, one along the normal
+//! more).  Light that crosses is the mean of the two centres (1/2: no depth to weigh by),
+//! the rest is linear in depth, t/(t + t').  The two sides' w add to 1: one value a face,
+//! between the two P for any light
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -573,8 +692,11 @@ static void RefForce(const SA &x, const int fref,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrBeta
-//! \brief the beta term of the cell F row of component d, beta_d (kP a T^4 - kE E), E of
-//! work vector e (Ma et al. 2025, eq. 57): a moving cell's emission less its absorption
+//! \brief the beta term of the cell F row of component d, beta_d (kP a T^4 - kE E_0)/
+//! gamma, E of work vector e: the momentum of a moving cell's emission less its
+//! absorption, the E row's exchange (CLW_RE holds its beta terms, ComovingE): 0 in
+//! equilibrium.  With E for E_0 it was 4/3 beta^3 kE E there, which
+//! a = v (1 - v.a/c^2) + D v no longer cancels
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -582,6 +704,43 @@ Real HrBeta(const SA &x, const int e, const int d, const int m, const int k,
             const int j, const int i) {
   return x.w(m,CLW_BT+d,k,j,i)*(x.w(m,CLW_RE,k,j,i)/(x.h*x.c) -
                                 x.op(m,VET_OP_E,k,j,i)*x.w(m,e,k,j,i));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void CellDrag
+//! \brief the momentum dm cell (k,j,i)'s gas takes over the stage from light of flux X
+//! against it, h chi_T X/c with the F row's chi along each axis (KdRow) and the sideways
+//! drag, as SideDragSolve's (cs: X, dm Cartesian)
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+void CellDrag(const SA &x, const int m, const int k, const int j, const int i,
+              const Real xf[3], Real dm[3]) {
+  Real kr[3], fa[3];
+  for (int d = 0; d < 3; ++d) dm[d] = fa[d] = x.h*x.op(m,VET_OP_T,k,j,i)*xf[d]/x.c;
+  if (!KdRow(x, m, k, j, i, kr)) return;
+  Real g[3] = {0.0, 0.0, 0.0};
+  if (!x.cub) {
+    if (x.feedback) {
+      DragAxes(x, static_cast<const Real (*)[3]>(nullptr), m, k, j, i, g);
+    }
+    const Real s = g[0]*fa[0] + g[1]*fa[1] + g[2]*fa[2];
+    for (int b = 0; b < 3; ++b) {
+      dm[b] = fa[b]*kr[b] + kr[b]/(1.0 + g[b]*g[b])*g[b]*(s - g[b]*fa[b]);
+    }
+    return;
+  }
+  Real qf[3][3], fb[3];
+  CsFrame(x, m, k, j, i, qf);
+  if (x.feedback) DragAxes(x, qf, m, k, j, i, g);
+  for (int b = 0; b < 3; ++b) {
+    fb[b] = fa[0]*qf[b][0] + fa[1]*qf[b][1] + fa[2]*qf[b][2];
+  }
+  const Real s = g[0]*fb[0] + g[1]*fb[1] + g[2]*fb[2];
+  for (int b = 0; b < 3; ++b) {
+    const Real a = (kr[b] - 1.0)*fb[b] + kr[b]/(1.0 + g[b]*g[b])*g[b]*(s - g[b]*fb[b]);
+    for (int d = 0; d < 3; ++d) dm[d] += a*qf[b][d];
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -596,22 +755,16 @@ static void CellMomentumChange(const SA &x, const int e, const int m, const int 
                                const int j, const int i, Real dm[3], Real mag[3]) {
   // the gas takes the cell F rows' absorption, h chi_T (F - a E)/c less h HrBeta (cs:
   // cln_fcell Cartesian; the callers take it to the hydro's)
-  Real kr[3], fa[3] = {0.0, 0.0, 0.0};
-  const bool kd = KdRow(x, m, k, j, i, kr);
+  Real xf[3];
   for (int d = 0; d < 3; ++d) {
     const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
-    dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.fcell(m,d,k,j,i) - ae)/x.c;
-    if (kd && !x.cub) dm[d] *= kr[d];
-    if (kd && x.cub) fa[d] = dm[d];
-    if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
+    xf[d] = x.fcell(m,d,k,j,i) - ae;
   }
-  if (kd && x.cub) {
-    Real qf[3][3];
-    CsFrame(x, m, k, j, i, qf);
-    for (int b = 0; b < 3; ++b) {
-      const Real a = (kr[b] - 1.0)*(fa[0]*qf[b][0] + fa[1]*qf[b][1] + fa[2]*qf[b][2]);
-      for (int d = 0; d < 3; ++d) dm[d] += a*qf[b][d];
-    }
+  CellDrag(x, m, k, j, i, xf, dm);
+  // (fld: the gas frame's push alone; no F row takes the other half of this term, whose
+  // error in a pass is the cell's depth times that of E)
+  for (int d = 0; d < 3 && x.feedback && x.loc != CLN_FLD; ++d) {
+    dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
   }
   if (x.cub) CsDragDir(x, m, k, j, i, dm);
   // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|
@@ -665,7 +818,7 @@ Real CellThinW(const SA &x, const int m, const int k, const int j, const int i,
 //----------------------------------------------------------------------------------------
 //! \fn Real DragSlope
 //! \brief G of cell (k,j,i): HrCellFlux's F of E = work vector e moves with a = A v by
-//! B ct E A dv (ct = chi_T/c, B = (1 - w)/(q + ct + w sw) with its thin share w; w = 1:
+//! B ct E A dv (ct = chi_T/c, B = 1/(q + ct + w sw) with its thin share w; w = 1:
 //! F = c E g, B = 0), so CellMomentumChange's dm moves by -G P A dv, G = h ct E
 //! (1 - B ct) (P: cs CsDragDir, else 1)
 
@@ -673,20 +826,20 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real DragSlope(const SA &x, const int e, const int m, const int k, const int j,
                const int i) {
-  if (!x.feedback) return 0.0;
+  if (!x.feedback || x.loc == CLN_FLD) return 0.0;   // (fld: F - a E does not see v)
   const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
   Real sx;
   const Real w = CellThinW(x, m, k, j, i, sx);
-  const Real ws = (w < 1.0) ? w*sx/(1.0 - w) : 0.0;
-  return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + w*ct + ws)/(q + ct + ws) : 1.0);
+  return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? ((1.0 - w)*q + w*sx)/
+                                            ((1.0 - w)*(q + ct) + w*sx) : 1.0);
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn Real CellStressShare
 //! \brief the share g of a face stress's divergence that cell (k,j,i)'s F row hands the
-//! gas: chi_T/c B, B = (1 - w)/(q + chi_T/c + w sw), sw = sx/(1 - w), w its thin share
+//! gas: chi_T/c B, B = 1/(q + chi_T/c + w sw), sw = sx/(1 - w), w its thin share
 //! (CellThinW), q = 1/(c^2 h) (HrCellFlux's rows; w = 1: F = c E g, 0).
-//! Its value without the step and the faces' 1 - w, chi_T/(chi_T + c w sw), which
+//! Its value without the step, chi_T/(chi_T + c w sw), which
 //! FaceWeights takes with the face's (1 - w)(1 - theta), the rate of the branch's memory
 
 template <typename SA>
@@ -707,12 +860,12 @@ Real CellStressShare(const SA &x, const int m, const int k, const int j,
 //! of the advective flux, cl E_L + cr E_R, from HrPi's face stress sigma_L E_L + sigma_R
 //! E_R, depth and thin shares (FaceStressTable; cs: the seam's
 //! share of the cells next along it, SeamShare, and the lateral faces' depth drop,
-//! HrDrop): cl = g_R sigma_L.u_R, cr = g_L sigma_R.u_L, g the share a row hands the gas
-//! (CellStressShare), u = c beta of a cell in the form its row takes the face's stress
-//! (sph: HrLever; cs: plus CsTorque's lever on its phi part), so that cell L's work less
-//! its transport is g_L sigma_L.u_L - cl, its own side's stress only.  What HrPi takes
-//! from other cells' E (the seam's next cells, CsLat's lateral sums) goes with the
-//! side's E at the iterate's ratio (CLW_EK).  own: g_L sigma_L.u_L, g_R sigma_R.u_R.
+//! HrDrop): cl = sigma_L.u_R, cr = sigma_R.u_L, u = c beta of a cell in the form its
+//! row takes the face's stress (sph: HrLever; cs: plus CsTorque's lever on its phi part),
+//! so that cell L's work less its transport is g_L sigma_L.u_L - cl, its own side's
+//! stress only, g the share a row hands the gas (CellStressShare; 1 where w = 0).  What
+//! HrPi takes from other cells' E (the seam's next cells, CsLat's lateral sums) goes with
+//! the side's E at the iterate's ratio (CLW_EK).  own: g_L sigma_L.u_L, g_R sigma_R.u_R.
 //! Not covered: a layered mesh's x1 sub-faces, the rings' L_z return
 
 template <typename SA>
@@ -805,11 +958,9 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
     const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
     Real dl = -FaceDnn(x, dir, m, k, j, i, kl, jl, il);
     Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-    if (!CsSeamFace(x, dir, m, k, j, i)) {
-      const Real el = x.w(m,CLW_EK,kl,jl,il), er = x.w(m,CLW_EK,k,j,i);
-      if (el > 0.0) dl += CsLat(x, dir, m, k, j, i, kl, jl, il)/(fm.a*el);
-      if (er > 0.0) dr += CsLat(x, dir, m, k, j, i, k, j, i)/(fm.a*er);
-    }
+    const Real el = x.w(m,CLW_EK,kl,jl,il), er = x.w(m,CLW_EK,k,j,i);
+    if (el > 0.0) dl += CsLat(x, dir, m, k, j, i, kl, jl, il)/(fm.a*el);
+    if (er > 0.0) dr += CsLat(x, dir, m, k, j, i, k, j, i)/(fm.a*er);
     auto sn = [&](const Real *v) {
       return w1*(sv[0]*v[0] + sv[1]*v[1] + sv[2]*v[2])/af;
     };
@@ -818,16 +969,14 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
     ol += own ? wd*dl*sn(u[1]) : 0.0;
     orr += own ? wd*dr*sn(u[0]) : 0.0;
   }
-  // (each cell's row takes the stress at its share g into the gas, CellStressShare: the
-  // flux carried by the other cell's velocity at the other cell's g)
-  // (CLW_GS: ghost-filled, a ghost's own faces' w are not built; layers: the coarse
-  // cell's)
-  const Real gl = x.w(m,CLW_GS,kl,jl,il), gr = x.w(m,CLW_GS,k,j,i);
-  cl *= gr;
-  cr *= gl;
+  // (each cell's row takes the stress at its share g into the gas, CellStressShare: its
+  // own work alone.  The face carries P v whole: a mixed cell's row takes the rest of F
+  // from its faces' energy flux, which must hold it; at g P v the light that moving gas
+  // carries was short by (1 - w) (1 - g) P v, 11 % of the flux at w = .5 in cells .6
+  // deep, no less in finer ones)
   if (own) {
-    own[0] = gl*ol;
-    own[1] = gr*orr;
+    own[0] = x.w(m,CLW_GS,kl,jl,il)*ol;
+    own[1] = x.w(m,CLW_GS,k,j,i)*orr;
   }
 }
 

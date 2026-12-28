@@ -516,10 +516,35 @@ wr = 0.0
 """
 
 
+def ideal_dump(e, cache, log=print):
+    """eos.ideal_mu: the gas-only table of a perfect gas (gamma 5/3) of that mean weight, in
+    the format of the code's table dump: what star_vet runs with <units> mu, gamma = 5/3 and
+    no eos_* composition keys"""
+    from .micro import KB, MU_
+    mu, dl = float(e['ideal_mu']), e.get('dlog', 0.02)
+    ax = [(lo, int(round((hi - lo)/dl)) + 1) for lo, hi in (
+        (e.get('logd_min', -21.0), e.get('logd_max', -1.0)),
+        (e.get('logt_min', 3.4), e.get('logt_max', 6.8)))]
+    d = os.path.join(cache, 'tables')
+    os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, 'eos_ideal_mu%g_%g_%g_%g.txt' % (mu, ax[0][0], ax[1][0], dl))
+    lt = ax[1][0] + dl*np.arange(ax[1][1])
+    lp = np.repeat(lt + np.log10(KB/(mu*MU_)), ax[0][1])
+    with open(out, 'w') as f:
+        f.write('# perfect gas, gamma 5/3, mu %g: log10 e/rho, log10 p/rho (cgs)\n'
+                '# log10 rho (fast) x log10 T\n# %d %d %.12g %.12g %.12g %.12g\n'
+                % (mu, ax[0][1], ax[1][1], ax[0][0], dl, ax[1][0], dl))
+        np.savetxt(f, np.stack([lp + np.log10(1.5), lp], axis=1), fmt='%.12f')
+    log('  EOS: perfect gas, mu %g: %s' % (mu, out))
+    return dict(dump=out, hash=None, note='perfect gas, mu %g' % mu)
+
+
 def eos_dump(spec, cache, log=print):
     comp, e = spec['composition'], spec.get('eos', {})
     if e.get('dump'):
         return dict(dump=e['dump'], hash=None, note='explicit dump from the spec')
+    if e.get('ideal_mu'):
+        return ideal_dump(e, cache, log)
     rng = dict(ldmin=e.get('logd_min', -21.0), ldmax=e.get('logd_max', -1.0),
                ltmin=e.get('logt_min', 3.4), ltmax=e.get('logt_max', 6.8),
                dlog=e.get('dlog', 0.02))

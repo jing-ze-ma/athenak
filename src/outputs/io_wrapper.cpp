@@ -31,6 +31,7 @@
 
 #include "athena.hpp"
 #include "io_wrapper.hpp"
+#include "utils/launch_check.hpp"
 #include "outputs/slab_codec.hpp"
 
 bool IOWrapper::collective = false;
@@ -84,6 +85,7 @@ int IOWrapper::Open(const char* fname, FileMode rw, bool single_file_per_rank) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "File '" << fname << "' could not be opened"
                 << std::endl;   // (before the abort, which ends the process)
+      DeviceIdle();
       MPI_Abort(MPI_COMM_WORLD, 1);
       std::exit(EXIT_FAILURE);
     }
@@ -341,6 +343,7 @@ std::size_t IOWrapper::Read_Reals_at_all(void *buf, IOWrapperSizeT cnt,
 static void IoWriteFatal(const char *what) {
   std::cout << "### FATAL ERROR in " << __FILE__ << ": " << what << " failed (disk full "
             << "or quota?)" << std::endl;
+  DeviceIdle();
 #if MPI_PARALLEL_ENABLED
   MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
 #endif
@@ -395,6 +398,7 @@ std::size_t IOWrapper::Write_any_type(const void *buf, IOWrapperSizeT cnt,
     } else if (datatype.compare("Real") == 0) {
       mpitype = MPI_ATHENA_REAL;
     } else {
+      DeviceIdle();
       MPI_Abort(MPI_COMM_WORLD, 1);
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "Unrecognized datatype '" << datatype << "'" << std::endl;
@@ -496,6 +500,7 @@ std::size_t IOWrapper::Write_any_type_at(const void *buf, IOWrapperSizeT cnt,
     } else if (datatype.compare("Real") == 0) {
       mpitype = MPI_ATHENA_REAL;
     } else {
+      DeviceIdle();
       MPI_Abort(MPI_COMM_WORLD, 1);
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "Unrecognized datatype '" << datatype << "'" << std::endl;
@@ -598,6 +603,7 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
     } else if (datatype.compare("Real") == 0) {
       mpitype = MPI_ATHENA_REAL;
     } else {
+      DeviceIdle();
       MPI_Abort(MPI_COMM_WORLD, 1);
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "Unrecognized datatype '" << datatype << "'" << std::endl;
@@ -713,6 +719,7 @@ struct PackTrailer {IOWrapperSizeT index, count, sum; char magic[8];};
 void PackFatal(const char *what) {
   std::cout << "### FATAL ERROR in " << __FILE__ << ": packed file: " << what
             << std::endl;
+  DeviceIdle();
 #if MPI_PARALLEL_ENABLED
   MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
 #endif

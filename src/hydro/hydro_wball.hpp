@@ -64,12 +64,13 @@ void WbRadPhi(const DvceArray5D<Real> &rr, const int dir, const int m, const int
 //! the blended x2 (dir = 2) or x3 (dir = 3) reconstruction of one pencil: ql_p1(n,i) =
 //! the left state at the face +1/2 of cell (k,j,i), qr(n,i) = the right state at its face
 //! -1/2. wbq = Hydro::wbq2 / wbq3, wbw = Hydro::wbw (index dir-1).
+//! face (x1 only): EOS_Data::wb_face_dev.
 KOKKOS_INLINE_FUNCTION
 void WbAllPLM(TeamMember_t const &member, const bool use_wb_rho, const int dir,
               const int m, const int k, const int j, const int il, const int iu,
               const DvceArray5D<Real> &q, const DvceArray5D<Real> &wbq,
               const DvceArray5D<Real> &wbw, ScrArray2D<Real> &ql_p1,
-              ScrArray2D<Real> &qr) {
+              ScrArray2D<Real> &qr, const bool face = false) {
   const int dk = (dir == 3) ? 1 : 0, dj = (dir == 2) ? 1 : 0, di = (dir == 1) ? 1 : 0;
   const int nvar = q.extent_int(1);
   const int n2 = wbw.extent_int(3), n3 = wbw.extent_int(2);
@@ -88,7 +89,10 @@ void WbAllPLM(TeamMember_t const &member, const bool use_wb_rho, const int dir,
       Real b_m, b_mh, b_c, b_ph, b_p;
       WBReadCache(wbq, var, m, k, j, i, b_m, b_mh, b_c, b_ph, b_p);
       Real lw, rw;
-      PLM(qm - b_m, qc - b_c, qp - b_p, lw, rw);
+      Real qdm, qdc, qdp;
+      WBFaceDev(wbq, face && di, var, m, k, j, i, qm, qc, qp,
+                b_m, b_mh, b_c, b_ph, b_p, qdm, qdc, qdp);
+      PLM(qdm, qdc, qdp, lw, rw);
       lw += b_ph; rw += b_mh;
       if (lw < 0.0 || rw < 0.0) {
         lw = lp;
@@ -116,7 +120,8 @@ KOKKOS_INLINE_FUNCTION
 void WbAllPLMDer(TeamMember_t const &member, const int dir, const int m, const int k,
                  const int j, const int il, const int iu, const DvceArray5D<Real> &qd,
                  const DvceArray5D<Real> &wbq, const DvceArray5D<Real> &wbw,
-                 ScrArray2D<Real> &dl_p1, ScrArray2D<Real> &dr) {
+                 ScrArray2D<Real> &dl_p1, ScrArray2D<Real> &dr,
+                 const bool face = false) {
   const int dk = (dir == 3) ? 1 : 0, dj = (dir == 2) ? 1 : 0, di = (dir == 1) ? 1 : 0;
   const int nvar = qd.extent_int(1);
   const int n2 = wbw.extent_int(3), n3 = wbw.extent_int(2);
@@ -133,7 +138,10 @@ void WbAllPLMDer(TeamMember_t const &member, const int dir, const int m, const i
       Real b_m, b_mh, b_c, b_ph, b_p;
       WBReadCache(wbq, WBVar::wb_pres, m, k, j, i, b_m, b_mh, b_c, b_ph, b_p);
       Real lw, rw;
-      PLM(qm - b_m, qc - b_c, qp - b_p, lw, rw);
+      Real qdm, qdc, qdp;
+      WBFaceDev(wbq, face && di, WBVar::wb_pres, m, k, j, i, qm, qc, qp,
+                b_m, b_mh, b_c, b_ph, b_p, qdm, qdc, qdp);
+      PLM(qdm, qdc, qdp, lw, rw);
       lw += b_ph; rw += b_mh;
       if (lw < 0.0 || rw < 0.0) {
         lw = lp;

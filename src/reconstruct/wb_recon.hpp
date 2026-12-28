@@ -129,9 +129,11 @@ struct WbRecon {
                      m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
 
-              Real q1_im1 = q(m,n,k,j,i-1) - q0_im1;
-              Real q1_i = q(m,n,k,j,i) - q0_i;
-              Real q1_ip1 = q(m,n,k,j,i+1) - q0_ip1;
+              Real q1_im1, q1_i, q1_ip1;
+              WBFaceDev(wbq0, eos.wb_face_dev,
+                        (n == (IEN)) ? WBVar::wb_eint : WBVar::wb_dens, m, k, j, i,
+                        q(m,n,k,j,i-1), q(m,n,k,j,i), q(m,n,k,j,i+1),
+                        q0_im1, q0_imh, q0_i, q0_iph, q0_ip1, q1_im1, q1_i, q1_ip1);
 
               PLM(q1_im1, q1_i, q1_ip1, ql(n,i+1), qr(n,i));
 
@@ -319,9 +321,10 @@ struct WbRecon {
             WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
 
-            Real q1_im1 = qd(m,n,k,j,i-1) - q0_im1;
-            Real q1_i   = qd(m,n,k,j,i)   - q0_i;
-            Real q1_ip1 = qd(m,n,k,j,i+1) - q0_ip1;
+            Real q1_im1, q1_i, q1_ip1;
+            WBFaceDev(wbq0, eos.wb_face_dev, WBVar::wb_pres, m, k, j, i,
+                      qd(m,n,k,j,i-1), qd(m,n,k,j,i), qd(m,n,k,j,i+1),
+                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1, q1_im1, q1_i, q1_ip1);
 
             PLM(q1_im1, q1_i, q1_ip1, dl(n,i+1), dr(n,i));
 
@@ -411,9 +414,11 @@ struct WbRecon {
                      m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
 
-              Real q1_im1 = q(m,n,k,j,i-1) - q0_im1;
-              Real q1_i = q(m,n,k,j,i) - q0_i;
-              Real q1_ip1 = q(m,n,k,j,i+1) - q0_ip1;
+              Real q1_im1, q1_i, q1_ip1;
+              WBFaceDev(wbq0, eos.wb_face_dev,
+                        (n == (IEN)) ? WBVar::wb_eint : WBVar::wb_dens, m, k, j, i,
+                        q(m,n,k,j,i-1), q(m,n,k,j,i), q(m,n,k,j,i+1),
+                        q0_im1, q0_imh, q0_i, q0_iph, q0_ip1, q1_im1, q1_i, q1_ip1);
 
               PLM_nonuniform(q1_im1, q1_i, q1_ip1, dxL, dxR, dxLh, dxRh,
                              ql(n,i+1), qr(n,i));
@@ -575,9 +580,10 @@ struct WbRecon {
             WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
 
-            Real q1_im1 = qd(m,n,k,j,i-1) - q0_im1;
-            Real q1_i   = qd(m,n,k,j,i)   - q0_i;
-            Real q1_ip1 = qd(m,n,k,j,i+1) - q0_ip1;
+            Real q1_im1, q1_i, q1_ip1;
+            WBFaceDev(wbq0, eos.wb_face_dev, WBVar::wb_pres, m, k, j, i,
+                      qd(m,n,k,j,i-1), qd(m,n,k,j,i), qd(m,n,k,j,i+1),
+                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1, q1_im1, q1_i, q1_ip1);
 
             PLM_nonuniform(q1_im1, q1_i, q1_ip1, dxL, dxR, dxLh, dxRh,
                            dl(n,i+1), dr(n,i));

@@ -112,11 +112,10 @@ inline void CsSeamPLMFill(MeshBlockPack *pp, const DvceArray5D<Real> &q, const i
 //----------------------------------------------------------------------------------------
 //! \fn void cs_seam::CsSeamCovariant
 //! \brief Converts the tangential pair (p, p+1) of the record to covariant components on
-//! the face unit basis: mode 0 contravariant velocity, (v2 + c v3, v3 + c v2); mode 1
-//! orthonormal field (B.e_xi, B.f2) -> (B.e_xi, c B.e_xi + s B.f2).
+//! the face unit basis: contravariant velocity, (v2 + c v3, v3 + c v2).
 
 inline void CsSeamCovariant(MeshBlockPack *pp, DvceFaceFld5D<Real> &fs, const int p,
-                            const int mode, const int ia, const int ib) {
+                            const int ia, const int ib) {
   auto &indcs = pp->pmesh->mb_indcs;
   const int js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
@@ -134,12 +133,8 @@ inline void CsSeamCovariant(MeshBlockPack *pp, DvceFaceFld5D<Real> &fs, const in
     const int jf = lo ? js : je+1;
     const Real c = gtx.cs(m,k,jf);
     const Real v2 = f2(m,p,k,jf,i), v3 = f2(m,p+1,k,jf,i);
-    if (mode == 0) {
-      f2(m,p,k,jf,i) = v2 + c*v3;     // covariant on the face's (unit) basis
-      f2(m,p+1,k,jf,i) = v3 + c*v2;
-    } else {
-      f2(m,p+1,k,jf,i) = c*v2 + gtx.sn(m,k,jf)*v3;
-    }
+    f2(m,p,k,jf,i) = v2 + c*v3;     // covariant on the face's (unit) basis
+    f2(m,p+1,k,jf,i) = v3 + c*v2;
   });
   par_for("cs_seamfs_cov3", DevExeSpace(), 0, nmb1, 0, 1, js, je, ia, ib,
   KOKKOS_LAMBDA(const int m, const int sd, const int j, const int i) {
@@ -149,12 +144,8 @@ inline void CsSeamCovariant(MeshBlockPack *pp, DvceFaceFld5D<Real> &fs, const in
     const int kf = lo ? ks : ke+1;
     const Real c = gte.cs(m,kf,j);
     const Real v2 = f3(m,p,kf,j,i), v3 = f3(m,p+1,kf,j,i);
-    if (mode == 0) {
-      f3(m,p,kf,j,i) = v2 + c*v3;
-      f3(m,p+1,kf,j,i) = v3 + c*v2;
-    } else {
-      f3(m,p+1,kf,j,i) = c*v2 + gte.sn(m,kf,j)*v3;
-    }
+    f3(m,p,kf,j,i) = v2 + c*v3;
+    f3(m,p+1,kf,j,i) = v3 + c*v2;
   });
 }
 

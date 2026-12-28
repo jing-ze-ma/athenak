@@ -6,6 +6,8 @@
 //! \file rad_vet_params_matter.cpp
 //! \brief keys of the matter side: opacities, scattering, coupling, floor caps, force
 //! reference.
+//!
+//!  called from: rad_vet.cpp (ReadMatterKeys)
 
 #include <cfloat>
 #include <cmath>
@@ -149,10 +151,9 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   fl_mhd = have_mhd;
   coupling = pin->GetOrAddBoolean("rad_vet","coupling",!opac_zero);
   gas_feedback = pin->GetOrAddBoolean("rad_vet","gas_feedback",true);
-  // the gas pressure work, face flux p_f v_f, in the stage solves at the pass iterate's T
-  // and v (PdvStage; order 2 where T is slaved by the exchange) with the gas coupling;
-  // without it in the hydro's explicit stages
-  cln_pdv = coupling && gas_feedback && fl_on;
+  // (the gas pressure's work and force both stay in the hydro's stages, one pressure and
+  // one flux: with the work alone at the solve's new T a dense edge that drifts took
+  // v.grad(p_new - p_old) as heat, another amount in each frame)
   // removed debug switches: only their production values
   {
     const std::pair<const char *, bool> rm[] = {{"opac_freeze", false},

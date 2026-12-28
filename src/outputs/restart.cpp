@@ -214,12 +214,14 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
     stage(out, tmp);
   };
   // device packs where the host reads device memory: over rad_vet's arena (marena, dead
-  // between cycles), else their own allocation
+  // between cycles up to the closure cln_s at its end, which the outputs after this one
+  // read: MemArenaFree), else their own allocation
   std::size_t aoff = 0;
   auto dbuf = [&](const char *lbl, const int n0, const int nf) {
     const std::size_t n = static_cast<std::size_t>(n0)*nf*nout3*nout2*nout1;
     Real *p = nullptr;
-    if (pradvet != nullptr && aoff + n <= pradvet->marena.extent(0)) {
+    if (pradvet != nullptr &&
+        aoff + n <= static_cast<std::size_t>(pradvet->MemArenaFree())) {
       p = pradvet->marena.data() + aoff;
       aoff += n;
     }
@@ -310,6 +312,8 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
                    Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
   }
   if (pmhd != nullptr && pmhd->RstEint()) {   // + ideal gas
+    stage(outarray_wpvm, Kokkos::subview(pmhd->w0, std::make_pair(0,nmb), Kokkos::ALL,
+                                         Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
     Kokkos::realloc(outarray_wem, nmb, nout3, nout2, nout1);
     DeepCopyAcross(outarray_wem, Kokkos::subview(pmhd->w0,
                    std::make_pair(0,nmb), static_cast<int>(IEN),
@@ -390,10 +394,10 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
       const bool st = !IOWrapper::collective;
       const int nst = st ? 1 : nmb;
       // (and, without ray intensities in the record or with hrflux_rays_td's only, in
-      // windows of at most <job>/restart_window_mb and half of rad_vet's arena, dbuf)
+      // windows of at most <job>/restart_window_mb and half of the free arena, dbuf)
       const double ns = static_cast<double>(nout1)*nout2*nout3;
       double nw = win_mb_*1048576.0/(sizeof(Real)*ns);
-      const double na = 0.5*pradvet->marena.extent(0)/ns;
+      const double na = 0.5*pradvet->MemArenaFree()/ns;
       if (na >= 1.0) nw = std::min(nw, na);
       const int nwin = (st && (pradvet->RstNfv() == 0 || pradvet->HrTdRstWin())) ?
           std::max(1, static_cast<int>(std::min(static_cast<double>(nct), nw))) : nct;
@@ -580,7 +584,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   const IOWrapperSizeT ncell = static_cast<IOWrapperSizeT>(nout1)*nout2*nout3;
   std::vector<radvet::RstBox> t2bx;
   std::vector<IOWrapperSizeT> t2o;
-  // the channel's bytes per value (Time2RstBytes); in the file 0: Real, 1: float, 5
+  // the channel's bytes per value (Time2RstBytes); in the file 0: Real, 1: float, 5,
+  // 2: HalfReal
   std::vector<std::int32_t> t2b, t2f;
   int t2bit = 0;
   int nt2s = nt2;
@@ -592,7 +597,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       const bool whole = (t2b[c] == static_cast<int>(sizeof(Real)));
       t2f.push_back(whole ? 0 : (t2b[c] == 4) ? 1 : t2b[c]);
       if (!whole) t2bit |= radvet::kRstFltBit;
-      if (t2f[c] == 5) t2bit |= radvet::kRst40Bit;
+      if (t2f[c] == 5 || t2f[c] == 2) t2bit |= radvet::kRst40Bit;
       t2o.push_back(nc);
       nc += BoxReals(t2bx[c], t2b[c]);
     }
@@ -621,12 +626,16 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       hv[0] = pradvet->pred2_ok ? pradvet->pred2_dt : 0.0;
       hv[1] = pradvet->t2_dtprev;
       // (bits 8, 16 and 32: 8 always, 16 once the rays are set up, 32 on a Cartesian mesh;
-      // 64: the closure's records hold the CLN_NSF slots, 128: none of face_in's,
-      // Time2RstAccept)
+      // 64: the closure's records hold the CLN_NSF slots, 128: none of face_in's, 256: the
+      // slip's change over the last step, 512: the face fluxes are not made yet, a start
+      // that is given before its first solve, SolveBegin, 1024: always, a file that says
+      // whether they are; Time2RstAccept)
       const bool slb = (pradvet->vgd_slab == 1), loc = pradvet->vray_ready;
       hv[2] = (pradvet->t2_vprev ? 1.0 : 0.0) + (cl && pradvet->t2_ok ? 2.0 : 0.0) +
               (cl && pradvet->cln_k1ok ? 4.0 : 0.0) + 8.0 + (loc ? 16.0 : 0.0) +
-              (slb ? 32.0 : 0.0) + 64.0 + 128.0;
+              (slb ? 32.0 : 0.0) + 64.0 + 128.0 +
+              ((cl && pradvet->cln_sd_ch > 0) ? 256.0 : 0.0) +   // (the slip's change)
+              ((cl && !pradvet->cln_faces_set) ? 512.0 : 0.0) + 1024.0;
     }
     std::memcpy(&(t2_hdr[0]), &(hdr[0]), sizeof(hdr));
     std::memcpy(&(t2_hdr[0]) + sizeof(hdr), &(hv[0]), sizeof(hv));
@@ -683,7 +692,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   char eint_hdr[2*sizeof(std::int32_t)];
   {
     // (hdr[1]: the hydro w0 density and velocity slabs behind the hydro w0(IEN))
-    const std::int32_t hdr[2] = {static_cast<std::int32_t>(neint), we_hyd ? 4 : 0};
+    const std::int32_t hdr[2] = {static_cast<std::int32_t>(neint),
+                                 static_cast<std::int32_t>(4*neint)};
     std::memcpy(&(eint_hdr[0]), &(hdr[0]), sizeof(hdr));
   }
   int nhydro=0, nmhd=0, nrad=0, nm1=0, nforce=3, nz4c=0, nadm=0, nco=0;
@@ -1017,7 +1027,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     data_size += nt2s*cell_bytes;   // rad_vet sdirk2 slope
   }
   // hydro / mhd w0(IEN), + the hydro w0 density and velocities
-  data_size += (neint + (we_hyd ? 4 : 0))*cell_bytes;
+  data_size += 5*neint*cell_bytes;
   data_size += nck*cell_bytes;   // implicit-ck state
   data_size += nrss*cell_bytes;   // rad_signal_speed inputs
   data_size += nams*cell_bytes;   // am_vector spin (+ amk1)
@@ -1082,7 +1092,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // write cell-centered variables in parallel
   IOWrapperSizeT offset_myrank = (step1size + step2size + step3size
                                   + sizeof(IOWrapperSizeT));
-  const IOWrapperSizeT trk_at = offset_myrank + data_size*(single_file_per_rank ?
+  const IOWrapperSizeT lc_at = offset_myrank + data_size*(single_file_per_rank ?
                                 pm->nmb_thisrank : pm->nmb_total);
   // <output>/compress: the writes below are noted, packed and written by PackFlush (same
   // offsets; io_wrapper.hpp)
@@ -1584,6 +1594,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
           Real *g = gb.data() + (t2o[c] - o);
           float *gf = reinterpret_cast<float *>(g);
           unsigned char *g5 = reinterpret_cast<unsigned char *>(g);
+          radvet::HalfReal *gh = reinterpret_cast<radvet::HalfReal *>(g);
           const int nb = t2b[c];
           if (BoxCells(b) > 0) g[BoxReals(b, nb) - 1] = 0.0;   // (the pad)
           for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
@@ -1596,6 +1607,13 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
                   radvet::Rst40::Put(r[i], g5);
                   const double v = radvet::Rst40::Get(g5), w = r[i];
                   bad += (std::memcmp(&v, &w, 8) != 0);
+                }
+                exact = exact && (bad == 0);
+              } else if (nb == 2) {
+                int bad = 0;
+                for (int i = 0; i < n1; ++i, ++gh) {
+                  *gh = r[i];
+                  bad += (static_cast<Real>(*gh) != r[i]) && (r[i] == r[i]);
                 }
                 exact = exact && (bad == 0);
               } else if (nb != static_cast<int>(sizeof(Real))) {
@@ -1682,6 +1700,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // (w0's IDN, IVX, IVY, IVZ are its first 4 channels: contiguous per MeshBlock)
   write_group(outarray_wpv, we_hyd ? 4 : 0, "hydro w0 density and velocities");
   if (we_mhd) { write_wtemp(outarray_wem, "mhd internal energy"); }
+  write_group(outarray_wpvm, we_mhd ? 4 : 0, "mhd w0 density and velocities");
   // and the implicit-ck state behind it (utils/two_stream_ck_rst.hpp)
   for (int n=0; n<nck; ++n) {
     write_wtemp(Kokkos::subview(outarray_ck, n, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
@@ -1699,9 +1718,9 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   write_group(outarray_pgs, npgs, "pgen slab");
   // and the rad_vet applied face fluxes last of all (kVetFaxRstMagic)
   write_group(outarray_fax, nfax, "rad_vet applied face flux");
-  // behind all records: the lag of the light on its lines (ray_trk)
+  // behind all records: the lag of the light on its lines (ray_lc)
   if (pradvet != nullptr) {
-    pradvet->TrkLagWrite(resfile, trk_at, single_file_per_rank);
+    pradvet->LcLagWrite(resfile, lc_at, single_file_per_rank);
     prog("the light's lag");
   }
 
@@ -1721,6 +1740,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       outarray_z4c = outarray_adm = outarray_ck = outarray_vetp = outarray_vett =
       outarray_vets =
       outarray_ams = outarray_pgs = outarray_fax = outarray_wpv =
+      outarray_wpvm =
       HostArray5D<Real>();
   outarray_vett_d = DvceArray5D<Real>();
   vett_pin_ = decltype(vett_pin_)();

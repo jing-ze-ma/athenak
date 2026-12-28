@@ -67,22 +67,13 @@ void GeneralMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &
   auto &wder_ = pmy_pack->pmhd->wder;
   auto &wtemp_ = pmy_pack->pmhd->wtemp;
 
-  auto &use_spherical_polar = pmy_pack->pmesh->use_spherical_polar;
-  // cubed sphere AND a stretched radial grid: the one case where the plain face
-  // average is not the field at the cell centre.  See CellCenteredRadialFld.
-  const bool cs_str_x1_ = pmy_pack->pmesh->use_cubed_sphere;
-  // (the Alfven floor's |B|^2 on it)   // x1v is the centroid
-  auto &ccl_ = pmy_pack->pcoord->cos_cell;
-  // ghosts behind a REFLECTING radial wall take mirror-consistent radial weights; see
-  // CellCenteredRadialFldWall
-  auto &wbc_ = pmy_pack->pmb->mb_bcs;
-  const int wis_ = pmy_pack->pmesh->mb_indcs.is, wie_ = pmy_pack->pmesh->mb_indcs.ie;
-  auto &x1v_ = pmy_pack->pcoord->x1v;
-  auto &x1f_ = pmy_pack->pcoord->xx1f;
-  auto &x2v_ = pmy_pack->pcoord->x2v;
-  auto &x2f_ = pmy_pack->pcoord->xx2f;
-  auto &x3v_ = pmy_pack->pcoord->x3v;
-  auto &x3f_ = pmy_pack->pcoord->xx3f;
+  // the floor switches of EOS_Data are in the hydro's kernel (general_hyd_floors.cpp),
+  // compiled apart so that this one keeps its arithmetic
+  if (eos.FloorsShared()) {
+    ConsToPrimFloors(cons, b, prim, bcc, only_testfloors, il, iu, jl, ju, kl, ku);
+    return;
+  }
+  const CellField fld(pmy_pack, b, bcc, only_testfloors);
 
   const int ni   = (iu - il + 1);
   const int nji  = (ju - jl + 1)*ni;
@@ -113,31 +104,7 @@ void GeneralMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &
     const Real d0_ = u.d, e0_ = u.e;
 
     // load cell-centered fields into conserved state
-    // use input CC fields if only testing floors with FOFC
-    if (only_testfloors) {
-      u.bx = bcc(m,IBX,k,j,i);
-      u.by = bcc(m,IBY,k,j,i);
-      u.bz = bcc(m,IBZ,k,j,i);
-    // else use simple linear average of face-centered fields
-    } else {
-      if (use_spherical_polar) {
-        const bool rin_ = wbc_.d_view(m,BoundaryFace::inner_x1) == BoundaryFlag::reflect;
-        const bool rout_ = wbc_.d_view(m,BoundaryFace::outer_x1) == BoundaryFlag::reflect;
-        SphCellCenteredB(b, x1f_, x1v_, x2f_, x2v_, x3f_, x3v_, m, k, j, i, wis_, wie_,
-                         rin_, rout_, u.bx, u.by, u.bz);
-      } else {
-        // cubed sphere: the stretched radial centre is not the face midpoint
-        // (CellCenteredRadialFld), as in GnomonicEquiangleRaiseVelMHD
-        const bool rin_ = wbc_.d_view(m,BoundaryFace::inner_x1) == BoundaryFlag::reflect;
-        const bool rout_ = wbc_.d_view(m,BoundaryFace::outer_x1) == BoundaryFlag::reflect;
-        u.bx = cs_str_x1_ ?
-            CellCenteredRadialFldWall(b.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_,
-                                      rin_, rout_) :
-            0.5*(b.x1f(m,k,j,i) + b.x1f(m,k,j,i+1));
-        u.by = 0.5*(b.x2f(m,k,j,i) + b.x2f(m,k,j+1,i));
-        u.bz = 0.5*(b.x3f(m,k,j,i) + b.x3f(m,k+1,j,i));
-      }
-    }
+    fld.Get(m, k, j, i, u.bx, u.by, u.bz);
 
     // call c2p function, which also returns the derived quantities (general_c2p_mhd.hpp)
     HydPrim1D w;
@@ -147,30 +114,10 @@ void GeneralMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &
     bool tclamp_used=false;
     bool vceil_used=false, vceil_test=false;
     // the cached temperature in this cell warm starts the T(d,e) root find
-    // <mhd>/valfven_max_cgs: Alfven-speed density floor (EOS_Data::va2max_inv), applied
-    // like dfloor and written back below through dfloor_used
-    bool vafloor_used = false;
     const Real d_in = u.d;   // the density before any floor
     bool vanoin_used = false;
-    if (eos.va2max_inv > 0.0) {
-      // (cubed sphere: u.by, u.bz are the face-normal B.nhat_xi, B.nhat_eta, so |B|^2
-      // takes the metric, (b2^2 + 2 c b2 b3 + b3^2)/s^2; FOFC's bcc is orthonormal)
-      const Real cva = cs_str_x1_ ? ccl_(m,k,j) : 0.0;
-      const Real dva = ((cs_str_x1_ && !only_testfloors) ? SQR(u.bx) + (SQR(u.by) +
-                        2.0*cva*u.by*u.bz + SQR(u.bz))/(1.0 - cva*cva)
-                        : SQR(u.bx) + SQR(u.by) + SQR(u.bz))*eos.va2max_inv;
-      if (u.d < dva) {
-        u.d = dva;
-        vafloor_used = true;
-      }
-      // <mhd>/valfven_noinfall_fac (EOS_Data::va_noinfall_fac): no inward radial
-      // momentum in floor-dominated cells, its kinetic energy removed with it
-      if (eos.va_noinfall_fac > 0.0 && u.mx < 0.0 && u.d <= eos.va_noinfall_fac*dva) {
-        u.e -= 0.5*SQR(u.mx)/u.d;
-        u.mx = 0.0;
-        vanoin_used = true;
-      }
-    }
+    const bool vafloor_used = fld.AlfvenFloor(u, eos, m, k, j, u.bx, u.by, u.bz,
+                                              vanoin_used);
     SingleC2P_GeneralMHD(u, eos, w, wtemp_(m,k,j,i), temp, pgas, g1,
                          dfloor_used, efloor_used, tfloor_used, vceil_used, vceil_test,
                          tclamp_used);

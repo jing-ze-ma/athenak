@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -112,7 +113,7 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
 
 // CUDA blocks of 256 per SM per pass (register cap 65536/(256 mb): mb 3 = 80, 2 = 128,
 // 1 = 255 registers); 2 for the passes that spill at the default; drag and the face
-// RHS 4 (64, faster on H200, c247).  Build-time overrides; a cap changes only
+// RHS 4 (64 registers, the fastest measured).  Build-time overrides; a cap changes only
 // register allocation and occupancy: bitwise
 #ifndef ATHENA_LB_GD_FS
 #define ATHENA_LB_GD_FS 2
@@ -164,7 +165,8 @@ inline int NumClosureSlots(const bool cub, const bool kp = false) {
          (kp ? KpSlot(cub) + 9 + (cub ? 9 : 0) : CLN_FH);   // (cs: and k-, CLN_KMC)
 }
 
-// the first slot after the moments': the baths' (CLN_NBT), then the faces' law's (CLN_NSF)
+// the first slot after the moments': the baths' (CLN_NBT), then the faces' law's
+// (CLN_NSF)
 KOKKOS_INLINE_FUNCTION
 int FiSlot(const bool cub) {return KpSlot(cub) + 9 + (cub ? 9 : 0);}
 
@@ -219,10 +221,13 @@ constexpr int CLF_NF = CLF_QL + 3;    // cross donor q_L, q_R and its explicit p
 constexpr int CLF_SG = CLF_NF + 3;    // the face's stress sigma_L E_L + sigma_R E_R per E
                                       // of its low, high cell (3 + 3, FaceStressTable)
 constexpr int CLF_DW = CLF_SG + 6;    // DiffusionWeights' stress of E_L, E_R (2)
-constexpr int CLF_GC = CLF_DW + 2;    // the thin share's part that the gas carries (CarryShare)
+// the thin share's part that the gas carries (CarryShare)
+constexpr int CLF_GC = CLF_DW + 2;
 constexpr int CLF_GL = CLF_GC + 1;    // what the lines miss of the light of moving gas
-                                      // (TrkFaceLevel)
+                                      // (LcFaceLevel)
 constexpr int CLF_NO = CLF_GL + 1;
+// closure = m1, fld (rad_vet_closure_local.hpp); of fld CLN_C1 holds E_0/E of the cell
+constexpr int CLN_M1 = 1, CLN_FLD = 2;
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
 
@@ -240,7 +245,7 @@ constexpr int CLW_X = 12;    // solution
 constexpr int CLW_BT = 13;   // beta = v/c of the iterate (3)
 constexpr int CLW_RE = 16;   // h S_E = hc kP G a T^4 - hc kE E + RE E + RY.y - W (Ma et
 constexpr int CLW_GM = 17;   //   al. 2025, eq. 56, G = CLW_GM): beta terms (RY: 3);
-                             //   RE = hc kP a T^4, RY 1 - r
+                             //   RE = hc kP G a T^4 - CLW_EP, RY 1 - r
 constexpr int CLW_EP = 18;   // -(RE E + RY.y) of the solution (gas eint)
 constexpr int CLW_JV = 19;   // (1 - r) dA/dbeta/(c^2 rho), dS_p/dbeta/(c^2 rho) (3 + 1):
 constexpr int CLW_GX = 22;   //   implicit gas velocity; gflux: JV + 1 = hc kE dop
@@ -296,7 +301,7 @@ struct SolveArgs {
   int bc[6];                   // boundary types x1min, x1max, ..., x3max
   DvceArray2D<BoundaryFlag> mbc;  // boundary flags of the six faces of each MeshBlock
   Real ebath[6];               // boundary bath energy densities
-  DvceArray4D<Real> hin;       // a bath: incoming flux over c ebath (TrkHin)
+  DvceArray4D<Real> hin;       // a bath: incoming flux over c ebath (LcHin)
   Real iflux[2];               // imposed fluxes of x1 flux faces, x1min/max
   DvceArray3D<Real> ifx2[2];   // imposed fluxes of x2 flux faces (m, k, i), x2min/max
   bool use_beam;
@@ -313,6 +318,7 @@ struct SolveArgs {
   DvceArray1D<Real> ccnt;      // clamp counts (VET_CC_*, ClampReport)
   bool fa;                     // the faces' momentum terms in CLF_PT (LayerShare)
   bool fwc;                    // al, ar and the cross factor from CLF_QL
+  bool xop;                    // the rows take the cross flux itself (CrossOperator)
   bool wz = false;             // (HrFaceF: FaceFlux at w = 0)
   DvceArray5D<Real> fcell;     // (the cell F of the iterate, m, 3, k, j, i)
   DvceArray5D<Real> fray;      // (the rays' flux factor h+ + h-, m, 3, k, j, i)
@@ -351,6 +357,9 @@ struct SolveArgs {
   // the gas energy also holds d phi (<hydro>/etotgrav) and |B|^2/2 (<mhd>)
   bool etg, mhd;
   DvceArray4D<Real> phi, emag;
+  DvceArray5D<Real> sl;        // m1: the faces' half ranges less the cells' (M1FaceLight)
+  int loc = 0;                 // closure from the cells' own E and F: 0 none (the rays),
+                               // CLN_M1, CLN_FLD
 };
 
 //----------------------------------------------------------------------------------------
@@ -372,7 +381,7 @@ struct CaseArgs : public SolveArgs {
   static constexpr bool feedback = (V != 5);
   static constexpr bool rfl = false, fwc = false;
   static constexpr bool hi = (V == 1 || V == 4), fs = (V == 1), wz = (V == 3);
-  static constexpr int nf = 3, xq = (V == 2 || V == 3) ? -1 : CLF_NF;
+  static constexpr int nf = 3, xq = (V == 2 || V == 3) ? -1 : CLF_NF, loc = 0;
 };
 
 // slots of the lateral sums Y off the cubed sphere (CsLateralStress): a face along d
@@ -384,7 +393,7 @@ template <bool Cub>
 inline bool UseCase(const SolveArgs &x) {
   return x.sph == !Cub && x.cub == Cub && !x.str1 && x.geo && x.multi_d && x.three_d &&
          x.ys == !Cub && x.feedback && !x.rfl && !x.fwc && !x.wz && !x.hi &&
-         x.nf == 3 && x.xq == CLF_NF;
+         x.nf == 3 && x.xq == CLF_NF && x.loc == 0;
 }
 
 //----------------------------------------------------------------------------------------
@@ -406,8 +415,8 @@ inline const InnerArgs *AsInner(const SolveArgs *px) {
 //----------------------------------------------------------------------------------------
 //! \fn void WithCase
 //! \brief f(c) with the case c of the solve's args x: c.As<V, In>(px) reads device args
-//! as that case's CaseArgs; any other mesh or switch: as they are (In: InnerArgs), from pg
-//! where given (args whose switches CaseArgs' V holds as constants)
+//! as that case's CaseArgs; any other mesh or switch: as they are (In: InnerArgs), from
+//! pg where given (args whose switches CaseArgs' V holds as constants)
 
 template <bool Cub>
 struct StarCase {
@@ -482,6 +491,15 @@ void StOff(const int s, int &dk, int &dj, int &di) {   // (the offset of slot s)
   }
 }
 
+// a row has a neighbour there: none past the mesh's dimension; the cubed sphere's rows
+// have no edge neighbours
+KOKKOS_INLINE_FUNCTION
+bool StUsed(const int dk, const int dj, const int di, const bool multi_d,
+            const bool three_d, const bool cub) {
+  return !((dj != 0 && !multi_d) || (dk != 0 && !three_d) ||
+           (cub && dk*dk + dj*dj + di*di > 1));
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn Real GasEint
 //! \brief gas internal energy of uh at (k,j,i): total less ekin, d phi (etotgrav) and
@@ -496,6 +514,22 @@ Real GasEint(const SA &x, const DvceArray5D<Real> &uh, const Real ekin,
   if (x.mhd) eint -= x.emag(m,k,j,i);
   return eint;
 }
+
+//----------------------------------------------------------------------------------------
+//! \struct EndBcs
+//! \brief what FaceBc reads of the args, for a kernel that needs nothing else of them
+
+struct EndBcs {
+  DvceArray2D<BoundaryFlag> mbc;
+  int bc[6];
+  template <typename SA>
+  static EndBcs Of(const SA &x) {
+    EndBcs b;
+    b.mbc = x.mbc;
+    for (int s = 0; s < 6; ++s) {b.bc[s] = x.bc[s];}
+    return b;
+  }
+};
 
 //----------------------------------------------------------------------------------------
 //! \fn int FaceBc
@@ -589,6 +623,7 @@ struct MgLevel {
   int o[3];                    // index of the first active cell along x1, x2, x3
   int n[3];                    // active cells along x1, x2, x3
   int t[3];                    // cells of a tile along x1, x2, x3 (layout_tile)
+  bool per[3];                 // the tile is the whole of a periodic direction (x2, x3)
   int a0;                      // diagonal block
   int sm[3], sp[3];            // blocks of the lower and upper neighbour along each dir
   int lev = 0;                 // the level (0: the mesh)

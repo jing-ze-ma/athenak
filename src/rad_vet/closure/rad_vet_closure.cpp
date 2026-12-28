@@ -4,11 +4,14 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_closure.cpp
-//! \brief closure of the implicit radiation solve: the ray formal solution gives each
-//! cell's Eddington tensor D, half-range factors h+- and non-locality C1; the
-//! first-step closure redo (the time-dependent ray state: rad_vet_closure_td.cpp).
-
-#include <math.h>
+//! \brief the closure of the solve: each cell's Eddington tensor D, half-range factors
+//! h+- and non-locality C1, from the rays' moments: what a stage starts with
+//! (extrapolated from the last steps), and what the passes set anew.
+//!
+//!  called from: rad_vet_closure_td.cpp, rad_vet_closure_trace.cpp, rad_vet_tasks.cpp,
+//!  rad_vet_closure_rays.cpp (PredictState) and others
+//!  calls into: rad_vet_bvals.cpp, rad_vet_closure_trace.cpp, rad_vet_closure_td.cpp,
+//!  rad_vet_closure_rays.cpp (HrShapes) and others
 
 #include <algorithm>
 #include <cmath>
@@ -29,7 +32,7 @@
 #include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
-#include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/ray_segment.hpp"
 #include "rad_vet/rad_vet_phase.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
@@ -45,6 +48,11 @@ namespace radvet {
 
 void RadiationVet::StageClosure() {
   const radvet::PhaseMark ph_mark("ph:mom_closure");
+  if (cln_loc) {   // (closure = m1 | fld)
+    if (t2_solve == VET_T2S_STAGE1) StageScratch(false);
+    LocalClosure(false);
+    return;
+  }
   if (t2_solve == VET_T2S_STAGE1) HrTdLatePrep();   // (the one build, restart)
   if (t2_solve == VET_T2S_STAGE1) DbgSums("s1");     // (dbg_rst_sums)
   // from the gas before the stage increments
@@ -62,12 +70,9 @@ void RadiationVet::StageClosure() {
 //! through the last and this step's (the one build: stage 1's line to t^{n+1}): a
 //! time difference of two converged sets of one kind
 //! (not a backward-Euler set, not across a ring reset), reaching at most cln_reach set
-//! spacings ahead, else the latest set is held. The line's weight is halved until the
-//! ray-holding cells' extrapolates are realisable, the fewest halvings taken over a scope
-//! (closure_line_scope: 0 the mesh, 1 each cell, 2 each x1 shell; at no halving the line
-//! itself);
-//! cells without rays keep the latest moments (counted); first step, restart and
-//! backward Euler use t^n alone (or build it)
+//! spacings ahead, else the latest set is held. A cell's moments on the line stay those
+//! of a light (MomentLine::Light); cells without rays keep the latest moments (counted);
+//! first step, restart and backward Euler use t^n alone (or build it)
 
 void RadiationVet::ClosureExtrap() {
   const Real time = pmy_pack->pmesh->time;
@@ -163,8 +168,8 @@ void RadiationVet::ClosureExtrap() {
   const int ni = ie - is + 1, nj = je - js + 1, nk = ke - ks + 1;
   auto cs = cln_s;
   const int ns = cs.extent_int(1);
-  const bool hk = pmy_pack->pmesh->use_cubed_sphere && ns > CLN_KMC;   // cs: k- held
-  // (the line's step past the last set: at the share that the trend holds, cln_lc, cln_ln)
+  // (the line's step past the last set: at the share that the trend holds,
+  // cln_lc, cln_ln)
   auto lg = cln_lg;
   if (line && (use1 || usec)) {
     auto ln = usec ? cln_lc : cln_ln;
@@ -178,122 +183,52 @@ void RadiationVet::ClosureExtrap() {
   }
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
-  // the line's realisability halvings h (weight wx 2^-h, kLineHalvings: hold, w = 0),
-  // the fewest at which the cells with rays in both sets have a realisable extrapolate,
-  // taken over each x1 shell, by the global x1 cell index lx1 nx1 + i (any MeshBlocks
-  // along x1, a layered mesh's rows too; SMR/AMR: the mesh, scope 0): the weight smooth
-  // laterally, the thick shells at wx (the mesh's scope held thick gas at one bad thin
-  // cell; each cell's own made the weight jump between neighbouring thin cells, c444).
-  // First the line at wx itself; only if a cell fails there a second pass, over the
-  // shells with a halving
-  int scope = 2;
-  if (scope == 2 && pmy_pack->pmesh->multilevel) scope = 0;
-  int nb1 = 1;   // (MeshBlocks, or a layered mesh's rows, along x1)
-  for (int g = 0; scope == 2 && g < pmy_pack->pmesh->nmb_total; ++g) {
-    nb1 = std::max(nb1, pmy_pack->pmesh->lloc_eachmb[g].lx1 + 1);
-  }
-  const int nsh = (scope == 2) ? nb1*ni : 1;
-  if (line && !cln_scope_said && global_variable::my_rank == 0) {   // (once: which ran)
-    std::printf("<rad_vet> closure line halvings: scope %d (%s)\n",
-                scope, (scope == 0) ? "mesh" : "x1 shell");
-  }
-  if (line) cln_scope_said = true;
-  DvceArray1D<int> hsh, shx;   // (the shells' halvings; each MeshBlock's lx1 nx1)
-  if (scope == 2) {
-    shx = DvceArray1D<int>("cln_line_x1", nmb1 + 1);
-    auto h = Kokkos::create_mirror_view(shx);
-    for (int m = 0; m <= nmb1; ++m) {
-      h(m) = pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m].lx1*ni;
+  // the line itself, each cell brought back to moments that a light can have (Light)
+  int nguard = 0, nbad = 0;
+  Real emax = 0.0;
+  const bool edge = EdgeFaces();
+  DvceArray3D<int> erep;   // (the cells under a coarser layer that take the last set: EdgeLine)
+  if (edge) erep = DvceArray3D<int>("cln_edge_rep", nmb1 + 1, nk, nj);
+  Kokkos::parallel_reduce("cln_extrap",
+                          SolveRpLb2(DevExeSpace(), 0, (nmb1 + 1)*nk*nj*ni),
+  KOKKOS_LAMBDA(const int t, int &ng, int &nb, Real &em) {
+    const int i = is + t%ni;
+    const int j = js + (t/ni)%nj;
+    const int k = ks + (t/(ni*nj))%nk;
+    const int m = t/(ni*nj*nk);
+    const int kr = k - ks, jr = j - js, ir = i - is;
+    const int kb = KpSlot(x.cub);
+    MomentLine q{ma, mb, mn, m, kr, jr, ir, ns, kb, wx};
+    if (line) {
+      q.sh = LineShare(lg, x.cub, m, k, j, i);
+      q.Sizes();
     }
-    Kokkos::deep_copy(shx, h);
-  }
-  int nguard = 0, nbad = 0, nh = 0;
-  bool halved = false;
-  // (each cell that fails at wx asks for its halvings in the first pass itself)
-  if (line) hsh = DvceArray1D<int>("cln_line_h", nsh);
-  for (int tr = 0; tr < 2; ++tr) {
-    if (tr == 1) {
-      nh = nbad;
-#if MPI_PARALLEL_ENABLED
-      auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
-      MPI_Allreduce(MPI_IN_PLACE, hh.data(), nsh, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
-      Kokkos::deep_copy(hsh, hh);
-#endif
+    // (rays in both sets)
+    const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0;
+    if (ok) {
+      nb += q.Light(x, k, j, i) ? 1 : 0;
+      em = fmax(em, q.ep);
+    } else {
+      Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
+      for (int n = 0; n < ns; ++n) z += CellMoment(n, kb) ? q[n] : 0.0;
+      if (Kokkos::isfinite(z)) {
+        if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
+        // cubed sphere: face sums, held on both sides, stay extrapolated alike
+        q.rep = true;
+        q.all = !x.cub;
+      }
     }
-    halved = (tr == 1);
-    auto hs = hsh;
-    auto sx = shx;
-    Kokkos::parallel_reduce("cln_extrap",
-                            SolveRpLb2(DevExeSpace(), 0, (nmb1 + 1)*nk*nj*ni),
-    KOKKOS_LAMBDA(const int t, int &ng, int &nb) {
-      const int i = is + t%ni;
-      const int j = js + (t/ni)%nj;
-      const int k = ks + (t/(ni*nj))%nk;
-      const int m = t/(ni*nj*nk);
-      const int kr = k - ks, jr = j - js, ir = i - is;
-      const bool both = ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0;
-      Real wm = wx;
-      if (tr == 1) {   // (the mesh's or the shell's)
-        const int h = hs(nsh > 1 ? sx(m) + ir : 0);
-        if (h == 0 && both) return;   // (the first pass's: same weight)
-        wm = (h >= kLineHalvings) ? 0.0 : wx;
-        for (int c = 0; c < h && c < kLineHalvings; ++c) wm *= 0.5;
-      }
-      const int kb = KpSlot(x.cub);
-      MomentLine q{ma, mb, mn, m, kr, jr, ir, ns, kb, wm};
-      if (line) {
-        q.sh = LineShare(lg, x.cub, m, k, j, i);
-        q.Sizes();
-      }
-      // the extrapolated moments must be those of a non-negative intensity
-      bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
-                Realizable(x, q, m, k, j, i, hk);
-      // (unless the last set's own are not: no weight mends that, the cell goes with its shell.
-      // It asked for all halvings, and one cell off by 1e-12 J held the shell a step back)
-      if (line && !ok && both && q[CLN_J] > 0.0) {
-        MomentLine y = q;
-        y.Weight(0.0);
-        ok = !Realizable(x, y, m, k, j, i, hk);
-      }
-      // (a cell the halvings are for: rays in both sets, not realisable at wm)
-      if (line && !ok && both) {
-        ++nb;
-        if (tr == 0) {
-          int h = 1;
-          MomentLine y = q;
-          for (y.Weight(0.5*wx); h < kLineHalvings; ++h, y.Weight(0.5*y.w)) {
-            if (y[CLN_J] > 0.0 && Realizable(x, y, m, k, j, i, hk)) break;
-          }
-          Kokkos::atomic_max(&hs(nsh > 1 ? sx(m) + ir : 0), h);
-        }
-      }
-      if (!ok) {
-        Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
-        for (int n = 0; n < ns; ++n) z += CellMoment(n, kb) ? q[n] : 0.0;
-        if (Kokkos::isfinite(z)) {
-          if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
-          // cubed sphere: face sums, held on both sides, stay extrapolated alike
-          q.rep = true;
-          q.all = !x.cub;
-        }
-      }
-      StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_NQ);
-    }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad));
-    if (tr == 1 || !line || !(GlobalReduce(static_cast<Real>(nbad), true) > 0.0)) break;
-  }
-  if (halved && cln_verbose > 0) {   // (verbose: the halvings)
-    nh = static_cast<int>(GlobalReduce(static_cast<Real>(nh), false));
-    int nsc = 0, nsh0 = 0, hmax = 0;   // (the shells, or 1: the mesh, at a halving; held)
-    auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
-    for (int s = 0; s < nsh; ++s) {
-      nsc += (hh(s) > 0);
-      nsh0 += (hh(s) >= kLineHalvings);
-      hmax = std::max(hmax, hh(s));
-    }
-    if (global_variable::my_rank == 0) {
-      std::printf("<rad_vet> closure line cycle %d t2s %d scope %d: %d cells asked for "
-                  "halvings, at most %d (weight %.3e); %d of %d shells halved, %d held\n",
-                  pmy_pack->pmesh->ncycle, t2_solve, scope, nh, hmax, wx, nsc, nsh, nsh0);
+    if (edge && i == ie) erep(m,kr,jr) = q.rep && q.all;
+    StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_NQ);
+  }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad), Kokkos::Max<Real>(emax));
+  if (edge) EdgeLine(ma, mb, mn, line, wx, erep);
+  if (line && cln_verbose > 0) {
+    const Real nb = GlobalReduce(static_cast<Real>(nbad), false);
+    const Real em = GlobalReduce(emax, true);
+    if ((nb > 0.0 || em > 0.0) && global_variable::my_rank == 0) {
+      std::printf("<rad_vet> closure line cycle %d t2s %d: a half range's stress held to "
+                  "its light in %.0f cells; isotropic light added, at most %.2e of J\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, nb, em);
     }
   }
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
@@ -309,72 +244,16 @@ void RadiationVet::ClosureExtrap() {
     }
   }
   ClosureFill();
-  GhostFill(cln_s, 0, cln_s.extent_int(1));
+  ClosureGhosts();
   cln_ysl = -1;   // (a new D)
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ClosureTrend
-//! \brief with the set at t^{n+1} (cln_mc), each cell's share phi of
-//! the line's step past it.  The closure answers the light with a gain of the other sign:
-//! the line at full weight turns that into a swing of period 2 already at a gain of 1/3,
-//! the held closure at 1.  With d1 the last step's change of the vector (K/J, H+-/J), d0
-//! the one before, both per time:  r = (d0.d1)/(d1.d1) in [0, 1], phi = r (2 - r):  0
-//! where the change turns back; 1 - (1 - r)^2, so that a smooth trend, 1 - r = O(dt),
-//! loses O(dt^2) of the step (phi = r itself lost O(dt): as large as the line's own
-//! error).  One share a cell, of the whole vector: single components sit at round-off or
-//! turn somewhere all the time, and a cell's moments stay those of one line.  Until three
-//! sets of rays are there (a start; a restart file without shares) the whole
-//! line: a swing needs three sets to show, a held step costs a whole one
-
-void RadiationVet::ClosureTrend() {
-  if (!(cln_have_n && cln_tp < cln_tn && cln_tn < cln_tm)) {
-    Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);
-    return;
-  }
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  auto ma = cln_mo, mb = cln_mn, mc = cln_mc;
-  auto lc = cln_lc;
-  const Real s = (cln_tm - cln_tn)/(cln_tn - cln_tp);
-  constexpr float tiny = std::numeric_limits<float>::min();
-  const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
-  Real sum = 0.0, nh = 0.0;
-  Kokkos::parallel_reduce("cln_trend", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          pmy_pack->nmb_thispack*n3*n2*n1),
-  KOKKOS_LAMBDA(const int t, Real &sm, Real &nz) {
-    const int i = t%n1, j = (t/n1)%n2, k = (t/(n1*n2))%n3, m = t/(n1*n2*n3);
-    const Real ja = ma(m,CLN_J,k,j,i), jb = mb(m,CLN_J,k,j,i), jc = mc(m,CLN_J,k,j,i);
-    Real d01 = 0.0, d11 = 0.0;
-    if (ja > 0.0 && jb > 0.0 && jc > 0.0) {
-      for (int n = CLN_D11; n < CLN_C1; ++n) {
-        const Real b = mb(m,n,k,j,i)/jb;
-        const Real d1 = mc(m,n,k,j,i)/jc - b, d0 = s*(b - ma(m,n,k,j,i)/ja);
-        const Real g = (n >= CLN_D11 + 3 && n < CLN_HP) ? 2.0 : 1.0;   // (D12 = D21 ..)
-        d01 += g*d0*d1;
-        d11 += g*d1*d1;
-      }
-    }
-    const Real r = (d11 > 0.0 && d01 > 0.0) ? fmin(d01/d11, 1.0) : 0.0;
-    // (a share below the floats' normal range is none: the restart file's 5 bytes do not hold
-    // it, and RestartOutput stops at a value that it would change)
-    const float sh = static_cast<float>(r*(2.0 - r));
-    lc(m,k,j,i) = (sh < tiny) ? 0.0f : sh;
-    sm += lc(m,k,j,i);
-    nz += (d11 > 0.0 && !(d01 > 0.0)) ? 1.0 : 0.0;
-  }, sum, nh);
-  if (cln_verbose > 0) {
-    const Real sa = GlobalReduce(sum, false), na = GlobalReduce(nh, false);
-    if (global_variable::my_rank == 0) {
-      std::printf("<rad_vet> closure line cycle %d: mean share %.4f, %.0f cells turned "
-                  "back (held)\n", pmy_pack->pmesh->ncycle,
-                  sa/(static_cast<Real>(pmy_pack->pmesh->nmb_total)*n1*n2*n3), na);
-    }
-  }
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::BuildClosure
-//! \brief builds the closure once per step and dt: a steady sweep of the current state
+//! \brief builds the closure once per step and dt: a steady sweep of the state at t^n.  A
+//! start's: the light it leaves is I^0, the time-dependent lines' first past.  The hydro
+//! has moved u0 on by now, u1 is still U^n's: of the moved gas I^0 was wrong by O(dt), and
+//! with it the light at all later times
 
 void RadiationVet::BuildClosure() {
   const radvet::PhaseMark ph_mark("ph:mom_closure");
@@ -382,17 +261,39 @@ void RadiationVet::BuildClosure() {
   const Real dt = pmy_pack->pmesh->dt;
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
 
+  const bool gas = FluidRef::Get(pmy_pack).on && !cln_insteady;
+  if (gas) {StartGas(true);}
   PredictState();
   TraceRays();
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+  if (gas) {StartGas(false);}
   ClosureFill(true);
-  GhostFill(cln_s, 0, cln_s.extent_int(1));
+  ClosureGhosts();
   cln_ysl = -1;   // (a new D)
 
   cln_tc = time;
   cln_dtb = dt;
   cln_havec = true;
   cln_cip = true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::StartGas
+//! \brief the gas at t^n (on: u1, b1) in the place of the stage's (u0, b0), with its
+//! opacities and beta; off: the stage's again
+
+void RadiationVet::StartGas(const bool on) {
+  if (fl_mhd) {
+    std::swap(pmy_pack->pmhd->u0, pmy_pack->pmhd->u1);
+  } else {
+    std::swap(pmy_pack->phydro->u0, pmy_pack->phydro->u1);
+  }
+  const bool hold = emag_hold;
+  EmagBuild(on ? 0.0 : (hold ? imex_sdirk2::Gamma() : 1.0));
+  emag_hold = true;   // (Opacity: this field's)
+  (void) Opacity(nullptr, 0);
+  emag_hold = hold;
+  if (cln_feedback && vray_ready) {VetRayBeta();}
 }
 
 //----------------------------------------------------------------------------------------
@@ -486,7 +387,7 @@ void RadiationVet::PredictState() {
 
 void RadiationVet::ClosureIterate() {
   const radvet::PhaseMark ph_mark("ph:mom_closure");
-  trk_lvl = -1;
+  lc_lvl = -1;
   IterateState(cln_feedback);
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
@@ -500,9 +401,9 @@ void RadiationVet::ClosureIterate() {
   if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
   vgd_tds1 = !s2;
   if (s2) {std::swap(vgd_tds, vgd_tdp);}
-  trk_s2 = s2;
+  lc_s2 = s2;
   TraceRays();
-  trk_s2 = false;
+  lc_s2 = false;
   if (s2) {
     std::swap(vgd_tds, vgd_tdp);
     vgd_td2st[0] = pmy_pack->pmesh->time;
@@ -517,14 +418,73 @@ void RadiationVet::ClosureIterate() {
     ClosureTrend();
     cln_have_c = true;
     cln_cand_be = false;   // (no ring jump since ROTFIX2)
-    TrkDelay();
+    LcDelay();
   }
   ClosureFill(true);
   HrShapes();   // (the filled cells' too, as StageClosure)
-  GhostFill(cln_s, 0, cln_s.extent_int(1));
+  ClosureGhosts();
   cln_ysl = -1;   // (a new D)
   cln_havec = false;
   cln_cip = true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ClosureTrend
+//! \brief with the set at t^{n+1} (cln_mc), each cell's share phi of
+//! the line's step past it.  The closure answers the light with a gain of the other sign:
+//! the line at full weight turns that into a swing of period 2 already at a gain of 1/3,
+//! the held closure at 1.  With d1 the last step's change of the vector (K/J, H+-/J), d0
+//! the one before, both per time:  r = (d0.d1)/(d1.d1) in [0, 1], phi = r (2 - r):  0
+//! where the change turns back; 1 - (1 - r)^2, so that a smooth trend, 1 - r = O(dt),
+//! loses O(dt^2) of the step (phi = r itself lost O(dt): as large as the line's own
+//! error).  One share a cell, of the whole vector: single components sit at round-off or
+//! turn somewhere all the time, and a cell's moments stay those of one line.  Until three
+//! sets of rays are there (a start; a restart file without shares) the whole
+//! line: a swing needs three sets to show, a held step costs a whole one
+
+void RadiationVet::ClosureTrend() {
+  if (!(cln_have_n && cln_tp < cln_tn && cln_tn < cln_tm)) {
+    Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);
+    return;
+  }
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto ma = cln_mo, mb = cln_mn, mc = cln_mc;
+  auto lc = cln_lc;
+  const Real s = (cln_tm - cln_tn)/(cln_tn - cln_tp);
+  constexpr float tiny = std::numeric_limits<float>::min();
+  const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
+  Real sum = 0.0, nh = 0.0;
+  Kokkos::parallel_reduce("cln_trend", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          pmy_pack->nmb_thispack*n3*n2*n1),
+  KOKKOS_LAMBDA(const int t, Real &sm, Real &nz) {
+    const int i = t%n1, j = (t/n1)%n2, k = (t/(n1*n2))%n3, m = t/(n1*n2*n3);
+    const Real ja = ma(m,CLN_J,k,j,i), jb = mb(m,CLN_J,k,j,i), jc = mc(m,CLN_J,k,j,i);
+    Real d01 = 0.0, d11 = 0.0;
+    if (ja > 0.0 && jb > 0.0 && jc > 0.0) {
+      for (int n = CLN_D11; n < CLN_C1; ++n) {
+        const Real b = mb(m,n,k,j,i)/jb;
+        const Real d1 = mc(m,n,k,j,i)/jc - b, d0 = s*(b - ma(m,n,k,j,i)/ja);
+        const Real g = (n >= CLN_D11 + 3 && n < CLN_HP) ? 2.0 : 1.0;   // (D12 = D21 ..)
+        d01 += g*d0*d1;
+        d11 += g*d1*d1;
+      }
+    }
+    const Real r = (d11 > 0.0 && d01 > 0.0) ? fmin(d01/d11, 1.0) : 0.0;
+    // (a share below the floats' normal range is none: the restart file's 5 bytes do not
+    // hold it, and RestartOutput stops at a value that it would change)
+    const float sh = static_cast<float>(r*(2.0 - r));
+    lc(m,k,j,i) = (sh < tiny) ? 0.0f : sh;
+    sm += lc(m,k,j,i);
+    nz += (d11 > 0.0 && !(d01 > 0.0)) ? 1.0 : 0.0;
+  }, sum, nh);
+  if (cln_verbose > 0) {
+    const Real sa = GlobalReduce(sum, false), na = GlobalReduce(nh, false);
+    if (global_variable::my_rank == 0) {
+      std::printf("<rad_vet> closure line cycle %d: mean share %.4f, %.0f cells turned "
+                  "back (held)\n", pmy_pack->pmesh->ncycle,
+                  sa/(static_cast<Real>(pmy_pack->pmesh->nmb_total)*n1*n2*n3), na);
+    }
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -546,206 +506,13 @@ void RadiationVet::IterateState(const bool fit) {
   SolveArgs x = MakeArgs();
   par_for("cln_clositer", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    iw_(m,VET_IW_EN,k,j,i) = ScPos(w(m,CLW_EK,k,j,i));
+    iw_(m,VET_IW_EN,k,j,i) = RayPos(w(m,CLW_EK,k,j,i));
     iw_(m,VET_IW_TP,k,j,i) = w(m,CLW_T,k,j,i);
     Real f[3];
     for (int c = 0; c < 3; ++c) f[c] = fit ? x.fcell(m,c,k,j,i) : u0_(m,VET_F1+c,k,j,i);
     if (fit) ToHydroFrame(x, m, k, j, i, f);   // (cs: cln_fcell Cartesian)
     for (int c = 0; c < 3; ++c) iw_(m,VET_IW_F1+c,k,j,i) = f[c];
   });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TraceRays
-//! \brief formal solution of the state in iw (chi from opac) and its closure; the
-//! state's own source (no dt-dependent relaxation)
-
-void RadiationVet::TraceRays() {
-  const radvet::PhaseMark ph_mark("ph:ray");
-  vet_ncall += 1.0;   // (the steady start's count of formal solutions)
-  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
-  if (!vray_ready) VetRayInit();
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  auto iw_ = iw;
-  auto opac_ = opac;
-  par_for("cln_gd_chi", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks, indcs.ke,
-          indcs.js, indcs.je, indcs.is, indcs.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
-  });
-  HrTdStart();
-  if (cln_bth && !vgd_tdnm) {RaysNoBath();}
-  ScBuild();
-  HrTdKeep();
-  if (vgd_tdnl) {   // (that was the static sweep, now I^n: the step's own)
-    vgd_tdnl = false;
-    vgd_tdq = vgd_tdnq;
-    vgd_tds1 = vgd_tdn1;
-    ScBuild();
-    HrTdKeep();
-  }
-  if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-  if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
-    TrkClosure();
-    if (cln_bth) {BathRows();}
-    // (the lines book every face themselves: each cell its low faces, a MeshBlock's high
-    // faces in the ghost slots, on the cubed sphere in CLN_FH)
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RaysNoBath
-//! \brief light falls on an x1 end: the steady light of the same state without it, for the
-//! outflow per J of the end cells that the cells alone send, h_c = H_c/J_c, and J_c
-//! (cln_bcf).  Summed as such, not as a difference: under a strong bath the cells' light
-//! is a small rest.  The build leaves nothing else: the closure is put back (the source of
-//! the step's own build, which follows, reads D), old light is neither read nor kept
-
-void RadiationVet::RaysNoBath() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, nmb = pmy_pack->nmb_thispack;
-  const Real e0 = iebath_x1min, e1 = iebath_x1max, q = vgd_tdq, rm = cln_raymin;
-  const bool s1 = vgd_tds1, tf = vgd_tdf, had = vgd_tds.is_allocated();
-  const int nb = ibm_nr;
-  auto scs = Kokkos::create_mirror(HostMemSpace(), cln_s);
-  Kokkos::deep_copy(scs, cln_s);
-  MakeArgs();   // (makes the clamp counts)
-  auto cc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_ccnt);
-  cln_nbon = true;
-  cln_nbe[0] = e0;
-  cln_nbe[1] = e1;
-  iebath_x1min = iebath_x1max = vgd_tdq = 0.0;
-  cln_raymin = 0.0;   // (any light of the cells, however small beside the bath's)
-  vgd_tds1 = vgd_tdf = false;
-  ibm_nr = 0;
-  ScBuild();
-  TrkClosure();
-  if (cln_bcf.extent_int(0) != nmb) {
-    RV_REALLOC(cln_bcf, nmb, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng, 4);
-  }
-  auto bc = cln_bcf;
-  SolveArgs x = MakeArgs();
-  par_for("cln_nobath_h", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js,
-          indcs.je, 0, 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int s) {
-    const int i = s ? ie : is;
-    const bool on = IsBoundaryFace(x, 0, m, k, j, i + s) && IsOpenFace(x, m, s) &&
-                    x.cs(m,CLN_J,k,j,i) > 0.0;
-    bc(m,k,j,s) = on ? EndOut(x, 0, m, k, j, i + s, s) : 0.0;
-    bc(m,k,j,2+s) = on ? x.cs(m,CLN_J,k,j,i) : 0.0;
-  });
-  Kokkos::deep_copy(cln_s, scs);
-  Kokkos::deep_copy(cln_ccnt, cc);
-  cln_raymin = rm;
-  iebath_x1min = e0;
-  iebath_x1max = e1;
-  vgd_tdq = q;
-  vgd_tds1 = s1;
-  if (had) {vgd_tdf = tf;}   // (else the sweep has just made the old light: its own)
-  ibm_nr = nb;
-  cln_nbon = false;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::BathRows
-//! \brief light falls on an x1 end: the light out of an open x1 face, H, in two parts,
-//!   H = H_b + h_c (E - J_b),   h_c = (H - H_b)/(J - J_b),
-//! H_b, J_b the incident light that goes straight through (it does not follow the cells'
-//! E), J the end cell's.  As one ratio, H/J E, the share of incident light in H and J
-//! differs, the ratio carried on in time answers a change of E with the wrong sign, and
-//! on steps many times a light-crossing it grows (thin cells, bath >> flux).  Without a
-//! bath this is H/J E.  Only the share a = J_c/J of the light at the end, what the cells
-//! alone send (RaysNoBath), answers E so; the rest leaves with E as it goes, at r = H/J:
-//! the outflow per E is h = r + a (h_c - r).  (h_c alone, in a beam through clear gas,
-//! J_c/J .004: h_c < r/2, every step overshot, E/J .56 1.44 .73 1.24.)  Stored: h and r -
-//! h, the closure's moments in time and in the restart files; H the row's own at E = J.
-//! The rays may hold light at the far end before the cells do (static rays: at once): of
-//! the part that does not follow E no more leaves than has arrived, the share E/J.  Or
-//! the cells hold light that the lines do not (a start's E): what is above J leaves with
-//! the cell's E at the lines' mean ratio H/J (EndOwn).  So at the row's own E the outflow
-//! is H/J E on both sides of E = J, linear in E as the light is, what does not follow E
-//! is at most the lines' own light and E stays > 0. (A share held at 1 above J left E > J
-//! by another law than E < J: E 11 % low beside the open face, order_time_cells.)  Both
-//! in one number carried on in time as the moments are: E/J up to 1, 2 - J/E above (0 .. 2)
-
-void RadiationVet::BathRows() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie;
-  auto bc = cln_bcf;
-  auto cs = cln_s;
-  auto iw_ = iw;
-  SolveArgs x = MakeArgs();
-  const int b0 = x.bsl;
-  par_for("cln_bathrows", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks, indcs.ke,
-          indcs.js, indcs.je,
-  KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    for (int s = 0; s < 2; ++s) {
-      const int i = s ? ie : is;
-      const Real jr = x.cs(m,CLN_J,k,j,i);
-      const bool on = (bc(m,k,j,s) != 0.0 && jr > 0.0);   // (else the one ratio)
-      const Real r = on ? EndOut(x, 0, m, k, j, i + s, s) : 0.0;
-      const Real h = on ? r + fmin(bc(m,k,j,2+s)/jr, 1.0)*(bc(m,k,j,s) - r) : 0.0;
-      cs(m,b0,k,j,i) = on ? h : 0.0;
-      cs(m,b0+1,k,j,i) = r - h;
-      const Real e = fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
-      cs(m,b0+2,k,j,i) = !on ? 0.0 : (e > jr) ? 2.0 - jr/e : e/jr;
-    }
-  });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RayBuild
-//! \brief a formal solution of the current state; the I^{n+1} build (q > 0) traces the
-//! Newton iterate (IterateState), not u0, whose residual write-back would enter I^n
-
-void RadiationVet::RayBuild() {
-  const bool it = vgd_tdq > 0.0;
-  if (it) {IterateState();} else {PredictState();}
-  TraceRays();
-  if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RayMoments
-//! \brief ray moments J, K, H+-, <|I - S|> and face fluxes (CLN_*, not normalised) into
-//! dst: of a new formal solution, or (solve = false) of the closure in place
-
-void RadiationVet::RayMoments(HistArr5D dst, const bool solve) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-
-  if (solve) RayBuild();
-
-  auto cs = cln_s;
-  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
-  SolveFor("cln_raymom", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real jr = cs(m,CLN_J,k,j,i);
-    for (int n = 0; n < cs.extent_int(1); ++n) {
-      dst(m,n,k-ks,j-js,i-is) = ((CellMoment(n, kb) && n != CLN_J) ? jr : 1.0)*
-                                cs(m,n,k,j,i);
-    }
-  });
-  cln_havec = false;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RaysBad
-//! \brief a ray build with values that are not finite, or gas too fast for it: its solve fails
-//! (SolveEnd: dt_retry, or the run stops); c: 1 + such a cell of this rank, 0 none
-
-void RadiationVet::RaysBad(const int c, const char *what) {
-  cln_raybad = true;
-  if (c <= 0) return;
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int q = c - 1, nji = id.nx2*id.nx1, nkji = id.nx3*nji;
-  std::printf("CLEAN WARNING cycle %d t2s %d: rays: %s not finite, gid %d k %d j %d i "
-              "%d\n", pmy_pack->pmesh->ncycle, t2_solve, what,
-              pmy_pack->pmb->mb_gid.h_view(q/nkji), id.ks + (q%nkji)/nji,
-              id.js + (q%nji)/id.nx1, id.is + q%id.nx1);
 }
 
 //----------------------------------------------------------------------------------------
@@ -894,215 +661,6 @@ void RadiationVet::ClosureAfterSolve() {
   cln_have_c = true;
   cln_cand_be = (t2_solve != VET_T2S_STAGE2);
   Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);   // (no trend yet)
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real RadiationVet::RedoMix
-//! \brief the share th of the last redo's end state in the next redo's closure (the
-//! rest is this one's).  With the residuals r (end state's moments - closure) of the
-//! two, th makes |(1 - th) r + th r_old| least: th = <r, r - r_old>/|r - r_old|^2
-//! (Aitken's factor; two states of Anderson's mixing).  It is positive only where the
-//! redo overshot; 0, the end state as it is, where the residual shrinks without turning
-//! back, or grows along itself (th >= 1).  The moments count over the scales 1/sc of
-//! ClosureRedo's test; exact sums: the same on every layout.  Both states must be of one
-//! map: with wb_level the try and redo 1 take the pgen's reference, the later redos a
-//! measured one (ClosureRedo), so the mix starts with redos 2 and 3
-
-Real RadiationVet::RedoMix(const Real sc[]) {
-  if (cln_redo_n < (fref_lvl ? 3 : 1)) return 0.0;
-  auto a = cln_mc, b = cln_redo_c;
-  const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
-  // (the last residual cln_redo_r on the host: one (m, slot) slab at a time through the
-  // device; exact sums, so the slabs' order leaves the value as one pass made it)
-  Kokkos::View<HistReal***, Kokkos::LayoutRight, DevMemSpace> o(Kokkos::view_alloc("cln_redo_sr",
-                                           Kokkos::WithoutInitializing), n2, n3, n4);
-  repro::ReproVal<2> v;
-  for (int q = 0; q < 2; ++q) v.s[q].Init();
-  v.mx = 0.0;
-  for (int m = 0; m < static_cast<int>(b.extent(0)); ++m) {
-    for (int n = CLN_D11; n <= CLN_J; ++n) {
-      // (the (m, slot) slab is contiguous: a plain host view over it, as the device's)
-      Kokkos::deep_copy(o, Kokkos::View<HistReal***, Kokkos::LayoutRight, HostMemSpace,
-                                        Kokkos::MemoryUnmanaged>(&cln_redo_r(m,n,0,0,0),
-                                                                 n2, n3, n4));
-      const Real s = sc[n];
-      repro::ReproVal<2> u;
-      Kokkos::parallel_reduce("cln_redo_mix", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                              n2*n3*n4),
-      KOKKOS_LAMBDA(const int q, repro::ReproVal<2> &t) {
-        const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2;
-        const Real r = s*(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i)));
-        const Real dr = r - s*Real(o(k,j,i));
-        t.s[0].Add(r*dr);
-        t.s[1].Add(dr*dr);
-      }, repro::ReproRed<2, Kokkos::HostSpace>(u));
-      for (int q = 0; q < 2; ++q) v.s[q].Join(u.s[q]);
-    }
-  }
-  repro::AllMerge(v.s, 2);
-  const Real th = v.s[0].Value()/v.s[1].Value();
-  return (th > 0.0 && th < 1.0) ? th : 0.0;   // (0 for a NaN: no difference at all)
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::ClosureRedo
-//! \brief a fresh start's backward-Euler step took the closure of its start state; at
-//! c dt/dx >> 1 its end state has other rays (large_step).  The end state's moments are
-//! the accepted step's own sweep (HrTdAccept, not repeated); while its D, H+- or J differ
-//! from those the step took by > 1e-3 (each over its max, at least 1e-8 of its tensor's
-//! max: a component zero by symmetry was round-off over round-off; a difference the
-//! stored rays do not resolve, kRayRound J of each side, counts 0: no redo removes it),
-//! at most 20 times (a cap reached is a CLEAN WARNING), the step is redone (dt_retry,
-//! same dt) with them: backward Euler's closure at t^n+1.  A redo starts the rays from
-//! the same I^0 (the ray state is not in the dt_retry checkpoint: kept on the host
-//! here).  Made again from the state it is another one after a steady start, whose passes
-//! hold the gas at rest, or a restart at t = 0: the light's flux then jumps at t = 0
-//! and E keeps an error of first order in dt.  A redo takes the end state's closure,
-//! mixed with the last redo's where the redo map overshoots (RedoMix: else a period-2).
-//! The first redo is always made (closure_redo_min): where the change (~ dt^2) falls
-//! below 1e-3 from one step size to the next, the constant of the time error would jump
-//! (not even where the change is 0, level light: with old light the redone step has another E,
-//! by 1.5 % in a first step of 8 %, and 0 or 1e-11 is the digits' choice)
-
-bool RadiationVet::ClosureRedo() {
-  if (!cln_redo_c.is_allocated() || cln_redo_n < 0) {
-    return false;
-  }
-  if (cln_redo_n == 0) {
-    vgd_td0h = Kokkos::create_mirror(HostMemSpace(), vgd_tds);
-    Kokkos::deep_copy(vgd_td0h, vgd_tds);
-    TrkRedo(true);
-  }
-  HrTdAccept();
-  auto start = [&]() {   // I^0 back
-    vgd_tdp = RayArr5D();
-    vgd_tds = RayArr5D();
-    vgd_tds = RayArr5D(Kokkos::view_alloc("vet_hr_tds", Kokkos::WithoutInitializing),
-                       vgd_td0h.layout());
-    Kokkos::deep_copy(vgd_tds, vgd_td0h);
-    TrkRedo(false);
-  };
-  if (TrkLower() && cln_redo_n == 0) {   // (the first try once more, as the first)
-    start();
-    return true;
-  }
-  auto a = cln_mc, b = cln_redo_c;
-  Real d = 0.0, rn[CLN_J + 1][2] = {}, sc[CLN_J + 1] = {};
-  for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
-    if (n == CLN_C1) continue;
-    Real *r = rn[n];
-    Kokkos::parallel_reduce("cln_c0d", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            b.extent(0)*b.extent(2)*b.extent(3)*b.extent(4)),
-    KOKKOS_LAMBDA(const int q, Real &x, Real &y) {
-      const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
-      const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
-      x = fmax(x, fabs(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i))) -
-                  kRayRound*(Real(a(m,CLN_J,k,j,i)) + Real(b(m,CLN_J,k,j,i))));
-      y = fmax(y, fabs(Real(b(m,n,k,j,i))));
-    }, Kokkos::Max<Real>(r[0]), Kokkos::Max<Real>(r[1]));
-    r[0] = GlobalReduce(r[0], true);
-    r[1] = GlobalReduce(r[1], true);
-  }
-  for (int n = CLN_D11; n <= CLN_J; ++n) {
-    if (n == CLN_C1) continue;
-    const int n0 = (n < CLN_HP) ? CLN_D11 : ((n < CLN_C1) ? CLN_HP : CLN_J);
-    const int n1 = (n < CLN_HP) ? CLN_HP : ((n < CLN_C1) ? CLN_C1 : CLN_J + 1);
-    Real s = 0.0;
-    for (int t = n0; t < n1; ++t) s = fmax(s, rn[t][1]);
-    // (one scale for K's components, one for H+-'s: over its own max one that is zero by
-    // symmetry is its round-off over itself)
-    if (s > 0.0) d = fmax(d, rn[n][0]/s);
-    sc[n] = (s > 0.0) ? 1.0/s : 0.0;
-  }
-  // (wb_level: two redos, the last one with the reference the one before it measured)
-  const bool lvl = fref_lvl && cln_redo_m > 0;
-  const bool redo = (d > 1.0e-3 && cln_redo_n < 20) ||
-                    (cln_redo_n < (lvl ? std::max(cln_redo_m, 2) : cln_redo_m));
-  const Real th = redo ? RedoMix(sc) : 0.0;
-  if (global_variable::my_rank == 0) {
-    std::printf("%sHRFLUX first-step closure %d: end state's moments change %.3e%s",
-                (!redo && d > 1.0e-3) ? "CLEAN WARNING " : "", cln_redo_n, d,
-                redo ? ", redone with them" :
-                ((d > 1.0e-3) ? " (NOT settled after 20 redos, kept)" : ""));
-    if (th > 0.0) std::printf(", %.3f of the last ones", th);
-    std::printf("\n");
-  }
-  if (!redo) {
-    cln_redo_c = HistArr5D();
-    cln_redo_o = cln_redo_r = decltype(cln_redo_r)();
-    cln_redo_n = -2;   // HrTdAccept done
-    vgd_td0h = RayArr5D::HostMirror();
-    return false;
-  }
-  start();
-  if (cln_redo_r.size() != b.size()) {
-    cln_redo_o = decltype(cln_redo_o)(Kokkos::view_alloc("vet_hr_redo_o",
-                                      Kokkos::WithoutInitializing), b.layout());
-    cln_redo_r = decltype(cln_redo_r)(Kokkos::view_alloc("vet_hr_redo_r",
-                                      Kokkos::WithoutInitializing), b.layout());
-  }
-  // force_reference = wb_level: a redo takes the reference the redo before it measured,
-  // as every later step takes a measured one (the pgen's a_ref0 for one step of dt left
-  // dt times the two references' difference in the well-balanced pressure: first order in
-  // time).  Never the first try's: where gas was set moving at the start its force is off
-  // by an amount that does not shrink with dt (t9 plume: 25 of 120 cm/s^2).
-  // The table is not in the checkpoint: FrefLevel(false) applies it to the redone step
-  if (fref_lvl && fref_lvl_meas && cln_redo_n > 0) {
-    if (fref_lvl_phi) {
-      FrefLevelPhi(1, fref_te);
-    } else {
-      FrefMeasure(fref_te);
-    }
-    fref_ts.assign(fref_te.size(), 0.0);
-    fref_try = true;   // (at the redo's own end time: no rate from the two)
-  }
-  // (the last redo's closure and residual on the host, one (m, slot) slab at a time
-  // through the device: the same arithmetic per value; read only where th > 0)
-  const int e2 = b.extent_int(2), e3 = b.extent_int(3), e4 = b.extent_int(4);
-  Kokkos::View<HistReal***, Kokkos::LayoutRight, DevMemSpace> so(Kokkos::view_alloc("cln_redo_so",
-                                            Kokkos::WithoutInitializing), e2, e3, e4);
-  Kokkos::View<HistReal***, Kokkos::LayoutRight, DevMemSpace> sr(Kokkos::view_alloc("cln_redo_sr",
-                                            Kokkos::WithoutInitializing), e2, e3, e4);
-  for (int m = 0; m < b.extent_int(0); ++m) {
-    for (int n = 0; n < b.extent_int(1); ++n) {
-      // (the (m, slot) slab is contiguous: plain host views over it, as the device's)
-      using HSlab = Kokkos::View<HistReal***, Kokkos::LayoutRight, HostMemSpace,
-                                 Kokkos::MemoryUnmanaged>;
-      HSlab ho(&cln_redo_o(m,n,0,0,0), e2, e3, e4), hr(&cln_redo_r(m,n,0,0,0), e2, e3, e4);
-      if (th > 0.0) {
-        Kokkos::deep_copy(so, ho);
-        Kokkos::deep_copy(sr, hr);
-      }
-      par_for("cln_redo_next", DevExeSpace(), 0, e2 - 1, 0, e3 - 1, 0, e4 - 1,
-      KOKKOS_LAMBDA(const int k, const int j, const int i) {
-        const Real g = a(m,n,k,j,i), c = b(m,n,k,j,i), r = g - c;
-        Real x = g;
-        if (th > 0.0) x += th*(Real(so(k,j,i)) + Real(sr(k,j,i)) - x);
-        so(k,j,i) = c;
-        sr(k,j,i) = r;
-        b(m,n,k,j,i) = x;
-      });
-      Kokkos::deep_copy(ho, so);
-      Kokkos::deep_copy(hr, sr);
-    }
-  }
-  Kokkos::fence();
-  cln_redo_n += 1;
-  return true;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ClosureRedoSet
-//! \brief a closure redo's step (after its I^0 build): its closure is cln_redo_c, held
-//! as the moments at t^n (ClosureExtrap at backward Euler takes them as they are)
-
-void RadiationVet::ClosureRedoSet() {
-  // (cln_redo_c over cln_mo: cln_mo takes cln_mn's buffer, the three stay distinct)
-  if (cln_redo_c.data() == cln_mo.data()) cln_mo = cln_mn;
-  cln_mn = cln_redo_c;   // cycle 0 has no t^n set; a put-back drops this handle again
-  cln_tn = pmy_pack->pmesh->time;
-  cln_have_n = true;
-  cln_have_c = false;
 }
 
 }  // namespace radvet

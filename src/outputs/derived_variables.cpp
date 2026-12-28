@@ -1319,7 +1319,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
       std::exit(EXIT_FAILURE);
     }
     auto vc_ = prm->vet_cell;
-    const bool hv = prm->vet_sc && (vc_.extent_int(0) >= nmb);
+    const bool hv = prm->vet_cart && (vc_.extent_int(0) >= nmb);
     auto csj = prm->cln_s;
     const bool crv = (pm->use_spherical_polar || prm->cs_geom) &&
                      csj.extent_int(0) >= nmb && csj.extent_int(1) > radvet::CLN_JR;
@@ -1508,7 +1508,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
       std::exit(EXIT_FAILURE);
     }
     auto vc_ = prm->vet_cell;
-    const bool hsc = prm->vet_sc && (vc_.extent_int(0) >= nmb) &&
+    const bool hsc = prm->vet_cart && (vc_.extent_int(0) >= nmb) &&
                      (vc_.extent_int(1) > radvet::VETRAY_EPS);
     const Real h0 = 0.3, h1 = 0.6;   // the band of the removed thin switch
     par_for("vet_thsw_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,

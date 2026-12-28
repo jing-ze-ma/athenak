@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="857" height="1513"
+ viewBox="0.00 0.00 642.60 1134.57" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(10.8 1123.77)">
+<polygon fill="white" stroke="transparent" points="-10.8,10.8 -10.8,-1123.77 631.8,-1123.77 631.8,10.8 -10.8,10.8"/>
+<g id="clust1" class="cluster">
+<path fill="white" stroke="#a9c0cb" d="M24,-786.97C24,-786.97 422,-786.97 422,-786.97 428,-786.97 434,-792.97 434,-798.97 434,-798.97 434,-1092.97 434,-1092.97 434,-1098.97 428,-1104.97 422,-1104.97 422,-1104.97 24,-1104.97 24,-1104.97 18,-1104.97 12,-1098.97 12,-1092.97 12,-1092.97 12,-798.97 12,-798.97 12,-792.97 18,-786.97 24,-786.97"/>
+<text text-anchor="middle" x="223" y="-1090.57" font-family="Helvetica,Arial,sans-serif" font-size="13.00" fill="#31586b">Made once, and again when the lines&#39; base moves (LcSetup)</text>
+</g>
+<g id="clust2" class="cluster">
+<path fill="white" stroke="#a9c0cb" d="M20,-183.98C20,-183.98 412,-183.98 412,-183.98 418,-183.98 424,-189.98 424,-195.98 424,-195.98 424,-757.97 424,-757.97 424,-763.97 418,-769.97 412,-769.97 412,-769.97 20,-769.97 20,-769.97 14,-769.97 8,-763.97 8,-757.97 8,-757.97 8,-195.98 8,-195.98 8,-189.98 14,-183.98 20,-183.98"/>
+<text text-anchor="middle" x="216" y="-755.57" font-family="Helvetica,Arial,sans-serif" font-size="13.00" fill="#31586b">Each build of the rays (LcPass)</text>
+</g>
+<g id="clust3" class="cluster">
+<path fill="white" stroke="#a9c0cb" d="M51,-8C51,-8 601,-8 601,-8 607,-8 613,-14 613,-20 613,-20 613,-154.98 613,-154.98 613,-160.98 607,-166.98 601,-166.98 601,-166.98 51,-166.98 51,-166.98 45,-166.98 39,-160.98 39,-154.98 39,-154.98 39,-20 39,-20 39,-14 45,-8 51,-8"/>
+<text text-anchor="middle" x="326" y="-152.58" font-family="Helvetica,Arial,sans-serif" font-size="13.00" fill="#31586b">Each step</text>
+</g>
+<g id="node1" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="413,-1074.97 27,-1074.97 27,-1038.97 413,-1038.97 413,-1074.97"/>
+<text text-anchor="start" x="37" y="-1059.37" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Where lines start: the base below the ray cut, the star&#39;s edge</text>
+<text text-anchor="start" x="147" y="-1048.97" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcSetStarts, rays/lc_setup.cpp</text>
+</g>
+<g id="node2" class="node">
+<polygon fill="#e6f2e4" stroke="#4b7a45" points="367,-1013.97 73,-1013.97 73,-977.97 367,-977.97 367,-1013.97"/>
+<text text-anchor="start" x="83" y="-998.37" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">The mesh the lines cross: sphere, cube or box</text>
+<text text-anchor="start" x="150" y="-987.97" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcSetHost, rays/lc_setup.cpp</text>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="#4a6674" d="M220,-1038.9C220,-1033.45 220,-1027.3 220,-1021.42"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="222.45,-1021.2 220,-1014.2 217.55,-1021.2 222.45,-1021.2"/>
+</g>
+<g id="node3" class="node">
+<polygon fill="#e6f2e4" stroke="#4b7a45" points="350.5,-952.97 89.5,-952.97 89.5,-916.97 350.5,-916.97 350.5,-952.97"/>
+<text text-anchor="start" x="99.5" y="-937.37" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">The lines and the cells each one crosses</text>
+<text text-anchor="start" x="121.5" y="-926.97" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcSetLines, LcSetOwn, rays/lc_setup.cpp</text>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#4a6674" d="M220,-977.9C220,-972.45 220,-966.3 220,-960.42"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="222.45,-960.2 220,-953.2 217.55,-960.2 222.45,-960.2"/>
+</g>
+<g id="node4" class="node">
+<polygon fill="#e6f2e4" stroke="#4b7a45" points="409,-891.97 31,-891.97 31,-855.97 409,-855.97 409,-891.97"/>
+<text text-anchor="start" x="41" y="-876.37" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Tables on the device: volumes, face frames, crossings, exits</text>
+<text text-anchor="start" x="104.5" y="-865.97" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcSetVolumes, LcSetFrames, rays/lc_tables.cpp</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#4a6674" d="M220,-916.9C220,-911.45 220,-905.3 220,-899.42"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="222.45,-899.2 220,-892.2 217.55,-899.2 222.45,-899.2"/>
+</g>
+<g id="node5" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="417,-830.97 23,-830.97 23,-794.97 417,-794.97 417,-830.97"/>
+<text text-anchor="start" x="33" y="-815.37" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Uniform light walked once: how well the lines sample each cell</text>
+<text text-anchor="start" x="140" y="-804.97" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcSetUniform, rays/lc_tables.cpp</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#4a6674" d="M220,-855.9C220,-850.45 220,-844.3 220,-838.42"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="222.45,-838.2 220,-831.2 217.55,-838.2 222.45,-838.2"/>
+</g>
+<g id="node6" class="node">
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="409.09,-705.33 409.09,-725.62 298.32,-739.96 141.68,-739.96 30.91,-725.62 30.91,-705.33 141.68,-690.99 298.32,-690.99 409.09,-705.33"/>
+<text text-anchor="start" x="106.5" y="-717.88" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Ray cut or star&#39;s edge moved too far?</text>
+<text text-anchor="start" x="160.5" y="-707.48" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcPass, rays/lc_pass.cpp</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#4a6674" d="M220,-794.89C220,-781.68 220,-763.04 220,-747.24"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="222.45,-747.21 220,-740.21 217.55,-747.21 222.45,-747.21"/>
+</g>
+<g id="node7" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="302.5,-654.98 53.5,-654.98 53.5,-618.98 302.5,-618.98 302.5,-654.98"/>
+<text text-anchor="start" x="63.5" y="-639.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">New lines; their old light from the cells</text>
+<text text-anchor="start" x="112.5" y="-628.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcMove, rays/lc_edges.cpp</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#4a6674" d="M206.94,-690.69C201.85,-681.43 196.04,-670.84 190.96,-661.59"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="193.1,-660.39 187.58,-655.43 188.8,-662.75 193.1,-660.39"/>
+<text text-anchor="middle" x="215.5" y="-670.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
+</g>
+<g id="node8" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="388.5,-593.98 43.5,-593.98 43.5,-557.98 388.5,-557.98 388.5,-593.98"/>
+<text text-anchor="start" x="53.5" y="-578.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Extinction and source of the cells, slopes of the source</text>
+<text text-anchor="start" x="151" y="-567.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcLoad, rays/lc_source.cpp</text>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="#4a6674" d="M276.15,-690.96C290.76,-681.96 304.72,-670.11 313,-654.98 320.68,-640.95 321.78,-632.36 313,-618.98 307.13,-610.05 298.91,-603.01 289.72,-597.46"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="290.86,-595.29 283.55,-594.02 288.47,-599.57 290.86,-595.29"/>
+<text text-anchor="middle" x="331.5" y="-634.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#4a6674" d="M188.99,-618.92C192.74,-613.1 197,-606.49 201,-600.27"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="203.17,-601.43 204.9,-594.21 199.05,-598.77 203.17,-601.43"/>
+</g>
+<g id="node9" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="389,-532.98 43,-532.98 43,-496.98 389,-496.98 389,-532.98"/>
+<text text-anchor="start" x="53" y="-517.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Old light: how far each stretch lags behind steady light</text>
+<text text-anchor="start" x="162.5" y="-506.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcLag, rays/lc_lag.cpp</text>
+</g>
+<g id="edge9" class="edge">
+<path fill="none" stroke="#4a6674" d="M216,-557.92C216,-552.46 216,-546.31 216,-540.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.45,-540.21 216,-533.21 213.55,-540.21 218.45,-540.21"/>
+</g>
+<g id="node10" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="413.5,-471.98 18.5,-471.98 18.5,-435.98 413.5,-435.98 413.5,-471.98"/>
+<text text-anchor="start" x="28.5" y="-456.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Walk the lines, shells batch by batch, one code for every mesh</text>
+<text text-anchor="start" x="154.5" y="-445.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcWalk, rays/lc_walk.hpp</text>
+</g>
+<g id="edge10" class="edge">
+<path fill="none" stroke="#4a6674" d="M216,-496.92C216,-491.46 216,-485.31 216,-479.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.45,-479.21 216,-472.21 213.55,-479.21 218.45,-479.21"/>
+</g>
+<g id="node11" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="336,-410.98 96,-410.98 96,-374.98 336,-374.98 336,-410.98"/>
+<text text-anchor="start" x="106" y="-395.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Add the light up in cells and on faces</text>
+<text text-anchor="start" x="154" y="-384.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcBook, rays/lc_book.hpp</text>
+</g>
+<g id="edge11" class="edge">
+<path fill="none" stroke="#4a6674" d="M216,-435.92C216,-430.46 216,-424.31 216,-418.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.45,-418.21 216,-411.21 213.55,-418.21 218.45,-418.21"/>
+</g>
+<g id="node12" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="295,-349.98 137,-349.98 137,-313.98 295,-313.98 295,-349.98"/>
+<text text-anchor="start" x="154" y="-334.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Sums over the ranks</text>
+<text text-anchor="start" x="147" y="-323.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcReduce, rays/lc_ranks.cpp</text>
+</g>
+<g id="edge12" class="edge">
+<path fill="none" stroke="#4a6674" d="M216,-374.92C216,-369.46 216,-363.31 216,-357.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.45,-357.21 216,-350.21 213.55,-357.21 218.45,-357.21"/>
+</g>
+<g id="node13" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="416,-288.98 16,-288.98 16,-252.98 416,-252.98 416,-288.98"/>
+<text text-anchor="start" x="26" y="-273.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">The star of the shells&#39; mean gas: its exact light mends the lines&#39;</text>
+<text text-anchor="start" x="146.5" y="-262.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcShellTell, rays/lc_shell.cpp</text>
+</g>
+<g id="edge13" class="edge">
+<path fill="none" stroke="#4a6674" d="M216,-313.92C216,-308.46 216,-302.31 216,-296.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.45,-296.21 216,-289.21 213.55,-296.21 218.45,-296.21"/>
+</g>
+<g id="node14" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="312,-227.98 120,-227.98 120,-191.98 312,-191.98 312,-227.98"/>
+<text text-anchor="start" x="130" y="-212.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Moments and D of every cell</text>
+<text text-anchor="start" x="142.5" y="-201.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcClosure, rays/lc_closure.cpp</text>
+</g>
+<g id="edge14" class="edge">
+<path fill="none" stroke="#4a6674" d="M216,-252.92C216,-247.46 216,-241.31 216,-235.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.45,-235.21 216,-228.21 213.55,-235.21 218.45,-235.21"/>
+</g>
+<g id="node15" class="node">
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="358.22,-102.35 358.22,-122.63 274.91,-136.98 157.09,-136.98 73.78,-122.63 73.78,-102.35 157.09,-88.01 274.91,-88.01 358.22,-102.35"/>
+<text text-anchor="start" x="169.5" y="-114.89" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Step accepted?</text>
+<text text-anchor="start" x="133" y="-104.49" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Failed, driver/dt_retry.cpp</text>
+</g>
+<g id="edge15" class="edge">
+<path fill="none" stroke="#4a6674" d="M216,-191.91C216,-178.7 216,-160.05 216,-144.26"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.45,-144.23 216,-137.23 213.55,-144.23 218.45,-144.23"/>
+</g>
+<g id="node16" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="295,-52 47,-52 47,-16 295,-16 295,-52"/>
+<text text-anchor="start" x="57" y="-36.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">This build&#39;s light becomes the old light</text>
+<text text-anchor="start" x="83.5" y="-26" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">HrTdAccept, rad_vet_closure_td.cpp</text>
+</g>
+<g id="edge16" class="edge">
+<path fill="none" stroke="#4a6674" d="M194.14,-87.9C191.18,-84.08 188.35,-80.05 186,-76 183,-70.84 180.43,-64.97 178.3,-59.32"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="180.49,-58.15 175.85,-52.36 175.86,-59.77 180.49,-58.15"/>
+<text text-anchor="middle" x="201.5" y="-67.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
+</g>
+<g id="node17" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="604.5,-52 315.5,-52 315.5,-16 604.5,-16 604.5,-52"/>
+<text text-anchor="start" x="325.5" y="-36.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">The old light stays; the step again, smaller dt</text>
+<text text-anchor="start" x="378" y="-26" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Retry, driver/dt_retry.cpp</text>
+</g>
+<g id="edge17" class="edge">
+<path fill="none" stroke="#4a6674" d="M285.27,-89.78C321.06,-78.56 364.36,-64.98 398.9,-54.16"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="399.74,-56.46 405.68,-52.03 398.27,-51.78 399.74,-56.46"/>
+<text text-anchor="middle" x="379.5" y="-67.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
+</g>
+</g>
+</svg>

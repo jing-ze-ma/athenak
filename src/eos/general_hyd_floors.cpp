@@ -4,10 +4,13 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file general_hyd_floors.cpp
-//! \brief GeneralHydro::ConsToPrimFloors(), the inversion used when a floor switch of
-//! EOS_Data (dfloor_keep_velocity, vceil, efloor_from_ekin, efloor_as_tfloor) is on.  It
-//! is compiled apart from general_hyd.cpp so that the default kernel keeps its arithmetic
+//! \brief ConsToPrimFloors() of GeneralHydro and GeneralMHD, the inversion used when a
+//! floor switch of EOS_Data (dfloor_keep_velocity, vceil, floor_from_ekin,
+//! efloor_from_ekin, efloor_as_tfloor) is on: one kernel, templated over the fluid, and
+//! compiled apart from general_hyd.cpp so that the default kernel keeps its arithmetic
 //! bitwise (EOS_Data::floors_legacy); changes meant for the default path go into both.
+//! Under <mhd> it sees E - |B|^2/2: a floor may take kinetic energy, never the field's,
+//! which only the EMFs may change (div B = 0).
 
 #include <float.h>
 
@@ -18,29 +21,49 @@
 #include "coordinates/cell_locations.hpp"
 #include "mesh/mesh.hpp"
 #include "hydro/hydro.hpp"
+#include "mhd/mhd.hpp"
+#include "coordinates/coordinates.hpp"
 #include "units/units.hpp"
 #include "eos/eos.hpp"
 #include "eos/general_c2p_hyd.hpp"
+#include "eos/general_c2p_mhd.hpp"
 #include "eos/ideal_c2p_hyd.hpp"
 
-//----------------------------------------------------------------------------------------
-//! \fn void ConsToPrimFloors()
-//! \brief Converts conserved into primitive variables with the floor switches active;
-//! same contract as GeneralHydro::ConsToPrim()
+namespace {
 
-void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &prim,
-                                    const bool only_testfloors,
-                                    const int il, const int iu, const int jl,
-                                    const int ju, const int kl, const int ku) {
-  int &nhyd  = pmy_pack->phydro->nhydro;
-  int &nscal = pmy_pack->phydro->nscalars;
+//! the hydro's cell field: none (CellField's interface)
+struct NoField {
+  static constexpr bool on = false;
+  KOKKOS_INLINE_FUNCTION
+  void Get(const int, const int, const int, const int, Real &, Real &, Real &) const {}
+  template <class U>
+  KOKKOS_INLINE_FUNCTION
+  bool AlfvenFloor(U &, const EOS_Data &, const int, const int, const int, const Real,
+                   const Real, const Real, bool &) const {return false;}
+};
+
+//----------------------------------------------------------------------------------------
+//! \fn void C2PFloors()
+//! \brief Converts conserved into primitive variables with the floor switches active;
+//! same contract as ConsToPrim().  flu: Hydro or MHD, nfl its fluid variables, bcc the
+//! cell-centered field written (MHD)
+
+template <class F, class B>
+void C2PFloors(F &flu, EquationOfState *peos, const int nfl, const char *name,
+               DvceArray5D<Real> &cons, DvceArray5D<Real> &prim, const B &fld,
+               const DvceArray5D<Real> &bcc, const bool only_testfloors,
+               const int il, const int iu, const int jl, const int ju,
+               const int kl, const int ku) {
+  MeshBlockPack *pmy_pack = peos->pmy_pack;
+  const int nhyd  = nfl;
+  int &nscal = flu.nscalars;
   int &nmb = pmy_pack->nmb_thispack;
-  auto &eos = eos_data;
-  auto &fofc_ = pmy_pack->phydro->fofc;
-  auto &wder_ = pmy_pack->phydro->wder;
-  auto &wtemp_ = pmy_pack->phydro->wtemp;
+  auto &eos = peos->eos_data;
+  auto &fofc_ = flu.fofc;
+  auto &wder_ = flu.wder;
+  auto &wtemp_ = flu.wtemp;
   const bool keepv_defer_ = eos.dfloor_keep_velocity && eos.defer_cons_floors;
-  auto dfl_fv_ = pmy_pack->phydro->dfl_fv;
+  auto dfl_fv_ = flu.dfl_fv;
 
   const int ni   = (iu - il + 1);
   const int nji  = (ju - jl + 1)*ni;
@@ -65,7 +88,7 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
   const Real lx1_ = ms_.x1max - ms_.x1min, lx2_ = ms_.x2max - ms_.x2min;
   Real fdm_ = 0.0, fde_ = 0.0;   // mass and energy created by the floors
   int fdn_ = 0;   // active cells the density floor raised
-  const auto fvw_ = FloorVol();
+  const auto fvw_ = peos->FloorVol();
   // LaunchBounds<256, 2> on CUDA as in general_hyd.cpp; HIP keeps the default policy,
   // since there the sums depend on the block size
 #if defined(KOKKOS_ENABLE_CUDA)
@@ -73,7 +96,7 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
 #else
   using C2pPol = Kokkos::RangePolicy<>;
 #endif
-  Kokkos::parallel_reduce("hyd_c2p_gen", C2pPol(DevExeSpace(), 0, nmkji),
+  Kokkos::parallel_reduce(name, C2pPol(DevExeSpace(), 0, nmkji),
   KOKKOS_LAMBDA(const int &idx, int &sumd, int &sume, int &sumt, int &sumv,
                 int &sumc, int &sumts, Real &sumde, Real &sumvde, Real &sumdke,
                 Real &sdm_, Real &sde_, int &sdn_) {
@@ -92,6 +115,15 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
     u.mz = cons(m,IM3,k,j,i);
     u.e  = cons(m,IEN,k,j,i);
     const Real d0_ = u.d, e0_ = u.e;
+
+    // the gas's energy: E less the field's (none: 0)
+    Real bx = 0.0, by = 0.0, bz = 0.0;
+    fld.Get(m, k, j, i, bx, by, bz);
+    const Real e_m = 0.5*(SQR(bx) + SQR(by) + SQR(bz));
+    u.e -= e_m;
+    const Real eg0 = u.e;
+    bool vanoin_used = false;
+    const bool vafloor_used = fld.AlfvenFloor(u, eos, m, k, j, bx, by, bz, vanoin_used);
 
     // call c2p function, which also returns the derived quantities (general_c2p_hyd.hpp)
     HydPrim1D w;
@@ -135,6 +167,10 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
                          dfloor_used, efloor_used, tfloor_used, efloor_de, mom_scaled,
                          dfloor_fv, vceil_used, vceil_test, tclamp_used, tset_used,
                          vceil_de, phx, phy);
+    dfloor_used = dfloor_used || vafloor_used;
+    mom_scaled = mom_scaled || vanoin_used;
+    // (E with the field's; a gas energy that no floor moved keeps E's bits)
+    const Real et = (u.e == eg0) ? e0_ : u.e + e_m;
     // dfloor_keep_velocity on the cubed sphere: GnomonicEquiangleRaiseVel applies the
     // metric part of the correction with fv per cell (not on the floor-test pass, which
     // is followed by no RaiseVel)
@@ -166,11 +202,13 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
         // <hydro>/floor_tracer: the floor's mass joins the floor-mass scalar
         if (eos.ifltr >= 0) cons(m,eos.ifltr,k,j,i) += u.d - cons(m,IDN,k,j,i);
         cons(m,IDN,k,j,i) = u.d;
+        // <mhd>/xe_tracer: keep the specific y of the cell (an empty cell keeps s)
+        if (B::on && eos.ixe >= 0 && d0_ > 0.0) cons(m,eos.ixe,k,j,i) *= u.d/d0_;
         sumd++;
         if (fvw_(m,k,j,i) > 0.0) sdn_++;   // (an active cell)
       }
       if (efloor_used) {
-        cons(m,IEN,k,j,i) = u.e;
+        cons(m,IEN,k,j,i) = et;
         sume++;
       }
       // efloor_from_ekin (and dfloor_keep_velocity) rescaled the momentum: write it back
@@ -181,14 +219,14 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
       }
       // dfloor_keep_velocity off the cubed sphere: write back the energy the c2p removed
       // with the kinetic energy
-      if ((dfloor_fv < 1.0 || vceil_used) && !eos.defer_cons_floors) {
-        cons(m,IEN,k,j,i) = u.e;
+      if (((dfloor_fv < 1.0 || vceil_used) && !eos.defer_cons_floors) || vanoin_used) {
+        cons(m,IEN,k,j,i) = et;
       }
       if (vceil_used) {
         sumv++;
       }
       if (tfloor_used) {
-        cons(m,IEN,k,j,i) = u.e;
+        cons(m,IEN,k,j,i) = et;
         sumt++;
       }
       // the inversion was clamped to the table's temperature range
@@ -198,7 +236,7 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
       // efloor_as_tfloor rebuilt e from the temperature: the conserved energy follows
       // (off the cubed sphere; there GnomonicEquiangleRaiseVel writes it)
       if (tset_used) {
-        if (!eos.defer_cons_floors) cons(m,IEN,k,j,i) = u.e;
+        if (!eos.defer_cons_floors) cons(m,IEN,k,j,i) = et;
         sumts++;
       }
       // store primitive state in 3D array
@@ -207,6 +245,11 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
       prim(m,IVY,k,j,i) = w.vy;
       prim(m,IVZ,k,j,i) = w.vz;
       prim(m,IEN,k,j,i) = w.e;
+      if (B::on) {
+        bcc(m,IBX,k,j,i) = bx;
+        bcc(m,IBY,k,j,i) = by;
+        bcc(m,IBZ,k,j,i) = bz;
+      }
       // store derived thermodynamic variables for reconstruction
       wder_(m,IDPR,k,j,i) = pgas;
       wder_(m,IDG1,k,j,i) = g1;
@@ -241,7 +284,7 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
     pmy_pack->pmesh->ecounter.nfofc += nfloord_;
   } else {
     pmy_pack->pmesh->ecounter.neos_dfloor += nfloord_;
-    FloorBook(fdm_, fde_, fdn_);
+    peos->FloorBook(fdm_, fde_, fdn_);
     pmy_pack->pmesh->ecounter.neos_efloor += nfloore_;
     pmy_pack->pmesh->ecounter.neos_tfloor += nfloort_;
     pmy_pack->pmesh->ecounter.neos_vceil  += nceilv_;
@@ -251,6 +294,28 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
     pmy_pack->pmesh->ecounter.vceil_de += vceil_de_;
     pmy_pack->pmesh->ecounter.dfloor_ke += dfloor_ke_;
   }
+}
+}  // namespace
 
-  return;
+//----------------------------------------------------------------------------------------
+//! \fn void ConsToPrimFloors()
+
+void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &prim,
+                                    const bool only_testfloors,
+                                    const int il, const int iu, const int jl,
+                                    const int ju, const int kl, const int ku) {
+  auto &h = *pmy_pack->phydro;
+  C2PFloors(h, this, h.nhydro, "hyd_c2p_gen", cons, prim, NoField(), prim,
+            only_testfloors, il, iu, jl, ju, kl, ku);
+}
+
+void GeneralMHD::ConsToPrimFloors(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
+                                  DvceArray5D<Real> &prim, DvceArray5D<Real> &bcc,
+                                  const bool only_testfloors,
+                                  const int il, const int iu, const int jl,
+                                  const int ju, const int kl, const int ku) {
+  auto &h = *pmy_pack->pmhd;
+  C2PFloors(h, this, h.nmhd, "mhd_c2p_genf", cons, prim,
+            CellField(pmy_pack, b, bcc, only_testfloors), bcc, only_testfloors, il, iu,
+            jl, ju, kl, ku);
 }

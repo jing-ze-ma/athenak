@@ -10,6 +10,10 @@
 //! The geometry lives in the implicit kernels: the E row takes dt A_f/V_i per face and
 //! each face equation the centre-to-centre distance dxface (dr, r dtheta, r sin dphi).
 //! F is stored in physical orthonormal components (r, theta, phi), as the momentum.
+//!
+//!  called from: rad_vet_init.cpp, rad_vet_fct.cpp (MeshBlock0Dx), rad_vet.cpp,
+//!  rad_vet_newdt.cpp (MeshBlock0Dx) and others
+//!  calls into: rad_vet_bvals.cpp
 
 #include <float.h>
 #include <math.h>
@@ -85,7 +89,7 @@ void RadiationVet::CsGeometry() {
   auto rf = pmy_pack->pcoord->xx1f;
   auto vol = pmy_pack->pcoord->volume;
   auto gid = pmy_pack->pmb->mb_gid.d_view;
-  // the rays' r-face vector areas over r_f^2 (vgd_cfa, ScSpFaceZero) from the mesh's
+  // the rays' r-face vector areas over r_f^2 (vgd_cfa) from the mesh's
   // inner face r0 for every x1 row: (r0^2 |S|) S/|S| / r0^2, the bits of the row at r0
   // (layout invariant along x1)
   Real r0 = -1.0e300;
@@ -511,7 +515,7 @@ void RadiationVet::CubedInit() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CheckGeometry
-//! \brief mesh checks (Cartesian, spherical polar, cubed sphere), removed options
+//! \brief checks of the mesh: Cartesian, spherical polar, cubed sphere
 
 void RadiationVet::CheckGeometry(ParameterInput *pin) {
   MeshBlockPack *ppack = pmy_pack;

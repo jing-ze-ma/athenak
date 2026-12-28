@@ -638,13 +638,29 @@ inline int TeamScratchLevel(size_t scr_size, int scr_level, int team_size = 0) {
 }
 
 //------------------------------------------
+// Teams of the outer loops below.  On an NVIDIA card a team takes a whole block of
+// threads (128) when left to Kokkos; the pencil of a short MeshBlock keeps few of them
+// busy.  Teams of 32 or 64 threads where the pencils (x1 with ghosts, set by Mesh) are no
+// longer than that
+inline int &TeamPencil() {static int n = 0; return n;}
+inline Kokkos::TeamPolicy<> PencilTeams(DevExeSpace exec_space, const int nleague) {
+#if defined(KOKKOS_ENABLE_CUDA)
+  const int n = TeamPencil();
+  if (n > 0 && n <= 64) {
+    return Kokkos::TeamPolicy<>(exec_space, nleague, n <= 32 ? 32 : 64);
+  }
+#endif
+  return Kokkos::TeamPolicy<>(exec_space, nleague, Kokkos::AUTO);
+}
+
+//------------------------------------------
 // 1D outer parallel loop using Kokkos Teams
 template <typename Function>
 inline void par_for_outer(const std::string &name, DevExeSpace exec_space,
                           size_t scr_size, const int scr_level,
                           const int kl, const int ku, const Function &function) {
   const int nk = ku - kl + 1;
-  Kokkos::TeamPolicy<> policy(exec_space, nk, Kokkos::AUTO);
+  Kokkos::TeamPolicy<> policy = PencilTeams(exec_space, nk);
   AthFor(name, policy.set_scratch_size(scr_level, Kokkos::PerTeam(scr_size)),
   KOKKOS_LAMBDA(TeamMember_t tmember) {
     const int k = tmember.league_rank() + kl;
@@ -662,7 +678,7 @@ inline void par_for_outer(const std::string &name, DevExeSpace exec_space,
   const int nk = ku - kl + 1;
   const int nj = ju - jl + 1;
   const int nkj = nk*nj;
-  Kokkos::TeamPolicy<> policy(exec_space, nkj, Kokkos::AUTO);
+  Kokkos::TeamPolicy<> policy = PencilTeams(exec_space, nkj);
   AthFor(name, policy.set_scratch_size(scr_level, Kokkos::PerTeam(scr_size)),
   KOKKOS_LAMBDA(TeamMember_t tmember) {
     const int k = tmember.league_rank()/nj + kl;
@@ -683,7 +699,7 @@ inline void par_for_outer(const std::string &name, DevExeSpace exec_space,
   const int nj = ju - jl + 1;
   const int nkj  = nk*nj;
   const int nnkj = nn*nk*nj;
-  Kokkos::TeamPolicy<> policy(exec_space, nnkj, Kokkos::AUTO);
+  Kokkos::TeamPolicy<> policy = PencilTeams(exec_space, nnkj);
   AthFor(name, policy.set_scratch_size(scr_level, Kokkos::PerTeam(scr_size)),
   KOKKOS_LAMBDA(TeamMember_t tmember) {
     int n = (tmember.league_rank())/nkj;
@@ -710,7 +726,7 @@ inline void par_for_outer(const std::string &name, DevExeSpace exec_space,
   const int nkj   = nk*nj;
   const int nnkj  = nn*nk*nj;
   const int nmnkj = nm*nn*nk*nj;
-  Kokkos::TeamPolicy<> policy(exec_space, nmnkj, Kokkos::AUTO);
+  Kokkos::TeamPolicy<> policy = PencilTeams(exec_space, nmnkj);
   AthFor(name, policy.set_scratch_size(scr_level, Kokkos::PerTeam(scr_size)),
   KOKKOS_LAMBDA(TeamMember_t tmember) {
     int m = (tmember.league_rank())/nnkj;

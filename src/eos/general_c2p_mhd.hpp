@@ -9,6 +9,13 @@
 //! \brief Inline conserved->primitive conversion for non-relativistic MHD with a general
 //! EOS (see general_c2p_hyd.hpp); the magnetic energy is also subtracted from E.
 
+#include "athena.hpp"
+#include "mesh/mesh.hpp"
+#include "mesh/meshblock_pack.hpp"
+#include "coordinates/coordinates.hpp"
+#include "coordinates/cell_locations.hpp"
+#include "eos/eos.hpp"
+
 //----------------------------------------------------------------------------------------
 //! \fn void GeneralMHDFloorsPost()
 //! \brief energy floors of the general-EOS MHD inversion on e = E - KE - ME with final
@@ -57,6 +64,79 @@ void GeneralMHDFloorsPost(const EOS_Data &eos, const Real d, const Real di,
     eos.PressureAndGamma1(d, eint, temp, pgas, g1);
   }
 }
+
+//----------------------------------------------------------------------------------------
+//! \struct CellField
+//! \brief the cell-centered field of the inversions of GeneralMHD: the face averages on
+//! every mesh (the given bcc in FOFC's floor test), and the Alfven-speed density floor
+
+struct CellField {
+  static constexpr bool on = true;
+  DvceFaceFld4D<Real> b;
+  DvceArray5D<Real> bcc;
+  bool test, sp, cs;
+  DualArray2D<BoundaryFlag> bcs;
+  DvceArray3D<Real> cc;
+  DvceArray2D<Real> x1v, x1f, x2v, x2f, x3v, x3f;
+  int is, ie;
+
+  CellField(MeshBlockPack *pp, const DvceFaceFld4D<Real> &bf, const DvceArray5D<Real> &bc,
+            const bool testfloors)
+      : b(bf), bcc(bc), test(testfloors), sp(pp->pmesh->use_spherical_polar),
+        cs(pp->pmesh->use_cubed_sphere), bcs(pp->pmb->mb_bcs), cc(pp->pcoord->cos_cell),
+        x1v(pp->pcoord->x1v), x1f(pp->pcoord->xx1f), x2v(pp->pcoord->x2v),
+        x2f(pp->pcoord->xx2f), x3v(pp->pcoord->x3v), x3f(pp->pcoord->xx3f),
+        is(pp->pmesh->mb_indcs.is), ie(pp->pmesh->mb_indcs.ie) {}
+
+  KOKKOS_INLINE_FUNCTION
+  void Get(const int m, const int k, const int j, const int i, Real &bx, Real &by,
+           Real &bz) const {
+    if (test) {
+      bx = bcc(m,IBX,k,j,i);
+      by = bcc(m,IBY,k,j,i);
+      bz = bcc(m,IBZ,k,j,i);
+      return;
+    }
+    const bool rin = bcs.d_view(m,BoundaryFace::inner_x1) == BoundaryFlag::reflect;
+    const bool rout = bcs.d_view(m,BoundaryFace::outer_x1) == BoundaryFlag::reflect;
+    if (sp) {
+      SphCellCenteredB(b, x1f, x1v, x2f, x2v, x3f, x3v, m, k, j, i, is, ie, rin, rout,
+                       bx, by, bz);
+    } else {
+      // cubed sphere: the stretched radial centre is not the face midpoint
+      // (CellCenteredRadialFld), as in GnomonicEquiangleRaiseVelMHD
+      bx = cs ? CellCenteredRadialFldWall(b.x1f, x1f, x1v, m, k, j, i, is, ie, rin, rout)
+              : 0.5*(b.x1f(m,k,j,i) + b.x1f(m,k,j,i+1));
+      by = 0.5*(b.x2f(m,k,j,i) + b.x2f(m,k,j+1,i));
+      bz = 0.5*(b.x3f(m,k,j,i) + b.x3f(m,k+1,j,i));
+    }
+  }
+
+  //! <mhd>/valfven_max_cgs: Alfven-speed density floor (EOS_Data::va2max_inv), applied
+  //! like dfloor; true where it raised u.d.  noin: <mhd>/valfven_noinfall_fac took the
+  //! inward momentum
+  template <class U>
+  KOKKOS_INLINE_FUNCTION
+  bool AlfvenFloor(U &u, const EOS_Data &eos, const int m, const int k, const int j,
+                   const Real bx, const Real by, const Real bz, bool &noin) const {
+    if (!(eos.va2max_inv > 0.0)) return false;
+    // (cubed sphere: by, bz are the face-normal B.nhat_xi, B.nhat_eta, so |B|^2 takes
+    // the metric, (b2^2 + 2 c b2 b3 + b3^2)/s^2; FOFC's bcc is orthonormal)
+    const Real c = cs ? cc(m,k,j) : 0.0;
+    const Real dva = ((cs && !test) ? SQR(bx) + (SQR(by) + 2.0*c*by*bz + SQR(bz))/
+                      (1.0 - c*c) : SQR(bx) + SQR(by) + SQR(bz))*eos.va2max_inv;
+    const bool used = u.d < dva;
+    if (used) u.d = dva;
+    // EOS_Data::va_noinfall_fac: no inward radial momentum in floor-dominated cells, its
+    // kinetic energy removed with it
+    if (eos.va_noinfall_fac > 0.0 && u.mx < 0.0 && u.d <= eos.va_noinfall_fac*dva) {
+      u.e -= 0.5*SQR(u.mx)/u.d;
+      u.mx = 0.0;
+      noin = true;
+    }
+    return used;
+  }
+};
 
 //----------------------------------------------------------------------------------------
 //! \fn void SingleC2P_GeneralMHD()

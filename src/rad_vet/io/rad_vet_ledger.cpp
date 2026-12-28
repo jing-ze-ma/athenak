@@ -5,6 +5,11 @@
 //========================================================================================
 //! \file rad_vet_ledger.cpp
 //! \brief ledgers of L_z and boundary energy, timers, end-of-run reports.
+//!
+//!  called from: rad_vet.cpp, utils/p_ledger.hpp (LzTotal), rad_vet_imex.cpp,
+//!  driver/driver.cpp and others
+//!  calls into: rad_vet_fct.cpp (Time2FctSlot), rad_vet_closure_td.cpp (HrTdAccept),
+//!  rad_vet_bvals.cpp (GhostFill)
 
 #include <cstdio>
 #include <iostream>
@@ -105,8 +110,9 @@ void RadiationVet::LzBook(const Real s, const bool start, const Real sr, const R
     cln_lzpin->SetString("rad_vet", "lz_ledger_rbt", t);
   }
   if (global_variable::my_rank == 0 && cln_verbose > 0 && !cln_insteady) {
-    std::printf("CLEAN LZ%s cycle %d t2s %d ledger %.16e\n", (cln_lza == 2) ? "" : "B",
-                pmy_pack->pmesh->ncycle, t2_solve, cln_lzl);
+    std::printf("CLEAN LZ%s cycle %d t2s %d ledger %.16e\n",
+                pmy_pack->pmesh->use_cubed_sphere ? "" : "B", pmy_pack->pmesh->ncycle,
+                t2_solve, cln_lzl);
   }
 }
 
@@ -233,6 +239,7 @@ void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real d
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   if (stage != 2) {   // (a new step, also one that is redone)
     cln_lsh.clear();
+    cln_lsrc = 0.0;
     cln_lsdt = dt;
   } else if (t2_lim) {
     ShellEnergyAcc(-c2, true);
@@ -275,11 +282,12 @@ void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real d
 //! solution's gas, the two cells' mean, plus the slip that carried E (advect_face =
 //! hydro); at the mesh's ends the end cell's.  cut: the share 1 - R of Phi of K2 that
 //! Time2FaceFct kept out of stage 2 (R the donor's; its small part of v E is not taken
-//! out)
+//! out).  cln_lsrc: the same sum of the explicit source's energy (EbndEsrc)
 
 void RadiationVet::ShellEnergyAcc(const Real wt, const bool cut) {
   auto pf = (cut || t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
   if (!cln_lson || cln_insteady || pf.extent_int(0) < pmy_pack->nmb_thispack) return;
+  if (!cut) cln_lsrc += wt*EbndEsrc();
   Mesh *pm = pmy_pack->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, is = id.is, ie = id.ie, nx1 = id.nx1;
@@ -323,7 +331,9 @@ void RadiationVet::ShellEnergyAcc(const Real wt, const bool cut) {
       return (nr > 1) ? vg(m,0,k,j,c) : uh(m,IM1,k,j,c)/uh(m,IDN,k,j,c);
     };
     const Real gl = (l == r) ? 0.5 : FaceMeanL(x1f, un, m, i);
-    const Real vf = gl*v(l) + (1.0 - gl)*v(r) + (hsl ? sl(m,0,k,j,i) : 0.0);
+    const bool wf = hsl && l == r && FaceBc(x, m, (g == gt) ? 1 : 0) == VET_IBC_FLUX;
+    const Real vf = wf ? sl(m,0,k,j,i) :   // (FaceSlip: the gas's own there)
+                         gl*v(l) + (1.0 - gl)*v(r) + (hsl ? sl(m,0,k,j,i) : 0.0);
     // (E_f is what the flux carried)
     const Real de = (l != r) ? AdvectLight(x, 0, m, k, j, i) : 0.0;
     return 4.0*vf*(gl*x.w(m,CLW_X,k,j,l) + (1.0 - gl)*x.w(m,CLW_X,k,j,r))*a/3.0 + de*a;

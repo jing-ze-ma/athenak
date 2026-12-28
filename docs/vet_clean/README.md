@@ -7,8 +7,8 @@ closed by a variable Eddington tensor from time-dependent straight lines of ligh
 an IMEX SDIRK2 scheme (implicit radiation and gas-radiation exchange, explicit AthenaK
 hydrodynamics), in a well-balanced formulation for stellar envelopes.
 
-Branch: **`trk-clean-release`**. The light travels along straight lines that all cells share
-([TRACKS.md](TRACKS.md)), the only ray method. The decks of the four production stars (t9l62, bsg, m35mms,
+Branch: **`athenak-vet-main`**. The light travels along straight lines that all cells share
+([LC.md](LC.md)), the only ray method. The decks of the four production stars (t9l62, bsg, m35mms,
 m35zams) are in `inputs/stars/prod/`.
 
 Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
@@ -29,7 +29,7 @@ Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
   gas is optically thick;
 - bitwise restarts and dt retries;
 - the same bits on the same number of MPI ranks, round-off between different numbers (the rays' sums;
-  bitwise there too with `ray_trk_leaves = 8`, up to 8 ranks); bitwise across
+  bitwise there too with `ray_lc_leaves = 8`, up to 8 ranks); bitwise across
   layouts of whole tiles (along x1 with `layout_tile_x1`);
 - CPU and GPU agree to round-off (not bitwise);
 - no silent fallbacks: unsupported options are FATAL, handled events print `CLEAN WARNING`;
@@ -43,7 +43,7 @@ Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
 | [SCHEME.md, section 4](SCHEME.md#4-the-inner-boundary-closed-wall-damping-attached-cells) | the inner boundary: closed wall, damping layer, attached cells, balanced start |
 | [SCHEME.md, section 5](SCHEME.md#5-time-dependent-rays) | time-dependent rays: what is walked, stored and restarted |
 | [SCHEME.md, section 6](SCHEME.md#6-mixed-precision-the-build-with-smaller-rays) | double and mixed precision: memory, accuracy, what cannot be mixed |
-| [TRACKS.md](TRACKS.md) | the rays: straight lines through the whole mesh, what a cell and a face take from them, light in flight, several GPUs |
+| [LC.md](LC.md) | the rays: straight lines through the whole mesh, what a cell and a face take from them, light in flight, several GPUs |
 | [WORKFLOW.md](WORKFLOW.md) | flow charts of a step, a stage, the closure and the solve; where to read the code |
 | [BUILD.md](BUILD.md) | building on CPU, NVIDIA (CUDA) and AMD (HIP); known-good toolchains |
 | [RUN.md](RUN.md) | a first run, the production star decks, restarts, dt retries |

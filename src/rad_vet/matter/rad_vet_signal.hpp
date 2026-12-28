@@ -24,7 +24,7 @@ namespace radvet {
 // what the signal speed reads: the VET state of the last radiation step
 struct RssArgs {
   bool on = false, diff = false, phase = false;
-  int mode = 0;              // 0 isotropic E/3, 4 vet_sc, 5 clean
+  int mode = 0;              // 0 isotropic E/3, 4 vet_cart, 5 clean
   bool vz = false;           // mode 4, vet_cell unmade (vet_cellz): its zeros, D = 0
   Real ch = 1.0;             // c_hat
   DvceArray5D<Real> erad, kopc, vcel;

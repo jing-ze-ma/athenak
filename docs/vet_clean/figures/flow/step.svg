@@ -1,162 +1,162 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="772" height="1234"
- viewBox="0.00 0.00 579.16 925.82" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(10.8 915.02)">
-<polygon fill="white" stroke="none" points="-10.8,10.8 -10.8,-915.02 568.36,-915.02 568.36,10.8 -10.8,10.8"/>
+<svg width="758" height="1228"
+ viewBox="0.00 0.00 568.97 920.53" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(10.8 909.73)">
+<polygon fill="white" stroke="transparent" points="-10.8,10.8 -10.8,-909.73 558.17,-909.73 558.17,10.8 -10.8,10.8"/>
 <g id="node1" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="497.12,-904.22 303.96,-904.22 303.96,-868.22 497.12,-868.22 497.12,-904.22"/>
-<text text-anchor="start" x="314.04" y="-886.82" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Save a checkpoint (dt_retry)</text>
-<text text-anchor="start" x="316.04" y="-876.72" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Save, driver/dt_retry.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="488.8,-898.93 299.8,-898.93 299.8,-862.93 488.8,-862.93 488.8,-898.93"/>
+<text text-anchor="start" x="309.8" y="-883.33" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Save a checkpoint (dt_retry)</text>
+<text text-anchor="start" x="313.3" y="-872.93" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Save, driver/dt_retry.cpp</text>
 </g>
 <g id="node2" class="node">
-<polygon fill="#fdf3df" stroke="#8a6a1f" points="557.56,-808.5 557.56,-828.84 465.58,-843.22 335.5,-843.22 243.52,-828.84 243.52,-808.5 335.5,-794.12 465.58,-794.12 557.56,-808.5"/>
-<text text-anchor="start" x="308.04" y="-819.27" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Valid slope from the last step?</text>
-<text text-anchor="start" x="320.54" y="-809.17" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Active, rad_vet_imex.cpp</text>
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="547.44,-803.3 547.44,-823.58 457.73,-837.93 330.86,-837.93 241.15,-823.58 241.15,-803.3 330.86,-788.96 457.73,-788.96 547.44,-803.3"/>
+<text text-anchor="start" x="304.3" y="-815.84" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Valid slope from the last step?</text>
+<text text-anchor="start" x="316.8" y="-805.44" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Active, rad_vet_imex.cpp</text>
 </g>
 <g id="edge1" class="edge">
-<path fill="none" stroke="#4a6674" d="M400.54,-868C400.54,-862.89 400.54,-857.12 400.54,-851.39"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="402.99,-851.68 400.54,-844.68 398.09,-851.68 402.99,-851.68"/>
+<path fill="none" stroke="#4a6674" d="M394.3,-862.73C394.3,-857.28 394.3,-851.08 394.3,-844.99"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="396.75,-844.94 394.3,-837.94 391.85,-844.94 396.75,-844.94"/>
 </g>
 <g id="node3" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="366.62,-756.92 178.46,-756.92 178.46,-720.92 366.62,-720.92 366.62,-756.92"/>
-<text text-anchor="start" x="201.04" y="-739.52" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Hydro stage 1 (explicit)</text>
-<text text-anchor="start" x="188.54" y="-729.42" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="360.3,-752.95 180.3,-752.95 180.3,-716.95 360.3,-716.95 360.3,-752.95"/>
+<text text-anchor="start" x="200.8" y="-737.35" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Hydro stage 1 (explicit)</text>
+<text text-anchor="start" x="190.3" y="-726.95" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
 </g>
 <g id="edge2" class="edge">
-<path fill="none" stroke="#4a6674" d="M361.09,-793.71C343.97,-783.31 324.09,-771.23 307.51,-761.16"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="309.35,-758.8 302.09,-757.26 306.8,-762.99 309.35,-758.8"/>
-<text text-anchor="middle" x="355.04" y="-771.67" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
+<path fill="none" stroke="#4a6674" d="M356.08,-788.87C339.5,-778.64 320.23,-766.76 304.17,-756.85"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="305.2,-754.6 297.96,-753.01 302.63,-758.77 305.2,-754.6"/>
+<text text-anchor="middle" x="350.8" y="-768.15" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
 </g>
 <g id="node11" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="384.12,-244.31 176.96,-244.31 176.96,-208.31 384.12,-208.31 384.12,-244.31"/>
-<text text-anchor="start" x="187.04" y="-226.91" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Hydro stages 1 and 2 (explicit)</text>
-<text text-anchor="start" x="196.54" y="-216.81" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="372.3,-242.98 170.3,-242.98 170.3,-206.98 372.3,-206.98 372.3,-242.98"/>
+<text text-anchor="start" x="180.3" y="-227.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Hydro stages 1 and 2 (explicit)</text>
+<text text-anchor="start" x="191.3" y="-216.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
 </g>
 <g id="edge15" class="edge">
-<path fill="none" stroke="#4a6674" d="M400.54,-793.85C400.54,-778.46 400.54,-758.01 400.54,-739.92 400.54,-739.92 400.54,-739.92 400.54,-321.31 400.54,-286.74 369.3,-262.97 338.7,-247.99"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="340.16,-245.5 332.78,-244.74 338.07,-249.93 340.16,-245.5"/>
-<text text-anchor="middle" x="413.54" y="-526.76" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
+<path fill="none" stroke="#4a6674" d="M394.3,-788.67C394.3,-773.57 394.3,-753.61 394.3,-735.95 394.3,-735.95 394.3,-735.95 394.3,-319.98 394.3,-284.73 362,-260.92 330.51,-246.09"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="331.2,-243.72 323.82,-243.06 329.18,-248.18 331.2,-243.72"/>
+<text text-anchor="middle" x="406.8" y="-525.17" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
 </g>
 <g id="node4" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="359.62,-695.92 149.46,-695.92 149.46,-659.92 359.62,-659.92 359.62,-695.92"/>
-<text text-anchor="start" x="159.54" y="-678.52" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Radiation stage 1, implicit, g dt</text>
-<text text-anchor="start" x="175.54" y="-668.42" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Stage, rad_vet_imex.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="354.3,-691.95 148.3,-691.95 148.3,-655.95 354.3,-655.95 354.3,-691.95"/>
+<text text-anchor="start" x="158.3" y="-676.35" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Radiation stage 1, implicit, g dt</text>
+<text text-anchor="start" x="175.3" y="-665.95" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Stage, rad_vet_imex.cpp</text>
 </g>
 <g id="edge3" class="edge">
-<path fill="none" stroke="#4a6674" d="M267.24,-720.53C265.64,-715.3 263.86,-709.45 262.14,-703.83"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="264.26,-703.36 259.87,-697.38 259.57,-704.79 264.26,-703.36"/>
+<path fill="none" stroke="#4a6674" d="M264.8,-716.89C263.01,-711.31 260.98,-705.01 259.05,-699.01"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="261.32,-698.09 256.85,-692.18 256.66,-699.6 261.32,-698.09"/>
 </g>
 <g id="node5" class="node">
-<polygon fill="#fdf3df" stroke="#8a6a1f" points="369.08,-600.19 369.08,-620.54 283.83,-634.92 163.26,-634.92 78,-620.54 78,-600.19 163.26,-585.81 283.83,-585.81 369.08,-600.19"/>
-<text text-anchor="start" x="178.04" y="-610.96" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 1 failed?</text>
-<text text-anchor="start" x="138.54" y="-600.86" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">VerdictState, rad_vet_update.cpp</text>
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="363.39,-596.32 363.39,-616.6 281.91,-630.94 166.68,-630.94 85.2,-616.6 85.2,-596.32 166.68,-581.98 281.91,-581.98 363.39,-596.32"/>
+<text text-anchor="start" x="179.8" y="-608.86" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 1 failed?</text>
+<text text-anchor="start" x="143.3" y="-598.46" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">VerdictState, rad_vet_verdict.cpp</text>
 </g>
 <g id="edge4" class="edge">
-<path fill="none" stroke="#4a6674" d="M246.4,-659.69C243.87,-654.35 241,-648.29 238.18,-642.31"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="240.1,-641.65 234.9,-636.37 235.67,-643.75 240.1,-641.65"/>
+<path fill="none" stroke="#4a6674" d="M244.2,-655.74C241.91,-650.18 239.29,-643.83 236.73,-637.61"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="238.92,-636.49 233.98,-630.95 234.39,-638.36 238.92,-636.49"/>
 </g>
 <g id="node6" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="278.62,-548.61 90.46,-548.61 90.46,-512.61 278.62,-512.61 278.62,-548.61"/>
-<text text-anchor="start" x="113.04" y="-531.21" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Hydro stage 2 (explicit)</text>
-<text text-anchor="start" x="100.54" y="-521.11" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="267.3,-545.97 87.3,-545.97 87.3,-509.97 267.3,-509.97 267.3,-545.97"/>
+<text text-anchor="start" x="107.8" y="-530.37" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Hydro stage 2 (explicit)</text>
+<text text-anchor="start" x="97.3" y="-519.97" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
 </g>
 <g id="edge5" class="edge">
-<path fill="none" stroke="#4a6674" d="M211.63,-585.61C206.92,-576.22 201.5,-565.43 196.76,-555.97"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="198.62,-555.21 193.29,-550.05 194.24,-557.4 198.62,-555.21"/>
-<text text-anchor="middle" x="218.54" y="-563.36" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
+<path fill="none" stroke="#4a6674" d="M209.68,-581.68C203.99,-572.41 197.48,-561.82 191.8,-552.57"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="193.77,-551.1 188.02,-546.42 189.6,-553.66 193.77,-551.1"/>
+<text text-anchor="middle" x="214.8" y="-561.17" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
 </g>
 <g id="node10" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="369.12,-340.31 177.96,-340.31 177.96,-304.31 369.12,-304.31 369.12,-340.31"/>
-<text text-anchor="start" x="188.04" y="-322.91" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Back to the start of the step</text>
-<text text-anchor="start" x="190.04" y="-312.81" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Restore, rad_vet_imex.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="362.8,-338.98 173.8,-338.98 173.8,-302.98 362.8,-302.98 362.8,-338.98"/>
+<text text-anchor="start" x="183.8" y="-323.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Back to the start of the step</text>
+<text text-anchor="start" x="187.3" y="-312.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Restore, rad_vet_imex.cpp</text>
 </g>
 <g id="edge10" class="edge">
-<path fill="none" stroke="#4a6674" d="M283.98,-585.46C304.59,-573.07 322.54,-555.43 322.54,-531.61 322.54,-531.61 322.54,-531.61 322.54,-401.06 322.54,-380.4 310,-360.74 297.61,-346.36"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="299.86,-345.09 293.35,-341.54 296.22,-348.37 299.86,-345.09"/>
-<text text-anchor="middle" x="338.04" y="-465.76" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
+<path fill="none" stroke="#4a6674" d="M273.74,-581.85C292.44,-569.24 309.3,-551.6 309.3,-528.97 309.3,-528.97 309.3,-528.97 309.3,-398.48 309.3,-378.83 298.66,-359.36 288.23,-344.97"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="289.98,-343.23 283.8,-339.14 286.08,-346.19 289.98,-343.23"/>
+<text text-anchor="middle" x="324.8" y="-464.17" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
 </g>
 <g id="node7" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="274.62,-487.61 64.46,-487.61 64.46,-451.61 274.62,-451.61 274.62,-487.61"/>
-<text text-anchor="start" x="74.54" y="-470.21" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Radiation stage 2, implicit, g dt</text>
-<text text-anchor="start" x="90.54" y="-460.11" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Stage, rad_vet_imex.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="262.3,-484.97 56.3,-484.97 56.3,-448.97 262.3,-448.97 262.3,-484.97"/>
+<text text-anchor="start" x="66.3" y="-469.37" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Radiation stage 2, implicit, g dt</text>
+<text text-anchor="start" x="83.3" y="-458.97" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Stage, rad_vet_imex.cpp</text>
 </g>
 <g id="edge6" class="edge">
-<path fill="none" stroke="#4a6674" d="M180.12,-512.23C178.79,-506.99 177.3,-501.14 175.87,-495.52"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="178.08,-495.25 173.98,-489.07 173.33,-496.46 178.08,-495.25"/>
+<path fill="none" stroke="#4a6674" d="M172.09,-509.9C170.39,-504.32 168.47,-498.02 166.64,-492.03"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="168.94,-491.18 164.55,-485.2 164.25,-492.61 168.94,-491.18"/>
 </g>
 <g id="node8" class="node">
-<polygon fill="#fdf3df" stroke="#8a6a1f" points="291.08,-391.89 291.08,-412.23 205.83,-426.61 85.26,-426.61 0,-412.23 0,-391.89 85.26,-377.51 205.83,-377.51 291.08,-391.89"/>
-<text text-anchor="start" x="100.04" y="-402.66" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 2 failed?</text>
-<text text-anchor="start" x="60.54" y="-392.56" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">VerdictState, rad_vet_update.cpp</text>
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="278.39,-389.33 278.39,-409.62 196.91,-423.96 81.68,-423.96 0.2,-409.62 0.2,-389.33 81.68,-374.99 196.91,-374.99 278.39,-389.33"/>
+<text text-anchor="start" x="94.8" y="-401.88" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 2 failed?</text>
+<text text-anchor="start" x="58.3" y="-391.48" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">VerdictState, rad_vet_verdict.cpp</text>
 </g>
 <g id="edge7" class="edge">
-<path fill="none" stroke="#4a6674" d="M163.24,-451.39C161.32,-446.16 159.16,-440.25 157.01,-434.39"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="159.04,-433.8 154.33,-428.07 154.44,-435.48 159.04,-433.8"/>
+<path fill="none" stroke="#4a6674" d="M154.04,-448.76C152.38,-443.31 150.49,-437.12 148.63,-431.02"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="150.86,-429.95 146.47,-423.97 146.17,-431.38 150.86,-429.95"/>
 </g>
 <g id="node9" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="259.12,-292.31 31.96,-292.31 31.96,-256.31 259.12,-256.31 259.12,-292.31"/>
-<text text-anchor="start" x="42.04" y="-274.91" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stages accepted: the step is done</text>
-<text text-anchor="start" x="64.04" y="-264.81" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Accept, rad_vet_imex.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="250.8,-290.98 27.8,-290.98 27.8,-254.98 250.8,-254.98 250.8,-290.98"/>
+<text text-anchor="start" x="37.8" y="-275.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stages accepted: the step is done</text>
+<text text-anchor="start" x="60.8" y="-264.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Time2Accept, rad_vet_imex.cpp</text>
 </g>
 <g id="edge8" class="edge">
-<path fill="none" stroke="#4a6674" d="M145.54,-377.11C145.54,-355.15 145.54,-322.75 145.54,-300.42"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="147.99,-300.7 145.54,-293.7 143.09,-300.7 147.99,-300.7"/>
-<text text-anchor="middle" x="158.54" y="-355.06" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
+<path fill="none" stroke="#4a6674" d="M139.3,-374.77C139.3,-352.84 139.3,-320.38 139.3,-298.27"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="141.75,-298.2 139.3,-291.2 136.85,-298.2 141.75,-298.2"/>
+<text text-anchor="middle" x="151.8" y="-354.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
 </g>
 <g id="edge11" class="edge">
-<path fill="none" stroke="#4a6674" d="M184.99,-377.1C202.11,-366.7 221.99,-354.62 238.58,-344.55"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="239.28,-346.38 243.99,-340.65 236.74,-342.19 239.28,-346.38"/>
-<text text-anchor="middle" x="241.04" y="-355.06" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
+<path fill="none" stroke="#4a6674" d="M179.05,-374.9C196.46,-364.58 216.7,-352.58 233.5,-342.62"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="234.75,-344.72 239.52,-339.05 232.25,-340.51 234.75,-344.72"/>
+<text text-anchor="middle" x="233.8" y="-354.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
 </g>
 <g id="node13" class="node">
-<polygon fill="#fdf3df" stroke="#8a6a1f" points="362.38,-87.58 362.38,-107.92 275.78,-122.31 153.31,-122.31 66.7,-107.92 66.7,-87.58 153.31,-73.2 275.78,-73.2 362.38,-87.58"/>
-<text text-anchor="start" x="132.54" y="-98.35" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Did a solve ask for a retry?</text>
-<text text-anchor="start" x="128.04" y="-88.25" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Failed, driver/dt_retry.cpp</text>
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="351.51,-86.35 351.51,-106.63 268.2,-120.98 150.39,-120.98 67.08,-106.63 67.08,-86.35 150.39,-72.01 268.2,-72.01 351.51,-86.35"/>
+<text text-anchor="start" x="129.3" y="-98.89" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Did a solve ask for a retry?</text>
+<text text-anchor="start" x="126.3" y="-88.49" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Failed, driver/dt_retry.cpp</text>
 </g>
 <g id="edge9" class="edge">
-<path fill="none" stroke="#4a6674" d="M145.41,-256C145.9,-230.75 149.4,-182.92 167.54,-147.31 170.98,-140.56 175.66,-134.14 180.75,-128.29"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="182.01,-130.46 184.95,-123.66 178.4,-127.14 182.01,-130.46"/>
+<path fill="none" stroke="#4a6674" d="M139.11,-254.65C139.53,-229.36 142.96,-181.5 161.3,-145.98 164.92,-138.97 169.9,-132.33 175.3,-126.33"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="177.3,-127.78 180.34,-121.02 173.75,-124.41 177.3,-127.78"/>
 </g>
 <g id="edge12" class="edge">
-<path fill="none" stroke="#4a6674" d="M274.83,-304.06C275.9,-289.58 277.46,-268.69 278.68,-252.36"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="281.17,-252.92 279.24,-245.76 276.28,-252.55 281.17,-252.92"/>
+<path fill="none" stroke="#4a6674" d="M268.85,-302.74C269.32,-288.03 270,-266.72 270.52,-250.28"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="272.98,-250.19 270.75,-243.12 268.08,-250.03 272.98,-250.19"/>
 </g>
 <g id="node12" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="377.12,-183.31 177.96,-183.31 177.96,-147.31 377.12,-147.31 377.12,-183.31"/>
-<text text-anchor="start" x="188.04" y="-165.91" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Radiation, backward Euler, dt</text>
-<text text-anchor="start" x="191.54" y="-155.81" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">BackwardEuler, rad_vet_imex.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="367.3,-181.98 171.3,-181.98 171.3,-145.98 367.3,-145.98 367.3,-181.98"/>
+<text text-anchor="start" x="181.3" y="-166.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Radiation, backward Euler, dt</text>
+<text text-anchor="start" x="186.3" y="-155.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">BackwardEuler, rad_vet_imex.cpp</text>
 </g>
 <g id="edge13" class="edge">
-<path fill="none" stroke="#4a6674" d="M279.66,-207.92C279.4,-202.81 279.11,-197.1 278.83,-191.6"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="281.23,-191.63 278.43,-184.77 276.34,-191.88 281.23,-191.63"/>
+<path fill="none" stroke="#4a6674" d="M270.72,-206.92C270.53,-201.46 270.32,-195.31 270.13,-189.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="272.57,-189.13 269.88,-182.21 267.67,-189.29 272.57,-189.13"/>
 </g>
 <g id="edge14" class="edge">
-<path fill="none" stroke="#4a6674" d="M260.99,-147.08C255.52,-141.39 249.27,-134.88 243.16,-128.53"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="245.23,-127.11 238.62,-123.76 241.7,-130.51 245.23,-127.11"/>
+<path fill="none" stroke="#4a6674" d="M253.53,-145.78C248.11,-139.85 241.87,-133.05 235.83,-126.45"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="237.36,-124.49 230.82,-120.99 233.74,-127.8 237.36,-124.49"/>
 </g>
 <g id="node14" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="552.62,-36 362.46,-36 362.46,0 552.62,0 552.62,-36"/>
-<text text-anchor="start" x="372.54" y="-18.6" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Checkpoint back, smaller dt</text>
-<text text-anchor="start" x="372.54" y="-8.5" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Retry, driver/dt_retry.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="543.8,-36 356.8,-36 356.8,0 543.8,0 543.8,-36"/>
+<text text-anchor="start" x="366.8" y="-20.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Checkpoint back, smaller dt</text>
+<text text-anchor="start" x="368.3" y="-10" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Retry, driver/dt_retry.cpp</text>
 </g>
 <g id="edge16" class="edge">
-<path fill="none" stroke="#4a6674" d="M284.83,-74.26C319.88,-63.05 361.9,-49.6 395.71,-38.78"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="396.32,-40.84 402.24,-36.38 394.82,-36.18 396.32,-40.84"/>
-<text text-anchor="middle" x="380.04" y="-50.75" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
+<path fill="none" stroke="#4a6674" d="M278.04,-73.67C313.25,-62.5 355.75,-49.01 389.72,-38.23"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="390.47,-40.56 396.4,-36.11 388.99,-35.89 390.47,-40.56"/>
+<text text-anchor="middle" x="373.8" y="-51.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
 </g>
 <g id="node15" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="342.62,-36 44.46,-36 44.46,0 342.62,0 342.62,-36"/>
-<text text-anchor="start" x="54.54" y="-18.6" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Books, outputs, unread&#45;key check (first cycle)</text>
-<text text-anchor="start" x="109.54" y="-8.5" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="336.3,-36 42.3,-36 42.3,0 336.3,0 336.3,-36"/>
+<text text-anchor="start" x="52.3" y="-20.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Books, outputs, unread&#45;key check (first cycle)</text>
+<text text-anchor="start" x="109.3" y="-10" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
 </g>
 <g id="edge18" class="edge">
-<path fill="none" stroke="#4a6674" d="M208.13,-73C205.64,-63.79 202.79,-53.24 200.27,-43.92"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="202.44,-43.56 198.25,-37.44 197.71,-44.83 202.44,-43.56"/>
-<text text-anchor="middle" x="218.54" y="-50.75" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
+<path fill="none" stroke="#4a6674" d="M203.08,-71.71C200.73,-62.71 198.05,-52.46 195.68,-43.41"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="198,-42.6 193.86,-36.45 193.26,-43.84 198,-42.6"/>
+<text text-anchor="middle" x="212.8" y="-51.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
 </g>
 <g id="edge17" class="edge">
-<path fill="none" stroke="#4a6674" d="M457.54,-36.29C457.54,-52.05 457.54,-75.96 457.54,-96.75 457.54,-739.92 457.54,-739.92 457.54,-739.92 457.54,-758.22 447.14,-775.08 435.22,-788.39"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="434.07,-786.09 431.04,-792.86 437.63,-789.46 434.07,-786.09"/>
+<path fill="none" stroke="#4a6674" d="M450.3,-36.01C450.3,-51.51 450.3,-75.04 450.3,-95.49 450.3,-735.95 450.3,-735.95 450.3,-735.95 450.3,-753.81 440.24,-770.27 428.65,-783.31"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="426.61,-781.9 423.61,-788.68 430.18,-785.25 426.61,-781.9"/>
 </g>
 </g>
 </svg>

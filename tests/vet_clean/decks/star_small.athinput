@@ -1,5 +1,6 @@
-# The reduced star deck of star_smoke and wb_star: inputs/stars/star3d_sp.athinput (the
-# production BSG envelope) on 256 x 8 x 8 cells (one MeshBlock, tile 8), with the settings
+# The reduced star deck of star_smoke and wb_star: a small blue supergiant of our own
+# (star3d_data/bsg_ic.txt, bsg_profile.txt; not the star of inputs/stars/star3d_sp.athinput)
+# on 256 x 8 x 8 cells (one MeshBlock, tile 8), with the settings
 # decided for the stars (face_thin, lat_sums, tie_gid, opac_drag true). Needs a
 # binary built with -D PROBLEM=star_vet and star3d_data (inputs/stars) linked into the run
 # directory (run_tests.py does it).
@@ -62,20 +63,20 @@ tfloor = 134104228155.32465
 wb_rmax = 4.231839e+12
 
 <rad_vet>
-# (the lines of ray_trk: thin shells must name the angle)
-ray_trk_ang = 0.3
-steady_tol = 1.0e-11  # pinned: the default before cleanup 12-14
+# (the lines of ray_lc: thin shells must name the angle)
+ray_lc_ang = 0.3
+steady_tol = 1.0e-11  # named: not the default
 floorcap_v = 3e7
 floorcap_rho = 1e-14
 c_light = 2.99792458e10
 arad = 2.3392742567e-47
 temp_unit_kelvin = 7.4568864364e-9
 e_floor = 1.0e-4
-implicit_flux_x1min = 2.2942145641e+13
+implicit_flux_x1min = 2.2972640843e+13
 
 <problem>
-star_ic_balance = false  # pinned: the default before cleanup 12-14
-star_grid_dump = false  # pinned: the default before cleanup 12-14
+star_ic_balance = false  # named: not the default
+star_grid_dump = false  # named: not the default
 star_seed_band = old
 star_seed = 0.0
 star_ic_profile = true
@@ -87,7 +88,7 @@ star_ic_rad = file
 star_ic_eint_from_t = false
 user_srcs = true
 user_hist = true
-star_gm = 2.62502e27
+star_gm = 2.6542488e27
 star_ic_file = star3d_data/bsg_ic.txt
 star_opac_table = star3d_data/bsg_rosseland.txt
 star_planck_table = star3d_data/bsg_planck.txt

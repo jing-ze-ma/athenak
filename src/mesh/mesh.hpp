@@ -394,6 +394,8 @@ class Mesh {
   // cubed sphere: FATAL unless a panel side of nx cells keeps its ghosts inside the chart
   void CsPanelCheck(const int nx, const char *who) const;
   std::vector<LogicalLocation> LayerList() const;
+  int LayerColumn(const LogicalLocation &a, const LogicalLocation &b) const;
+  void LayerCuts(int *rlist, int *slist, int *nlist, const int nb) const;
   void LayerGids();
   bool lay_col = false;          // <mesh>/layer_order = column
   std::vector<int> lay_gid;      // gid by row-order index (LayerGids)

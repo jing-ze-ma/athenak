@@ -1,4 +1,4 @@
-# rad_nogas: rad_vet without <hydro> or <mhd> (advect_face_all's no-gas arm, ADVHYD):
+# rad_nogas: rad_vet without <hydro> or <mhd> (advect_face_all's no-gas arm):
 # rad_diffusion's pulse as a pure transport problem, no coupling
 
 <job>

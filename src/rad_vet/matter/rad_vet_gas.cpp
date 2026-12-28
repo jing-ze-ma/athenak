@@ -6,6 +6,11 @@
 //! \file rad_vet_gas.cpp
 //! \brief fluid side of the VET module: ghost exchange and inversion after a write of
 //! the conserved fluid, near-floor gas cap.
+//!
+//!  called from: rad_vet_imex.cpp (FluidRefresh), rad_vet_steady.cpp (FluidRefresh),
+//!  rad_vet_tasks.cpp (GasUpdate), rad_vet_update.cpp (FloorEkinBook)
+//!  calls into: rad_vet_tasks.cpp, rad_vet_ledger.cpp (LzBook), rad_vet_newton.cpp,
+//!  rad_vet_flux.cpp (FluxConeBook) and others
 
 #include <math.h>
 
@@ -72,6 +77,7 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
   eint_ledger::Mark(pmy_pack->pmesh, "vet_post");
   // skip on a failed solve (dt_retry discards it; inf/NaN would poison the counters)
   if (fcap_rho > 0.0 && !dtr_fail) {FloorGasCap();}
+  FloorKick();
   FluxConeState();
   eint_ledger::Mark(pmy_pack->pmesh, "floorcap");
   FluidRefresh(pdrive);
@@ -83,7 +89,7 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
 //! \fn void RadiationVet::FloorEkinBook
 //! \brief floor_from_ekin (PDIVV (A)): the write-back's payments of gas raises from the
 //! kinetic energy (EkinFloorPay, momentum change ekd): printed per solve and booked in
-//! the hydro's FLOORMOM ledger (cause ekin)
+//! the fluid's FLOORMOM ledger (cause ekin)
 
 void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -106,9 +112,10 @@ void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
                 "e(rho, tfloor) by their kinetic energy (floor_from_ekin)\n",
                 pmy_pack->pmesh->ncycle, t2_solve, ng);
   }
-  auto &du = pmy_pack->phydro->dual;
-  if (du.led && n > 0.0) du.Book(pmy_pack, pmy_pack->phydro->u0,
-                                 pmy_pack->phydro->peos->eos_data, ekd);
+  auto book = [&](auto *f) {
+    if (f->dual.led && n > 0.0) f->dual.Book(pmy_pack, f->u0, f->peos->eos_data, ekd);
+  };
+  if (pmy_pack->phydro != nullptr) {book(pmy_pack->phydro);} else {book(pmy_pack->pmhd);}
 }
 
 //----------------------------------------------------------------------------------------
@@ -116,9 +123,9 @@ void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
 //! \brief caps |v| of near-floor gas (rho < fcap_rho) after the implicit solve, on the
 //! conserved state of the active cells (FluidRefresh follows): fast floor pockets would
 //! else set the CFL dt.  No T cap: the implicit exchange holds T_gas at its own
-//! (mixed-frame) equilibrium, and a cap to (E/a)^(1/4) cut it in every thin cell.  The
-//! clipped kinetic energy goes to E_rad (energy conserved per cell); momentum is removed.
-//! The cap acts in the cell's floor share s = dfloor/rho (the scale fs becomes
+//! (mixed-frame) equilibrium, and a cap to (E/a)^(1/4) would cut it in every thin cell.
+//! The clipped kinetic energy goes to E_rad (energy conserved per cell); momentum is
+//! removed. The cap acts in the cell's floor share s = dfloor/rho (the scale fs becomes
 //! 1 - s (1 - fs)): pure floor gas all of it, dense gas none, continuous (no density
 //! switch, as hydro vceil_phi).  floorcap_lz (default): the part that carries L_z is
 //! kept; floorcap_lz = false: the L_z the cap removes is booked in the L_z ledger
@@ -222,6 +229,23 @@ void RadiationVet::FloorGasCap() {
                 << c[0] << " dKE " << c[1] << " (erg, to E_rad)"
                 << " momentum removed |dp| " << c[2] << " dL_z " << c[3] << std::endl;
     }
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FloorKick
+//! \brief <hydro|mhd>/dfloor_flux_limit: gas that the density floor holds keeps no more
+//! of the light's momentum than of the gas stages' (DflMomentum, over the whole step).
+//! Without it that gas ended each step at a dt, a the light's acceleration, which the next
+//! step's first stage took away: first order in time
+
+void RadiationVet::FloorKick() {
+  if (dtr_fail || t2_fail) return;   // (a discarded solve)
+  const Real dt = pmy_pack->pmesh->dt;
+  if (pmy_pack->phydro != nullptr) {
+    if (pmy_pack->phydro->use_dfl) {pmy_pack->phydro->DflMomentum(dt);}
+  } else if (pmy_pack->pmhd != nullptr && pmy_pack->pmhd->use_dfl) {
+    pmy_pack->pmhd->DflMomentum(dt);
   }
 }
 

@@ -146,6 +146,33 @@ void WBReadCache(const DvceArray5D<Real> &c, const int var, const int m, const i
   q0_iph = c(m,b+3,k,j,i); q0_ip1 = c(m,b+4,k,j,i);
 }
 
+//! \fn void WBFaceDev
+//! \brief the deviations from cell i's background that its limited x1 slope sees: q1c its
+//! own, q1m and q1p its neighbours'.  A neighbour's is the step between the two cells'
+//! states at the face they share, each continued there on its own background.  A smooth
+//! deviation gives the same as at the centres to second order; gas at rest, whose two
+//! backgrounds reach every face with one pressure (the balance itself), gives none.
+//! (At the centres the background walked over a whole cell misses the neighbour by the
+//! change of its own gradient.  Where that change turns its sign from cell to cell, as
+//! at the bins of an opacity table, the limiter lets it through: a star at rest was
+//! pushed by up to 5e-6 g, up and down in turn.)
+//! face: EOS_Data::wb_face_dev; a neighbour without a background of its own (the
+//! outermost ghosts) is taken at its centre.
+KOKKOS_INLINE_FUNCTION
+void WBFaceDev(const DvceArray5D<Real> &c, const bool face, const int var, const int m,
+               const int k, const int j, const int i, const Real qm, const Real qc,
+               const Real qp, const Real q0_im1, const Real q0_imh, const Real q0_i,
+               const Real q0_iph, const Real q0_ip1, Real &q1m, Real &q1c, Real &q1p) {
+  const int b = 5*var;
+  q1c = qc - q0_i;
+  q1m = qm - q0_im1;
+  q1p = qp - q0_ip1;
+  if (!face) return;
+  const Real cm = c(m,b+2,k,j,i-1), cp = c(m,b+2,k,j,i+1);
+  if (cm > 0.0) q1m = (c(m,b+3,k,j,i-1) - q0_imh) + (qm - cm);
+  if (cp > 0.0) q1p = (c(m,b+1,k,j,i+1) - q0_iph) + (qp - cp);
+}
+
 //! \fn Real WBT
 //! \brief the cached temperature of a cell (Hydro/MHD::wtemp, solved once by ConsToPrim),
 //! or -1 ("unknown, solve for it") when the array is not allocated -- an ideal gas.

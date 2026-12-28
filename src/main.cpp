@@ -42,6 +42,7 @@
 #include "mesh/mesh.hpp"
 #include "outputs/outputs.hpp"
 #include "driver/driver.hpp"
+#include "utils/launch_check.hpp"
 #include "utils/utils.hpp"
 #include "mhd/mhd_tracers.hpp"
 
@@ -283,9 +284,12 @@ void CheckRestartPotentialKeys(ParameterInput *pin,
 //! every FATAL's std::exit while Kokkos runs (registered after Kokkos::initialize, so it
 //! runs before the destructors of the namespace-scope Views, which would free them after
 //! Kokkos' own state: a segfault after the message): output flushed, then MPI_Abort or
-//! std::_Exit.  The normal exit finalizes Kokkos first: nothing to do.
+//! std::_Exit.  The normal exit finalizes Kokkos first: nothing to do.  A kernel that the
+//! card refused before (LaunchRefused) is named: then the FATAL is only its consequence.
 static void FatalExit() {
   if (!Kokkos::is_initialized()) return;
+  (void) LaunchRefused("the stop above");
+  DeviceIdle();
   std::cout.flush();
   std::fflush(nullptr);
 #if MPI_PARALLEL_ENABLED

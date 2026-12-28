@@ -263,7 +263,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                               phi_wb_x1f_, wbq0_, true, wl, wr, wb_all_, wb_phimax_);
       } else {
     if (wb_all_) {   // x1 through the same routine (w = 1)
-      WbAllPLM(member, use_wb_rho_, 1, m, k, j, il-1, iu, w0_, wbq0_, wbw_, wl, wr);
+      WbAllPLM(member, use_wb_rho_, 1, m, k, j, il-1, iu, w0_, wbq0_, wbw_, wl, wr,
+               eos_.wb_face_dev);
     } else if (use_wellbalance_dynamic_ && use_wb_x1_) {
       WbLocalPiecewiseLinearX1(member, eos_, wb_option_, use_wb_rho_,
           m, k, j, il-1, iu, w0_, phicc_wb_, phi_wb_x1f_, wbq0_, wl, wr);
@@ -309,7 +310,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                                      pwb_, pfacewb_x1f,
                                     wder_, dl, dr);
       } else if (wb_all_) {
-        WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_, dl, dr);
+        WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_, dl, dr,
+                    eos_.wb_face_dev);
       } else if (use_wellbalance_dynamic_ && use_wb_x1_) {
         WbPiecewiseLinearDerX1(member, eos_, wb_option_,
             m, k, j, il-1, iu, w0_, wder_,
@@ -1267,7 +1269,7 @@ void Hydro::CsSeamFaceStates() {
     WbAllCtx c = WbCtx();
     WbAllSeamFaces(c, *pseamfs, nvars, nder, use_wb_rho, is, ie);
   }
-  cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, IVY, 0, is, ie);
+  cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, IVY, is, ie);
   SeamFsExchange();
 }
 

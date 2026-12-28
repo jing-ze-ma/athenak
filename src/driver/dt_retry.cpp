@@ -71,6 +71,8 @@ const char *kDtrMinimal[] = {
   "vet.u0", "vet.f0x1", "vet.f0x2", "vet.f0x3", "vet.ipred", "vet.t2k1",
   "vet.vet_prev",
   "vet.opac", "vet.vet_cell",
+  // the face slip's change over the last step, which stage 1 replaces
+  "vet.cln_slipd",
   "vet.vray_cs",
   // step 1 time2_face_fct: the face E flux of K1 (rotated with it)
   "vet.t2pf1",
@@ -85,7 +87,7 @@ const char *kDtrMinimal[] = {
   // flux through the outer face of the last solve, read by the pgen's hydro-stage budget
   // accumulator like f0x1; absent (empty) elsewhere
   "vet.ibadv_x1max",
-  // the x1 ends' bath inflow, made again where the lines change (TrkHin)
+  // the x1 ends' bath inflow, made again where the lines change (LcHin)
   "vet.vgd_hin",
   // scheme = clean (not visited before: a retry read the failed attempt's): the face
   // arrays' clean_stag_fkin energy flux memory d and its slope K1 (CLF_N + 3, CLF_KD;
@@ -676,16 +678,20 @@ void DtRetry::Build(Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
-// the members whose U^n the step keeps anyway: the hydro's u1 (CopyCons, stage 1) and,
+// the members whose U^n the step keeps anyway: the fluid's u1 (and b1; CopyCons, stage 1;
+// not with super-steps before the stages, which change the state first) and,
 // with the two sdirk2 stages, the radiation's u1 and t2f1-3 (Time2FormStage, stage 1),
 // which Time2Restore puts back too.  No later stage writes them (rk4's does), and nothing
 // may change the state between the checkpoint and them: no split source, no tracer drain
 void DtRetry::Registers(Mesh *pm) {
   auto *pk = pm->pmb_pack;
   auto *vet = pk->pradvet;
-  if (all_views_ || pk->phydro == nullptr || integ_ == "rk4" ||
+  auto *ph = pk->phydro;
+  auto *pmh = pk->pmhd;
+  const bool sts = pmh != nullptr && pmh->presist != nullptr && pmh->presist->use_rkg_sts;
+  if (all_views_ || (ph == nullptr && pmh == nullptr) || integ_ == "rk4" ||
       (pm->pgen->user_split_func != nullptr && !pm->pgen->user_split_once) ||
-      pk->phydro->tracers.NTracer() > 0) {
+      (ph != nullptr ? ph->tracers.NTracer() : pmh->tracers.NTracer()) > 0) {
     return;
   }
   auto set = [&](const std::string &n, auto &r) {
@@ -695,19 +701,27 @@ void DtRetry::Registers(Mesh *pm) {
       if (v != nullptr) {v->reg = &r;}
     }
   };
-  set("hyd.u0", pk->phydro->u1);
+  if (ph != nullptr) {set("hyd.u0", ph->u1);}
+  if (pmh != nullptr && !sts) {
+    set("mhd.u0", pmh->u1);
+    set("mhd.b0.x1f", pmh->b1.x1f);
+    set("mhd.b0.x2f", pmh->b1.x2f);
+    set("mhd.b0.x3f", pmh->b1.x3f);
+  }
   set("vet.u0", vet->u1);
   set("vet.f0x1", vet->t2f1);
   if (vet->trans_on) {
     set("vet.f0x2", vet->t2f2);
     if (vet->trans_x3) {set("vet.f0x3", vet->t2f3);}
   }
-  // dt_retry_host: the sources are first written after the fluxes of hydro stage 1
-  // (Hydro::RKUpdate) and by the second stage's solve or a backward-Euler one
-  // (Time2FormStage, BackwardEuler); those finish the copies
+  // dt_retry_host: the sources are first written after the fluxes of the gas's stage 1
+  // (RKUpdate; a super-step before the stages writes the gas: then not in pieces) and by
+  // the second stage's solve or a backward-Euler one (Time2FormStage, BackwardEuler);
+  // those finish the copies
   for (auto &e : ent_) {
-    for (const char *n : {"hyd.w0", "hyd.wtemp", "hyd.wder", "vet.opac"}) {
-      if (e->name == n) {e->SetPump(&hostpump::early);}
+    for (const char *n : {"hyd.w0", "hyd.wtemp", "hyd.wder", "mhd.w0", "mhd.wtemp",
+                          "mhd.wder", "vet.opac"}) {
+      if (e->name == n && !(sts && n[0] == 'm')) {e->SetPump(&hostpump::early);}
     }
     for (const char *n : {"vet.t2k1", "vet.t2pf1"}) {
       if (e->name == n) {e->SetPump(&hostpump::late);}
@@ -761,7 +775,9 @@ void DtRetry::Save(Mesh *pm) {
 //----------------------------------------------------------------------------------------
 void DtRetry::SaveRest(const bool sd) {
   if (!on) return;
-  for (auto &e : ent_) {e->SaveReg(sd || e->name == "hyd.u0");}
+  for (auto &e : ent_) {   // (the fluid's always, the radiation's with its two stages)
+    e->SaveReg(sd || e->name.rfind("vet.", 0) != 0);
+  }
   if (!sd) {Kokkos::fence();}   // (the radiation's copies, as Save)
 }
 

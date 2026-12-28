@@ -105,6 +105,10 @@ struct EOS_Data {
   // <hydro|mhd>/wb_ext_keep: ... at every extremum: background + limited deviation in all
   // cells, continuous in the data (only a negative face still takes the plain PLM)
   bool wb_ext_keep = false;
+  // the limited x1 slope sees a neighbour's deviation at the face the two cells share
+  // (utils/wb_background.hpp, WBFaceDev): with nghost >= 3, where the ghosts reconstructed
+  // have neighbours with a background too; else at the centres
+  bool wb_face_dev = false;
   // <hydro|mhd>/wb_plm_range: bound the well-balanced x1 faces by the 3-cell data range
   // (reconstruct/wb_plm_blend.hpp)
   bool wb_plm_range = false;
@@ -136,6 +140,11 @@ struct EOS_Data {
   // on; kernels whose floor code was regrouped for those switches then run their original
   // form, which keeps default runs bitwise identical (set in ReadEOS_Params)
   bool floors_legacy = true;
+  // a floor switch besides vceil is on: MHD takes the hydro's inversion too
+  KOKKOS_INLINE_FUNCTION
+  bool FloorsShared() const {
+    return dfloor_keep_velocity || efloor_from_ekin || ekin_heat || efloor_as_tfloor;
+  }
   Real gamma_max;    // ceiling on Lorentz factor in SR/GR
   // ideal-gas run with the composition table built only for the electron fraction
   // (ohmic_resistivity = eos): tbl holds valid surfaces but tbl.active is false, so all
@@ -1016,6 +1025,12 @@ class GeneralMHD : public EquationOfState {
                   const bool only_testfloors,
                   const int il, const int iu, const int jl, const int ju,
                   const int kl, const int ku) override;
+  // inversion with the floor switches on, the hydro's kernel (general_hyd_floors.cpp)
+  void ConsToPrimFloors(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
+                        DvceArray5D<Real> &prim, DvceArray5D<Real> &bcc,
+                        const bool only_testfloors,
+                        const int il, const int iu, const int jl, const int ju,
+                        const int kl, const int ku);
   // MHD counterpart of GeneralHydro::ConsToPrimFrozen (MHD::c2p_freeze_derived;
   // general_mhd_frozen.cpp)
   void ConsToPrimFrozen(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,

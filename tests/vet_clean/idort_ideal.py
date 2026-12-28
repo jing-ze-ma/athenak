@@ -2,7 +2,7 @@
 """idort_ideal.py RUNDIR shadow|beams [K]: the IDEAL cell-mean solver of the idort
 shadow / beams decks, scored by run_tests.py's own harness (t_idort_shadow's L1 against
 shadow_exact, t_idort_beams' lum_top against beams_exact), for the references' bounds
-(USER 12-20: the bounds come from the perfect solver's own sensitivity, never from our
+(the bounds come from the perfect solver's own sensitivity, never from our
 code's values; the rule of geo_graze, graze_ideal.py).
 
 The ideal sees what the code sees: the staircase of the cells' gas (the pgen's centre

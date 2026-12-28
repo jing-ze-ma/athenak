@@ -188,22 +188,30 @@ add_executable(
 
         rad_vet/rad_vet.cpp
         rad_vet/grid/rad_vet_bvals.cpp
+        rad_vet/grid/rad_vet_halo.cpp
+        rad_vet/grid/rad_vet_mgedges.cpp
         rad_vet/closure/rad_vet_closure.cpp
+        rad_vet/closure/rad_vet_closure_local.cpp
+        rad_vet/closure/rad_vet_closure_trace.cpp
+        rad_vet/closure/rad_vet_closure_redo.cpp
         rad_vet/closure/rad_vet_closure_td.cpp
         rad_vet/closure/rad_vet_closure_rays.cpp
         rad_vet/limits/rad_vet_fct.cpp
         rad_vet/solve/rad_vet_flux.cpp
-        rad_vet/solve/rad_vet_flux_p1.cpp
-        rad_vet/solve/rad_vet_flux_p2.cpp
+        rad_vet/solve/rad_vet_flux_rows.cpp
+        rad_vet/solve/rad_vet_flux_faces.cpp
         rad_vet/solve/rad_vet_seam.cpp
         rad_vet/matter/rad_vet_gas.cpp
         rad_vet/matter/rad_vet_reference.cpp
         rad_vet/grid/rad_vet_geometry.cpp
         rad_vet/solve/rad_vet_imex.cpp
         rad_vet/grid/rad_vet_init.cpp
+        rad_vet/grid/rad_vet_memory.cpp
         rad_vet/io/rad_vet_ledger.cpp
         rad_vet/rad_vet_newdt.cpp
+        rad_vet/solve/rad_vet_passes.cpp
         rad_vet/solve/rad_vet_newton.cpp
+        rad_vet/solve/rad_vet_verdict.cpp
         rad_vet/matter/rad_vet_opacity.cpp
         rad_vet/matter/rad_vet_advect.cpp
         rad_vet/params/rad_vet_params.cpp
@@ -212,25 +220,40 @@ add_executable(
         rad_vet/params/rad_vet_params_matter.cpp
         rad_vet/io/rad_vet_restart.cpp
         rad_vet/solve/rad_vet_rhs.cpp
-        rad_vet/solve/rad_vet_rhs_p1.cpp
-        rad_vet/solve/rad_vet_rhs_p2.cpp
+        rad_vet/solve/rad_vet_rhs_faces_any.cpp
+        rad_vet/solve/rad_vet_rhs_faces_star.cpp
+        rad_vet/solve/rad_vet_facecoef.cpp
         rad_vet/solve/rad_vet_solver.cpp
+        rad_vet/solve/rad_vet_precond.cpp
+        rad_vet/solve/rad_vet_layers.cpp
         rad_vet/solve/rad_vet_steady.cpp
         rad_vet/rad_vet_tasks.cpp
         rad_vet/solve/rad_vet_update.cpp
-        rad_vet/solve/rad_vet_update_p1.cpp
-        rad_vet/solve/rad_vet_update_p2.cpp
-        rad_vet/solve/rad_vet_update_p3.cpp
-        rad_vet/closure/rays/sc_build.cpp
-        rad_vet/closure/rays/sc_cart_setup.cpp
-        rad_vet/closure/rays/sc_setup.cpp
-        rad_vet/closure/rays/sc_source.cpp
-        rad_vet/closure/rays/sc_trk.cpp
-        rad_vet/closure/rays/sc_trk_sp.cpp
-        rad_vet/closure/rays/sc_trk_cs.cpp
-        rad_vet/closure/rays/sc_trk_cart.cpp
-        rad_vet/closure/rays/sc_trk_shell.cpp
-        rad_vet/closure/rays/sc_trk_face.cpp
+        rad_vet/solve/rad_vet_update_cell.cpp
+        rad_vet/solve/rad_vet_update_faces_any.cpp
+        rad_vet/solve/rad_vet_update_faces_star.cpp
+        rad_vet/closure/rays/ray_build.cpp
+        rad_vet/closure/rays/ray_setup_cart.cpp
+        rad_vet/closure/rays/ray_setup.cpp
+        rad_vet/closure/rays/ray_source.cpp
+        rad_vet/closure/rays/lc_setup.cpp
+        rad_vet/closure/rays/lc_tables.cpp
+        rad_vet/closure/rays/lc_edges.cpp
+        rad_vet/closure/rays/lc_ranks.cpp
+        rad_vet/closure/rays/lc_memory.cpp
+        rad_vet/closure/rays/lc_source.cpp
+        rad_vet/closure/rays/lc_shared.cpp
+        rad_vet/closure/rays/lc_batches.cpp
+        rad_vet/closure/rays/lc_sp.cpp
+        rad_vet/closure/rays/lc_cs.cpp
+        rad_vet/closure/rays/lc_cart.cpp
+        rad_vet/closure/rays/lc_ends.cpp
+        rad_vet/closure/rays/lc_stretch.cpp
+        rad_vet/closure/rays/lc_lag.cpp
+        rad_vet/closure/rays/lc_pass.cpp
+        rad_vet/closure/rays/lc_closure.cpp
+        rad_vet/closure/rays/lc_restart.cpp
+        rad_vet/closure/rays/lc_shell.cpp
         radiation/radiation.cpp
         radiation/radiation_fluxes.cpp
         radiation/radiation_newdt.cpp
@@ -349,8 +372,10 @@ if (DEFINED Athena_EXTRA_DEFS AND NOT "${Athena_EXTRA_DEFS}" STREQUAL "")
 endif()
 if (${PROBLEM} STREQUAL "star_vet")
   # the pieces of star_vet (shared state in pgen/star_vet.hpp)
-  target_sources(athena PRIVATE pgen/star_vet_bc.cpp pgen/star_vet_column.cpp
-                 pgen/star_vet_ic.cpp pgen/star_vet_io.cpp pgen/star_vet_mlt.cpp)
+  target_sources(athena PRIVATE pgen/star_vet_column.cpp pgen/star_vet_balance.cpp
+                 pgen/star_vet_ic.cpp pgen/star_vet_seed.cpp pgen/star_vet_equil.cpp
+                 pgen/star_vet_source.cpp pgen/star_vet_bc.cpp pgen/star_vet_mlt.cpp
+                 pgen/star_vet_io.cpp pgen/star_vet_onset.cpp)
   # the live monopole gravity and the boundary ledgers
   target_sources(athena PRIVATE pgen/star_drive.cpp)
   # (ATHENA_CUDA_BODY_GLOBAL is not set by default: on H200 it costs 2 % per RSG cycle;
@@ -370,7 +395,7 @@ endif()
 # (2 with its spills in scratch).  The arithmetic is unchanged (bitwise)
 if (Kokkos_ENABLE_HIP)
   set_source_files_properties(rad_vet/solve/rad_vet_rhs.cpp
-      rad_vet/solve/rad_vet_newton.cpp
+      rad_vet/solve/rad_vet_newton.cpp rad_vet/solve/rad_vet_passes.cpp
       PROPERTIES COMPILE_OPTIONS "-mllvm;-amdgpu-spill-vgpr-to-agpr=0")
 endif()
 

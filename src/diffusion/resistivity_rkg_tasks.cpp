@@ -22,6 +22,7 @@
 #include "eos/eos.hpp"
 #include "diffusion/viscosity.hpp"
 #include "diffusion/resistivity.hpp"
+#include "rad_vet/rad_vet.hpp"
 #include "diffusion/conduction.hpp"
 #include "srcterms/srcterms.hpp"
 #include "bvals/bvals.hpp"
@@ -29,6 +30,11 @@
 #include "shearing_box/orbital_advection.hpp"
 #include "mhd/mhd.hpp"
 #include "dyn_grmhd/dyn_grmhd.hpp"
+#include "utils/imex_sdirk2.hpp"
+
+#if MPI_PARALLEL_ENABLED
+#include <mpi.h>
+#endif
 
 //----------------------------------------------------------------------------------------
 //! \fn void Resistivity::AssembleResistRKGTasks
@@ -96,8 +102,10 @@ void Resistivity::AssembleResistRKGTasks(
 //! starts from the state the RK stages left (rkg_half = 2 or 3) refreshes eta first.
 
 TaskStatus Resistivity::TotStage(Driver *pdrive, int stage) {
+  if (pmy_pack->pradvet != nullptr) pmy_pack->pradvet->MemArenaHydro();
   if (rkg_half == 2 || rkg_half == 3) RefreshEta();
-  Real dtp = pmy_pack->pmesh->dt_diff;
+  if (pmy_pack->pradvet != nullptr) StepHeat((rkg_half == 2) ? HEAT_PAY : HEAT_MARK);
+  const Real dtp = DtDiffNow();
   Real dth = pmy_pack->pmesh->dt*rkg_dtfac;
   tau = dth/dtp;
   alpha = 0.5;
@@ -108,6 +116,71 @@ TaskStatus Resistivity::TotStage(Driver *pdrive, int stage) {
   bjm1 = 1.0/3.0;
   w1 = (3.0+2.0*alpha)/((s+2.0*alpha+1.0)*(s-1.0));
   return TaskStatus::complete;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real Resistivity::DtDiffNow
+//! \brief Mesh::dt_diff of the state (B, eta) a super-step starts from. The one of
+//! Mesh::NewTimeStep is older: eta was refreshed before the last RK stages and the
+//! radiation, and a closing half starts a whole step later. Too large a dt_diff gives too
+//! few super-stages, and the super-step is then unstable.
+
+Real Resistivity::DtDiffNow() {
+  Mesh *pm = pmy_pack->pmesh;
+  NewTimeStepGeneralResist(pmy_pack->pmhd->w0, pmy_pack->pmhd->peos->eos_data);
+  pm->dt_diff = rkg_dt_fe ? dtnew : pm->cfl_no*dtnew;
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &(pm->dt_diff), 1, MPI_ATHENA_REAL, MPI_MIN,
+                MPI_COMM_WORLD);
+#endif
+  return pm->dt_diff;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void Resistivity::StepHeat
+//! \brief <rad_vet>: the super-steps' heat for the radiation solves inside the step.
+//! Each solve has the heat of its own time, or gas and light would be out of balance at
+//! the step's end, first order in dt in opaque gas.  Of the opening half's heat h the
+//! first solve, at t^n + g dt (imex_sdirk2.hpp), has 2 g h; the last solve has all of it
+//! and the closing half's, which runs only after it, in advance at the rate of the
+//! super-step before the stages.  The closing half pays the advance back: what is left is
+//! O(dt^2), the total energy is exact.
+//!   HEAT_MARK (before the opening half): the gas's internal energy
+//!   HEAT_HOLD (after it): its heat rkg_heat; (1 - 2 g) h and the last step's advance out
+//!   HEAT_LEND (after the last RK stage): the held part and this step's advance into u0
+//!   HEAT_OWE  (closing half carried into the next step, fused): keep the advance
+//!   HEAT_PAY  (before a closing half of its own): the advance out of u0
+//! A super-step changes no density, no momentum: the change of eint is its heat.
+//! (The shares are those of solves at t^n + g dt and t^{n+1}; also in Time2GasTime.)
+
+void Resistivity::StepHeat(const StepHeatTask what) {
+  auto u = pmy_pack->pmhd->u0;
+  auto w = pmy_pack->pmhd->w0;
+  if (rkg_heat.extent_int(0) != w.extent_int(0)) {
+    Kokkos::realloc(rkg_heat, w.extent(0), w.extent(2), w.extent(3), w.extent(4));
+    Kokkos::realloc(rkg_owed, w.extent(0), w.extent(2), w.extent(3), w.extent(4));
+  }
+  auto q = rkg_heat, p = rkg_owed;
+  if (what == HEAT_HOLD) rkg_adv = 0.5/rkg_dtfac;   // (dt/2 over its length)
+  const Real f = 1.0 - 2.0*imex_sdirk2::Gamma(), r = rkg_adv;
+  par_for("rkg_stepheat", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1,
+          0, q.extent_int(1)-1, 0, q.extent_int(2)-1, 0, q.extent_int(3)-1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    Real &h = q(m,k,j,i), &o = p(m,k,j,i);
+    if (what == HEAT_MARK) {
+      h = w(m,IEN,k,j,i);
+    } else if (what == HEAT_HOLD) {
+      h = w(m,IEN,k,j,i) - h;
+      u(m,IEN,k,j,i) -= o + f*(h - o);
+    } else if (what == HEAT_LEND) {
+      u(m,IEN,k,j,i) += f*(h - o) + r*h;
+    } else if (what == HEAT_OWE) {
+      o = r*h;
+    } else {
+      u(m,IEN,k,j,i) -= r*h;
+      o = 0.0;
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -272,10 +345,9 @@ TaskStatus Resistivity::CopyCons(Driver *pdrive, int stage) {
 
 //----------------------------------------------------------------------------------------
 //! \fn Resistivity::ConToPrimRKG / NewTimeStepRKG
-//! \brief Without rkg_lean: MHD::ConToPrim and MHD::NewTimeStep (the latter fires at
-//! super-stage nexp_stages, since it gates on that number). With rkg_lean: the
-//! intermediate super-stages rebuild only the cell-centred field; the last one runs the
-//! full inversion and then the timestep, on the final state.
+//! \brief MHD::ConToPrim, and at the last super-stage MHD::NewTimeStep, on the final
+//! state. With rkg_lean the intermediate super-stages rebuild only the cell-centred
+//! field.
 
 TaskStatus Resistivity::ConToPrimRKG(Driver *pdrive, int stage) {
   if (rkg_lean && stage < s) {
@@ -284,8 +356,8 @@ TaskStatus Resistivity::ConToPrimRKG(Driver *pdrive, int stage) {
     int n1m1 = indcs.nx1 + 2*ng - 1;
     int n2m1 = (indcs.nx2 > 1)? (indcs.nx2 + 2*ng - 1) : 0;
     int n3m1 = (indcs.nx3 > 1)? (indcs.nx3 + 2*ng - 1) : 0;
-    pmy_pack->pcoord->GnomonicCellCenteredB(pmy_pack->pmhd->b0, pmy_pack->pmhd->bcc0,
-                                            0, n1m1, 0, n2m1, 0, n3m1);
+    pmy_pack->pcoord->CellCenteredB(pmy_pack->pmhd->b0, pmy_pack->pmhd->bcc0,
+                                    0, n1m1, 0, n2m1, 0, n3m1);
     return TaskStatus::complete;
   }
   // the ConToPrim of an intermediate super-stage (floors, fallbacks) changes u0(IEN)
@@ -296,6 +368,10 @@ TaskStatus Resistivity::ConToPrimRKG(Driver *pdrive, int stage) {
   auto *pmhd = pmy_pack->pmhd;
   pmhd->c2p_wt_rkg = 1.0;
   const TaskStatus st = pmhd->ConToPrim(pdrive, stage);
+  if (stage == s && rkg_half != 2 && pmy_pack->pradvet != nullptr) {
+    StepHeat(HEAT_HOLD);
+    (void) pmhd->ConToPrim(pdrive, stage);
+  }
   pmhd->c2p_wt_rkg = -1.0;
   if (!rkg_lean && stage < s) {
     auto u0_ = pmhd->u0;
@@ -321,8 +397,7 @@ TaskStatus Resistivity::ConToPrimRKG(Driver *pdrive, int stage) {
 }
 
 TaskStatus Resistivity::NewTimeStepRKG(Driver *pdrive, int stage) {
-  if (!rkg_lean) return pmy_pack->pmhd->NewTimeStep(pdrive, stage);
-  if (stage < s) return TaskStatus::complete;
+  if (stage < s) return TaskStatus::complete;   // (an intermediate state sets no dt)
   return pmy_pack->pmhd->NewTimeStep(pdrive, pdrive->nexp_stages);
 }
 

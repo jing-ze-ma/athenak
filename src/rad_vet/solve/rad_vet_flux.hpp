@@ -112,38 +112,50 @@ Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
     return p;
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
-  // diffusion limit's d(D E)/dl = -chi phi/c)
+  // diffusion limit's d(D E)/dl = -chi phi_0/c, phi_0 = phi - v (1 + n.D.n) E in the
+  // frame of the gas that crosses the face at v (FaceSlip: 0 at a closed wall))
   // (cs: the normal's component c, S_c/A)
   const Real nc = x.cub ? sv[c]/af : (dir == c);
   const bool opn = IsOpenFace(x, m, 2*dir + s);
   if (!opn) {
     // (a reflecting wall: its normal stress only, D's shear odd across it, so the wall
     // puts no torque on the radiation: n.D.n E n)
-    if (FaceBc(x, m, 2*dir + s) == VET_IBC_REFLECT) {
+    auto dnn = [&]() {   // (n.D.n)
+      if (!x.cub) return x.cs(m,CLN_D11+dir,k,j,i);
       Real dn = 0.0;
-      for (int a = 0; a < 3 && x.cub; ++a) {
+      for (int a = 0; a < 3; ++a) {
         for (int b = 0; b < 3; ++b) {
           dn += sv[a]*sv[b]*x.cs(m,CLN_D11+((a == b) ? a : 2 + a + b),k,j,i)/(sa*sa);
         }
       }
-      return nc*(x.cub ? dn : x.cs(m,CLN_D11+dir,k,j,i))*ec(0);
-    }
+      return dn;
+    };
+    if (FaceBc(x, m, 2*dir + s) == VET_IBC_REFLECT) return nc*dnn()*ec(0);
     // (no ray cut, icd: D = I/3 at the inner x1 face, as below a cut: no torque)
     const Real d0 = (x.icd && dir == 0 && s == 0) ? nc/3.0 : dd(0);
-    if (nc == 0.0 || (!opn && FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX)) {
+    if (x.loc && FaceBc(x, m, 2*dir + s) == VET_IBC_FLUX) {
+      const EndLight l(x, dir, m, kf, jf, iff, s);
+      return d0*(l.b*ec(0) + (s ? -1.0 : 1.0)*l.t/x.c*FaceSource(x, dir, m, kf, jf, iff));
+    }
+    if (nc == 0.0 || FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX) {
       return d0*ec(0);
     }
     Real wl, wr, tg[4], hw[2];
     HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg, hw);
+    const Real va = (x.feedback && x.slp) ? x.slip(m,dir,kf,jf,iff)*(1.0 + dnn()) : 0.0;
     return d0*ec(0) + (s ? -1.0 : 1.0)*nc*hw[1-s]*x.op(m,VET_OP_T,k,j,i)/x.c*
-           (opn ? FaceFlux(x, e, dir, m, kf, jf, iff, true)
-                : FaceSource(x, dir, m, kf, jf, iff));
+           (FaceSource(x, dir, m, kf, jf, iff) - va*ec(0));
   }
   const bool bm = x.use_beam && dir == 0 && s == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
   // (a bath: the set's own incoming half, nc/6 and the odd part, as the outgoing k+-)
   const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :
       nc*x.ebath[2*dir+s]/6.0 + (s ? -1.0 : 1.0)*x.hin(m,k,j,1+c+4*s)*
       (x.cub ? sa/af : 1.0)*x.ebath[2*dir+s];
+  if (x.loc) {
+    const EndLight l(x, dir, m, kf, jf, iff, s);
+    const Real q = bm ? 0.0 : fabs(x.hin(m,k,j,4*s))*x.ebath[2*dir+s];
+    return (s ? kp(0) : km(0))*(l.so*ec(0) + l.eq*q) + pin;
+  }
   return (s ? kp(0) : km(0))*ec(0) + pin;
 }
 

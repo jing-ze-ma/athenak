@@ -24,15 +24,6 @@
 namespace mhd {
 // EmfSmoothW: mhd/emf_smooth.hpp ( shared with MHD::CsVertexEmf3)
 
-//! \brief the GS07 upwind choice with smooth weights: a is the choice for
-//! fd >= 0 (its reference EMF in cell A), b the one for fd < 0 (cell B); rA, rB = rho*e
-//! (rho*c_iso^2 isothermal) of those two cells.
-KOKKOS_INLINE_FUNCTION
-Real EmfPick(const Real fd, const Real eps, const Real ra, const Real rb,
-             const Real a, const Real b) {
-  return b + EmfSmoothW(fd, eps, 0.5*(ra + rb))*(a - b);
-}
-
 //----------------------------------------------------------------------------------------
 //! <mhd>/emf_scheme = uct | uct_hlld (, ): the UCT corner EMF of
 //! Mignone & Del Zanna 2021 (JCP 424, 109748, "MD21", eq. 35 with eq. 36 face averages),
@@ -131,7 +122,8 @@ Real UctE3(const UctCorner &d, const int m, const int k, const int j, const int 
 }
 
 // E1 (x1 edge at x2 face j, x3 face k): p = x2, q = x3; / sin(xi,eta) at the corner
-// templated on CELL-index maps K(kk), J(jj) applied to every array read
+// templated on maps K(kk), J(jj) of the CELL indices of every array read; the index of
+// a face family normal to its own direction (j of x2 faces, k of x3 faces) is not mapped
 // (identity: UctE1). MHD::CornerE passes the seam MIRROR at the seam radial
 // edges within ng-1 of a cube vertex under <mesh>/cs_vertex_3cell, so the ghost row /
 // column (whose stencils reach the corner block) is replaced by the own one.
@@ -148,17 +140,17 @@ template <class MK, class MJ>
 KOKKOS_INLINE_FUNCTION
 Real UctE1T(const UctCorner &d, const int m, const int k, const int j, const int i,
             const MK &K, const MJ &J) {
-  const Real aw = 0.5*(d.u2(m,0,K(k-1),J(j),i) + d.u2(m,0,K(k),J(j),i));
-  const Real dw = 0.5*(d.u2(m,1,K(k-1),J(j),i) + d.u2(m,1,K(k),J(j),i));
-  const Real de = 0.5*(d.u2(m,2,K(k-1),J(j),i) + d.u2(m,2,K(k),J(j),i));
-  const Real as = 0.5*(d.u3(m,0,K(k),J(j-1),i) + d.u3(m,0,K(k),J(j),i));
-  const Real ds = 0.5*(d.u3(m,1,K(k),J(j-1),i) + d.u3(m,1,K(k),J(j),i));
-  const Real dn = 0.5*(d.u3(m,2,K(k),J(j-1),i) + d.u3(m,2,K(k),J(j),i));
+  const Real aw = 0.5*(d.u2(m,0,K(k-1),j,i) + d.u2(m,0,K(k),j,i));
+  const Real dw = 0.5*(d.u2(m,1,K(k-1),j,i) + d.u2(m,1,K(k),j,i));
+  const Real de = 0.5*(d.u2(m,2,K(k-1),j,i) + d.u2(m,2,K(k),j,i));
+  const Real as = 0.5*(d.u3(m,0,k,J(j-1),i) + d.u3(m,0,k,J(j),i));
+  const Real ds = 0.5*(d.u3(m,1,k,J(j-1),i) + d.u3(m,1,k,J(j),i));
+  const Real dn = 0.5*(d.u3(m,2,k,J(j-1),i) + d.u3(m,2,k,J(j),i));
   // v.n_2 of the x3 faces along x2
-  Real fw = d.u3(m,5,K(k),J(j-1),i), fe = d.u3(m,5,K(k),J(j),i);
+  Real fw = d.u3(m,5,k,J(j-1),i), fe = d.u3(m,5,k,J(j),i);
   if (d.cs) {
-    fw = d.se(m,K(k),J(j-1))*fw - d.ce(m,K(k),J(j-1))*d.u3(m,3,K(k),J(j-1),i);
-    fe = d.se(m,K(k),J(j))*fe - d.ce(m,K(k),J(j))*d.u3(m,3,K(k),J(j),i);
+    fw = d.se(m,k,J(j-1))*fw - d.ce(m,k,J(j-1))*d.u3(m,3,k,J(j-1),i);
+    fe = d.se(m,k,J(j))*fe - d.ce(m,k,J(j))*d.u3(m,3,k,J(j),i);
   }
   const Real vpw = fw + 0.5*(
     UctHalf(UctVnXi(d,m,K(k-1),J(j-2),i), UctVnXi(d,m,K(k-1),J(j-1),i),
@@ -171,10 +163,10 @@ Real UctE1T(const UctCorner &d, const int m, const int k, const int j, const int
     UctHalf(UctVnXi(d,m,K(k),J(j-1),i), UctVnXi(d,m,K(k),J(j),i),
             UctVnXi(d,m,K(k),J(j+1),i), false));
   // v.n_3 of the x2 faces along x3
-  Real fs = d.u2(m,4,K(k-1),J(j),i), fn = d.u2(m,4,K(k),J(j),i);
+  Real fs = d.u2(m,4,K(k-1),j,i), fn = d.u2(m,4,K(k),j,i);
   if (d.cs) {
-    fs = d.sx(m,K(k-1),J(j))*fs - d.cx(m,K(k-1),J(j))*d.u2(m,3,K(k-1),J(j),i);
-    fn = d.sx(m,K(k),J(j))*fn - d.cx(m,K(k),J(j))*d.u2(m,3,K(k),J(j),i);
+    fs = d.sx(m,K(k-1),j)*fs - d.cx(m,K(k-1),j)*d.u2(m,3,K(k-1),j,i);
+    fn = d.sx(m,K(k),j)*fn - d.cx(m,K(k),j)*d.u2(m,3,K(k),j,i);
   }
   const Real vqs = fs + 0.5*(
     UctHalf(UctVnEta(d,m,K(k-2),J(j-1),i), UctVnEta(d,m,K(k-1),J(j-1),i),
@@ -187,10 +179,10 @@ Real UctE1T(const UctCorner &d, const int m, const int k, const int j, const int
     UctHalf(UctVnEta(d,m,K(k-1),J(j),i), UctVnEta(d,m,K(k),J(j),i),
             UctVnEta(d,m,K(k+1),J(j),i), false));
   Real dum, bqw, bqe, bps, bpn;
-  PLM(d.b3(m,K(k),J(j-2),i), d.b3(m,K(k),J(j-1),i), d.b3(m,K(k),J(j),i), bqw, dum);
-  PLM(d.b3(m,K(k),J(j-1),i), d.b3(m,K(k),J(j),i), d.b3(m,K(k),J(j+1),i), dum, bqe);
-  PLM(d.b2(m,K(k-2),J(j),i), d.b2(m,K(k-1),J(j),i), d.b2(m,K(k),J(j),i), bps, dum);
-  PLM(d.b2(m,K(k-1),J(j),i), d.b2(m,K(k),J(j),i), d.b2(m,K(k+1),J(j),i), dum, bpn);
+  PLM(d.b3(m,k,J(j-2),i), d.b3(m,k,J(j-1),i), d.b3(m,k,J(j),i), bqw, dum);
+  PLM(d.b3(m,k,J(j-1),i), d.b3(m,k,J(j),i), d.b3(m,k,J(j+1),i), dum, bqe);
+  PLM(d.b2(m,K(k-2),j,i), d.b2(m,K(k-1),j,i), d.b2(m,K(k),j,i), bps, dum);
+  PLM(d.b2(m,K(k-1),j,i), d.b2(m,K(k),j,i), d.b2(m,K(k+1),j,i), dum, bpn);
   const Real e = UctEdge(aw, dw, de, vpw, vpe, bqw, bqe, as, ds, dn, vqs, vqn, bps, bpn);
   if (!d.cs) return e;
   // sin of the xi-eta angle at the corner (xi_{j-1/2}, eta_{k-1/2}), as Coordinates
@@ -260,7 +252,7 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
   auto &use_cubed_sphere = pmy_pack->pmesh->use_cubed_sphere;
   const bool use_bs = use_bs_emf;
   const Real emf_sm_ = emf_smooth;   // < 0 = off (GS07 sign switch)
-  // rho*e of a cell for EmfSmoothW (isothermal: rho*c_iso^2); unused when emf_sm_ < 0
+  // rho*e of a cell for EmfSmoothW (isothermal: rho*c_iso^2)
   const bool emf_has_e_ = (nmhd == 5);
   const Real emf_cs2_ = (emf_has_e_ ? 0.0 : SQR(peos->eos_data.iso_cs));
   // A REFLECTING radial wall (spherical polar or cubed sphere): the x1 mass flux there
@@ -461,53 +453,29 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
         return;
       }
 
-      Real e3_l2, e3_r2, e3_l1, e3_r1;
+      auto re = [&](const int jj, const int ii) {   // rho*e of a cell (EmfSmoothW)
+        return w0_(m,IDN,ks,jj,ii)*(emf_has_e_ ? fabs(w0_(m,IEN,ks,jj,ii)) : emf_cs2_);
+      };
+      Real e3_l2, e3_r2;
       if (wall1) {  // reflecting radial wall: no upwind side, see above
         e3_l2 = 0.5*((e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j-1,i-1)) +
               (e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j-1,i  )));
-      } else if (flx1(m,IDN,ks,j-1,i) >= 0.0) {
-        e3_l2 = e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j-1,i-1);
-      } else {
-        e3_l2 = e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j-1,i  );
-      }
-      if (wall1) {  // reflecting radial wall: no upwind side, see above
         e3_r2 = 0.5*((e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j  ,i-1)) +
               (e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j  ,i  )));
-      } else if (flx1(m,IDN,ks,j,i) >= 0.0) {
-        e3_r2 = e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j  ,i-1);
       } else {
-        e3_r2 = e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j  ,i  );
+        e3_l2 = EmfPick(flx1(m,IDN,ks,j-1,i), emf_sm_, re(j-1,i-1), re(j-1,i),
+                        e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j-1,i-1),
+                        e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j-1,i  ));
+        e3_r2 = EmfPick(flx1(m,IDN,ks,j,i), emf_sm_, re(j,i-1), re(j,i),
+                        e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j  ,i-1),
+                        e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j  ,i  ));
       }
-      if (flx2(m,IDN,ks,j,il_) >= 0.0) {
-        e3_l1 = e3x1_(m,ks,j-1,i) - e3cc_(m,ks,j-1,i-1);
-      } else {
-        e3_l1 = e3x1_(m,ks,j  ,i) - e3cc_(m,ks,j  ,i-1);
-      }
-      if (flx2(m,IDN,ks,j,ir_) >= 0.0) {
-        e3_r1 = e3x1_(m,ks,j-1,i) - e3cc_(m,ks,j-1,i  );
-      } else {
-        e3_r1 = e3x1_(m,ks,j  ,i) - e3cc_(m,ks,j  ,i  );
-      }
-      if (emf_sm_ >= 0.0) {
-        // <mhd>/emf_smooth: smooth GS07 upwind weights (see EmfSmoothW)
-        auto re = [&](const int jj, const int ii) {
-          return w0_(m,IDN,ks,jj,ii)*(emf_has_e_ ? fabs(w0_(m,IEN,ks,jj,ii)) : emf_cs2_);
-        };
-        if (!wall1) {
-          e3_l2 = EmfPick(flx1(m,IDN,ks,j-1,i), emf_sm_, re(j-1,i-1), re(j-1,i),
-                          e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j-1,i-1),
-                          e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j-1,i  ));
-          e3_r2 = EmfPick(flx1(m,IDN,ks,j,i), emf_sm_, re(j,i-1), re(j,i),
-                          e3x2_(m,ks,j,i-1) - e3cc_(m,ks,j  ,i-1),
-                          e3x2_(m,ks,j,i  ) - e3cc_(m,ks,j  ,i  ));
-        }
-        e3_l1 = EmfPick(flx2(m,IDN,ks,j,il_), emf_sm_, re(j-1,i-1), re(j,i-1),
-                        e3x1_(m,ks,j-1,i) - e3cc_(m,ks,j-1,i-1),
-                        e3x1_(m,ks,j  ,i) - e3cc_(m,ks,j  ,i-1));
-        e3_r1 = EmfPick(flx2(m,IDN,ks,j,ir_), emf_sm_, re(j-1,i), re(j,i),
-                        e3x1_(m,ks,j-1,i) - e3cc_(m,ks,j-1,i  ),
-                        e3x1_(m,ks,j  ,i) - e3cc_(m,ks,j  ,i  ));
-      }
+      const Real e3_l1 = EmfPick(flx2(m,IDN,ks,j,il_), emf_sm_, re(j-1,i-1), re(j,i-1),
+                                 e3x1_(m,ks,j-1,i) - e3cc_(m,ks,j-1,i-1),
+                                 e3x1_(m,ks,j  ,i) - e3cc_(m,ks,j  ,i-1));
+      const Real e3_r1 = EmfPick(flx2(m,IDN,ks,j,ir_), emf_sm_, re(j-1,i), re(j,i),
+                                 e3x1_(m,ks,j-1,i) - e3cc_(m,ks,j-1,i  ),
+                                 e3x1_(m,ks,j  ,i) - e3cc_(m,ks,j  ,i  ));
       e3(m,ks,j,i) = 0.25*(e3_l1 + e3_r1 + e3_l2 + e3_r2 +
              e3x2_(m,ks,j,i-1) + e3x2_(m,ks,j,i) + e3x1_(m,ks,j-1,i) + e3x1_(m,ks,j,i));
     });
@@ -711,7 +679,7 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
 
     par_for("emf3", DevExeSpace(), 0, nmb1, ks, ke+1, js, je+1, is, ie+1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      // emf_smooth: rho*e of a cell (EmfSmoothW); unused when emf_sm_ < 0
+      // emf_smooth: rho*e of a cell (EmfSmoothW)
       auto re3 = [&](const int kk, const int jj, const int ii) {
         return w0_(m,IDN,kk,jj,ii)*(emf_has_e_ ? fabs(w0_(m,IEN,kk,jj,ii)) : emf_cs2_);
       };
@@ -821,42 +789,18 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
       }
       // integrate E1 to corner using SG07
       Real e1_l3, e1_r3, e1_l2, e1_r2;
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e1_l3 = EmfPick(flx2(m,IDN,k-1,j,i), emf_sm_, re3(k-1,j-1,i), re3(k-1,j  ,i),
-                        e1x3_(m,k,j-1,i) - e1cc_(m,k-1,j-1,i),
-                        e1x3_(m,k,j  ,i) - e1cc_(m,k-1,j  ,i));
-      } else if (flx2(m,IDN,k-1,j,i) >= 0.0) {
-        e1_l3 = e1x3_(m,k,j-1,i) - e1cc_(m,k-1,j-1,i);
-      } else {
-        e1_l3 = e1x3_(m,k,j  ,i) - e1cc_(m,k-1,j  ,i);
-      }
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e1_r3 = EmfPick(flx2(m,IDN,k,j,i), emf_sm_, re3(k  ,j-1,i), re3(k  ,j  ,i),
-                        e1x3_(m,k,j-1,i) - e1cc_(m,k  ,j-1,i),
-                        e1x3_(m,k,j  ,i) - e1cc_(m,k  ,j  ,i));
-      } else if (flx2(m,IDN,k,j,i) >= 0.0) {
-        e1_r3 = e1x3_(m,k,j-1,i) - e1cc_(m,k  ,j-1,i);
-      } else {
-        e1_r3 = e1x3_(m,k,j  ,i) - e1cc_(m,k  ,j  ,i);
-      }
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e1_l2 = EmfPick(flx3(m,IDN,k,j-1,i), emf_sm_, re3(k-1,j-1,i), re3(k  ,j-1,i),
-                        e1x2_(m,k-1,j,i) - e1cc_(m,k-1,j-1,i),
-                        e1x2_(m,k  ,j,i) - e1cc_(m,k  ,j-1,i));
-      } else if (flx3(m,IDN,k,j-1,i) >= 0.0) {
-        e1_l2 = e1x2_(m,k-1,j,i) - e1cc_(m,k-1,j-1,i);
-      } else {
-        e1_l2 = e1x2_(m,k  ,j,i) - e1cc_(m,k  ,j-1,i);
-      }
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e1_r2 = EmfPick(flx3(m,IDN,k,j,i), emf_sm_, re3(k-1,j  ,i), re3(k  ,j  ,i),
-                        e1x2_(m,k-1,j,i) - e1cc_(m,k-1,j  ,i),
-                        e1x2_(m,k  ,j,i) - e1cc_(m,k  ,j  ,i));
-      } else if (flx3(m,IDN,k,j,i) >= 0.0) {
-        e1_r2 = e1x2_(m,k-1,j,i) - e1cc_(m,k-1,j  ,i);
-      } else {
-        e1_r2 = e1x2_(m,k  ,j,i) - e1cc_(m,k  ,j  ,i);
-      }
+      e1_l3 = EmfPick(flx2(m,IDN,k-1,j,i), emf_sm_, re3(k-1,j-1,i), re3(k-1,j  ,i),
+                      e1x3_(m,k,j-1,i) - e1cc_(m,k-1,j-1,i),
+                      e1x3_(m,k,j  ,i) - e1cc_(m,k-1,j  ,i));
+      e1_r3 = EmfPick(flx2(m,IDN,k,j,i), emf_sm_, re3(k  ,j-1,i), re3(k  ,j  ,i),
+                      e1x3_(m,k,j-1,i) - e1cc_(m,k  ,j-1,i),
+                      e1x3_(m,k,j  ,i) - e1cc_(m,k  ,j  ,i));
+      e1_l2 = EmfPick(flx3(m,IDN,k,j-1,i), emf_sm_, re3(k-1,j-1,i), re3(k  ,j-1,i),
+                      e1x2_(m,k-1,j,i) - e1cc_(m,k-1,j-1,i),
+                      e1x2_(m,k  ,j,i) - e1cc_(m,k  ,j-1,i));
+      e1_r2 = EmfPick(flx3(m,IDN,k,j,i), emf_sm_, re3(k-1,j  ,i), re3(k  ,j  ,i),
+                      e1x2_(m,k-1,j,i) - e1cc_(m,k-1,j  ,i),
+                      e1x2_(m,k  ,j,i) - e1cc_(m,k  ,j  ,i));
       e1(m,k,j,i) = 0.25*(e1_l3 + e1_r3 + e1_l2 + e1_r2 +
                 e1x2_(m,k-1,j,i) + e1x2_(m,k,j,i) + e1x3_(m,k,j-1,i) + e1x3_(m,k,j,i));
 
@@ -865,45 +809,25 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
       if (wall1) {  // reflecting radial wall: no upwind side, see above
         e2_l3 = 0.5*((e2x3_(m,k,j,i-1) - e2cc_(m,k-1,j,i-1)) +
               (e2x3_(m,k,j,i  ) - e2cc_(m,k-1,j,i  )));
-      } else if (emf_sm_ >= 0.0) {  // emf_smooth
+      } else {
         e2_l3 = EmfPick(flx1(m,IDN,k-1,j,i), emf_sm_, re3(k-1,j,i-1), re3(k-1,j,i  ),
                         e2x3_(m,k,j,i-1) - e2cc_(m,k-1,j,i-1),
                         e2x3_(m,k,j,i  ) - e2cc_(m,k-1,j,i  ));
-      } else if (flx1(m,IDN,k-1,j,i) >= 0.0) {
-        e2_l3 = e2x3_(m,k,j,i-1) - e2cc_(m,k-1,j,i-1);
-      } else {
-        e2_l3 = e2x3_(m,k,j,i  ) - e2cc_(m,k-1,j,i  );
       }
       if (wall1) {  // reflecting radial wall: no upwind side, see above
         e2_r3 = 0.5*((e2x3_(m,k,j,i-1) - e2cc_(m,k  ,j,i-1)) +
               (e2x3_(m,k,j,i  ) - e2cc_(m,k  ,j,i  )));
-      } else if (emf_sm_ >= 0.0) {  // emf_smooth
+      } else {
         e2_r3 = EmfPick(flx1(m,IDN,k,j,i), emf_sm_, re3(k  ,j,i-1), re3(k  ,j,i  ),
                         e2x3_(m,k,j,i-1) - e2cc_(m,k  ,j,i-1),
                         e2x3_(m,k,j,i  ) - e2cc_(m,k  ,j,i  ));
-      } else if (flx1(m,IDN,k,j,i) >= 0.0) {
-        e2_r3 = e2x3_(m,k,j,i-1) - e2cc_(m,k  ,j,i-1);
-      } else {
-        e2_r3 = e2x3_(m,k,j,i  ) - e2cc_(m,k  ,j,i  );
       }
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e2_l1 = EmfPick(flx3(m,IDN,k,j,il_), emf_sm_, re3(k-1,j,i-1), re3(k  ,j,i-1),
-                        e2x1_(m,k-1,j,i) - e2cc_(m,k-1,j,i-1),
-                        e2x1_(m,k  ,j,i) - e2cc_(m,k  ,j,i-1));
-      } else if (flx3(m,IDN,k,j,il_) >= 0.0) {
-        e2_l1 = e2x1_(m,k-1,j,i) - e2cc_(m,k-1,j,i-1);
-      } else {
-        e2_l1 = e2x1_(m,k  ,j,i) - e2cc_(m,k  ,j,i-1);
-      }
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e2_r1 = EmfPick(flx3(m,IDN,k,j,ir_), emf_sm_, re3(k-1,j,i  ), re3(k  ,j,i  ),
-                        e2x1_(m,k-1,j,i) - e2cc_(m,k-1,j,i  ),
-                        e2x1_(m,k  ,j,i) - e2cc_(m,k  ,j,i  ));
-      } else if (flx3(m,IDN,k,j,ir_) >= 0.0) {
-        e2_r1 = e2x1_(m,k-1,j,i) - e2cc_(m,k-1,j,i  );
-      } else {
-        e2_r1 = e2x1_(m,k  ,j,i) - e2cc_(m,k  ,j,i  );
-      }
+      e2_l1 = EmfPick(flx3(m,IDN,k,j,il_), emf_sm_, re3(k-1,j,i-1), re3(k  ,j,i-1),
+                      e2x1_(m,k-1,j,i) - e2cc_(m,k-1,j,i-1),
+                      e2x1_(m,k  ,j,i) - e2cc_(m,k  ,j,i-1));
+      e2_r1 = EmfPick(flx3(m,IDN,k,j,ir_), emf_sm_, re3(k-1,j,i  ), re3(k  ,j,i  ),
+                      e2x1_(m,k-1,j,i) - e2cc_(m,k-1,j,i  ),
+                      e2x1_(m,k  ,j,i) - e2cc_(m,k  ,j,i  ));
       e2(m,k,j,i) = 0.25*(e2_l3 + e2_r3 + e2_l1 + e2_r1 +
                 e2x3_(m,k,j,i-1) + e2x3_(m,k,j,i) + e2x1_(m,k-1,j,i) + e2x1_(m,k,j,i));
 
@@ -914,45 +838,25 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
       if (wall1) {  // reflecting radial wall: no upwind side, see above
         e3_l2 = 0.5*((e3x2_(m,k,j,i-1) - e3cc_(m,k,j-1,i-1)) +
               (e3x2_(m,k,j,i  ) - e3cc_(m,k,j-1,i  )));
-      } else if (emf_sm_ >= 0.0) {  // emf_smooth
+      } else {
         e3_l2 = EmfPick(flx1(m,IDN,k,j-1,i), emf_sm_, re3(k,j-1,i-1), re3(k,j-1,i  ),
                         e3x2_(m,k,j,i-1) - e3cc_(m,k,j-1,i-1),
                         e3x2_(m,k,j,i  ) - e3cc_(m,k,j-1,i  ));
-      } else if (flx1(m,IDN,k,j-1,i) >= 0.0) {
-        e3_l2 = e3x2_(m,k,j,i-1) - e3cc_(m,k,j-1,i-1);
-      } else {
-        e3_l2 = e3x2_(m,k,j,i  ) - e3cc_(m,k,j-1,i  );
       }
       if (wall1) {  // reflecting radial wall: no upwind side, see above
         e3_r2 = 0.5*((e3x2_(m,k,j,i-1) - e3cc_(m,k,j  ,i-1)) +
               (e3x2_(m,k,j,i  ) - e3cc_(m,k,j  ,i  )));
-      } else if (emf_sm_ >= 0.0) {  // emf_smooth
+      } else {
         e3_r2 = EmfPick(flx1(m,IDN,k,j,i), emf_sm_, re3(k,j  ,i-1), re3(k,j  ,i  ),
                         e3x2_(m,k,j,i-1) - e3cc_(m,k,j  ,i-1),
                         e3x2_(m,k,j,i  ) - e3cc_(m,k,j  ,i  ));
-      } else if (flx1(m,IDN,k,j,i) >= 0.0) {
-        e3_r2 = e3x2_(m,k,j,i-1) - e3cc_(m,k,j  ,i-1);
-      } else {
-        e3_r2 = e3x2_(m,k,j,i  ) - e3cc_(m,k,j  ,i  );
       }
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e3_l1 = EmfPick(flx2(m,IDN,k,j,il_), emf_sm_, re3(k,j-1,i-1), re3(k,j  ,i-1),
-                        e3x1_(m,k,j-1,i) - e3cc_(m,k,j-1,i-1),
-                        e3x1_(m,k,j  ,i) - e3cc_(m,k,j  ,i-1));
-      } else if (flx2(m,IDN,k,j,il_) >= 0.0) {
-        e3_l1 = e3x1_(m,k,j-1,i) - e3cc_(m,k,j-1,i-1);
-      } else {
-        e3_l1 = e3x1_(m,k,j  ,i) - e3cc_(m,k,j  ,i-1);
-      }
-      if (emf_sm_ >= 0.0) {  // emf_smooth
-        e3_r1 = EmfPick(flx2(m,IDN,k,j,ir_), emf_sm_, re3(k,j-1,i  ), re3(k,j  ,i  ),
-                        e3x1_(m,k,j-1,i) - e3cc_(m,k,j-1,i  ),
-                        e3x1_(m,k,j  ,i) - e3cc_(m,k,j  ,i  ));
-      } else if (flx2(m,IDN,k,j,ir_) >= 0.0) {
-        e3_r1 = e3x1_(m,k,j-1,i) - e3cc_(m,k,j-1,i  );
-      } else {
-        e3_r1 = e3x1_(m,k,j  ,i) - e3cc_(m,k,j  ,i  );
-      }
+      e3_l1 = EmfPick(flx2(m,IDN,k,j,il_), emf_sm_, re3(k,j-1,i-1), re3(k,j  ,i-1),
+                      e3x1_(m,k,j-1,i) - e3cc_(m,k,j-1,i-1),
+                      e3x1_(m,k,j  ,i) - e3cc_(m,k,j  ,i-1));
+      e3_r1 = EmfPick(flx2(m,IDN,k,j,ir_), emf_sm_, re3(k,j-1,i  ), re3(k,j  ,i  ),
+                      e3x1_(m,k,j-1,i) - e3cc_(m,k,j-1,i  ),
+                      e3x1_(m,k,j  ,i) - e3cc_(m,k,j  ,i  ));
       e3(m,k,j,i) = 0.25*(e3_l1 + e3_r1 + e3_l2 + e3_r2 +
                 e3x2_(m,k,j,i-1) + e3x2_(m,k,j,i) + e3x1_(m,k,j-1,i) + e3x1_(m,k,j,i));
     });

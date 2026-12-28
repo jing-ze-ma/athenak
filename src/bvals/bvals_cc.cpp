@@ -62,11 +62,28 @@ void MeshBoundaryValuesCC::SetVectorPairs(const int nvar,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn static int BvCcSplit
-//! \brief Number of teams each (block, buffer, variable) of the CC pack/unpack is split
-//! into over its (k,j) range (the object's cc_split).
-static int BvCcSplit(const int def) {
-  return std::max(def, 1);
+//! \fn static std::vector<int> BvCcWork
+//! \brief The teams of the CC pack/unpack, four numbers each: block, buffer, part, number
+//! of parts.  Only buffers with a neighbour; each is split over its (k,j) range into at
+//! most def parts (the object's cc_split), of 8 rows or more.
+template <typename Buf>
+static std::vector<int> BvCcWork(MeshBlockPack *pp, const Buf &buf, const bool skipd,
+                                 const int def) {
+  std::vector<int> w;
+  auto &ng = pp->pmb->nghbr;
+  for (int m = 0; m < pp->nmb_thispack; ++m) {
+    for (int n = 0; n < pp->pmb->nnghbr; ++n) {
+      const auto &h = ng.h_view(m,n);
+      if (h.gid < 0 || (skipd && IsX2X3DiagSlot(n))) {continue;}
+      const int lm = pp->pmb->mb_lev.h_view(m);
+      const auto &q = (h.lev < lm) ? buf[n].icoar[0] :
+                      ((h.lev == lm) ? buf[n].isame[0] : buf[n].ifine[0]);
+      const int nkj = (q.bje - q.bjs + 1)*(q.bke - q.bks + 1);
+      const int np = std::max(1, std::min(def, nkj/8));
+      for (int p = 0; p < np; ++p) {w.insert(w.end(), {m, n, p, np});}
+    }
+  }
+  return w;
 }
 //----------------------------------------------------------------------------------------
 //! \fn static int BvCcVl
@@ -153,11 +170,11 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
   const int wlo_ = iwl, whi_ = iwu;
   const int mbis_ = pmy_pack->pmesh->mb_indcs.is;
   const int mbie_ = pmy_pack->pmesh->mb_indcs.ie;
-  // Outer loop over (# of MeshBlocks)*(# of buffers)*(# of variables)
+  // Outer loop over (buffers that have a neighbour, in parts)*(# of variables)
   int nmnv = nmb*nnghbr*nvar;
   const int vmask_ = vmask;   // (BvVarOf, CUDA)
-  const int nsp_ = BvCcSplit(cc_split);
-  BvCcTeamPolicy policy = BvCcPolicy(nmnv*nsp_);
+  const auto wl_ = cc_work[0].Get(BvCcWork(pmy_pack, sendbuf, skipd_, cc_split));
+  BvCcTeamPolicy policy = BvCcPolicy(static_cast<int>(cc_work[0].h.size()/4)*nvar);
   Kokkos::TeamPolicy<> policy1(DevExeSpace(), nmnv, Kokkos::AUTO);   // (z4c kernel)
   // the seam/pole branch needs per-thread scratch; the body is compiled twice (with and
   // without it, selected at launch) so ordinary packs do not pay the scratch attach
@@ -409,16 +426,14 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
   int nvar = (vmask != 0) ? vlst_.n : a.extent_int(1);
   CheckNvar(nvar, "RecvAndUnpackCC");
 
-  // Outer loop over (# of MeshBlocks)*(# of buffers)*(# of variables)
-  const int nsp_ = BvCcSplit(cc_split);
-  BvCcTeamPolicy policy = BvCcPolicy((nmb*nnghbr*nvar)*nsp_);
+  // Outer loop over (buffers that have a neighbour, in parts)*(# of variables)
+  const auto wl_ = cc_work[1].Get(BvCcWork(pmy_pack, recvbuf, skipd_, cc_split));
+  BvCcTeamPolicy policy = BvCcPolicy(static_cast<int>(cc_work[1].h.size()/4)*nvar);
   Kokkos::TeamPolicy<> policy1(DevExeSpace(), (nmb*nnghbr*nvar), Kokkos::AUTO);   // (z4c)
   BvalsTeamFor("RecvBuff", policy, KOKKOS_LAMBDA(TeamMember_t tmember) {
-    const int lr_ = tmember.league_rank()/nsp_;
-    const int sp_ = tmember.league_rank() - lr_*nsp_;
-    const int m = (lr_)/(nnghbr*nvar);
-    const int n = (lr_ - m*(nnghbr*nvar))/nvar;
-    const int vl = (lr_ - m*(nnghbr*nvar) - n*nvar);
+    const int e_ = tmember.league_rank()/nvar;
+    const int vl = tmember.league_rank() - e_*nvar;
+    const int m = wl_(4*e_), n = wl_(4*e_+1), sp_ = wl_(4*e_+2), nsp_ = wl_(4*e_+3);
     const int v = BvVarOf(vmask, vl);
 
     // only unpack buffers when neighbor exists (cube vertex skipped -- see bvals.hpp)
@@ -466,6 +481,16 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
           il <= mbis_ && iu >= mbie_) {
         ilp = (il > wlo_) ? il : wlo_;
         iup = (iu < whi_) ? iu : whi_;
+      }
+
+      if (n < 8 && nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
+        // an x1 face, few cells deep: all its cells over all lanes of the team
+        Kokkos::parallel_for(Kokkos::TeamVectorRange(tmember, q0_*ni, q1_*ni),
+        [&](const int q) {
+          const int kj = q/ni, i = q - kj*ni, k = kj/nj, j = kj - k*nj;
+          a(m,v,k+kl,j+jl,i+il) = rbuf[n].vars(m, i + ni*(j + nj*(k + nk*vl)));
+        });
+        return;
       }
 
       // Middle loop over k,j

@@ -33,11 +33,15 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
   // (default with <rad_vet>: true)
   eos_data.dfloor_keep_velocity = pin->GetOrAddBoolean(bk,"dfloor_keep_velocity",
       bk.compare("hydro") == 0 && pin->DoesBlockExist("rad_vet"));
-  // dfloor_keep_velocity is implemented in the hydro inversions only
-  if (eos_data.dfloor_keep_velocity && bk.compare("hydro") != 0) {
+  // <mhd> shares the general EOS's inversion with <hydro> (general_hyd_floors.cpp); the
+  // ideal gas's own floors are the hydro's only
+  const bool gen_flr = bk.compare("hydro") == 0 ||
+      (bk.compare("mhd") == 0 && pin->DoesParameterExist(bk, "eos") &&
+       pin->GetString(bk, "eos").compare("general") == 0);
+  if (eos_data.dfloor_keep_velocity && !gen_flr) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
               << std::endl << "<" << bk << ">/dfloor_keep_velocity is implemented only "
-              << "for hydrodynamics" << std::endl;
+              << "for hydrodynamics and MHD with eos = general" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   // velocity ceiling (EOS_Data::vceil): Newtonian hydro and MHD only
@@ -296,23 +300,22 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
   eos_data.efloor_from_ekin = pin->GetOrAddBoolean(bk,"efloor_from_ekin",false);
   // floored states rebuilt from their temperature (EOS_Data::efloor_as_tfloor)
   eos_data.efloor_as_tfloor = pin->GetOrAddBoolean(bk,"efloor_as_tfloor",false);
-  // both are implemented in the hydro general-EOS inversion only (general_c2p_hyd.hpp)
-  if ((eos_data.efloor_from_ekin || eos_data.efloor_as_tfloor) &&
-      bk.compare("hydro") != 0) {
+  // both are implemented in the general-EOS inversion only (general_c2p_hyd.hpp)
+  if ((eos_data.efloor_from_ekin || eos_data.efloor_as_tfloor) && !gen_flr) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
               << std::endl << "<" << bk << ">/"
               << (eos_data.efloor_from_ekin ? "efloor_from_ekin" : "efloor_as_tfloor")
-              << " is implemented only for hydrodynamics (general_c2p_hyd.hpp)"
+              << " needs eos = general (general_c2p_hyd.hpp)"
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
   if ((pin->DoesBlockExist("rad_vet") && bk.compare("hydro") == 0) ||
       pin->DoesParameterExist(bk, "floor_from_ekin")) {
     eos_data.ekin_heat = pin->GetOrAddBoolean(bk, "floor_from_ekin", false);
-    if (eos_data.ekin_heat && (bk.compare("hydro") != 0 ||
+    if (eos_data.ekin_heat && (!gen_flr ||
                                pin->GetString(bk, "eos").compare("general") != 0)) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<" << bk << ">/floor_from_ekin: general-EOS hydro only"
+                << std::endl << "<" << bk << ">/floor_from_ekin: general EOS only"
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }

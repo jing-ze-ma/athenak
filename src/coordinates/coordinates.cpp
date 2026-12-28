@@ -1085,7 +1085,16 @@ void Coordinates::GnomonicEquiangleRaiseVelMHD(DvceArray5D<Real> &u0,
   const int ajs = aidx.js, aje = aidx.je;
   const int aks = aidx.ks, ake = aidx.ke;
 
-  int nceilv_ = 0;
+  const bool keepv_ = eos_data.dfloor_keep_velocity && eos_data.defer_cons_floors;
+  auto dflfv_ = pmy_pack->pmhd->dfl_fv;
+  // (floor_from_ekin's phi_hat, as in GnomonicEquiangleRaiseVel)
+  const bool fek_ = eos_data.ekin_heat;
+  auto &mbs_ = pmy_pack->pmb->mb_size;
+  auto pnl_ = pmy_pack->pmb->mb_panel.d_view;
+  const int js_ = aidx.js, ks_ = aidx.ks, nx2_ = aidx.nx2, nx3_ = aidx.nx3;
+
+  int nceilv_ = 0, ntset_ = 0;
+  Real efloor_de_ = 0.0, vceil_de_ = 0.0;
   Real fde_ = 0.0;   // floor ledger (EventCounters flr_de_v), as the hydro raise
   auto cvol_ = volume;
   const int nkji = (ku - kl + 1)*(ju - jl + 1)*(iu - il + 1);
@@ -1093,7 +1102,8 @@ void Coordinates::GnomonicEquiangleRaiseVelMHD(DvceArray5D<Real> &u0,
   const int ni = (iu - il + 1);
   Kokkos::parallel_reduce("cs_raisev_mhd",
   Kokkos::RangePolicy<>(DevExeSpace(), 0, (nmb1 + 1)*nkji),
-  KOKKOS_LAMBDA(const int &idx, int &sumv, Real &sfde) {
+  KOKKOS_LAMBDA(const int &idx, int &sumv, int &sumts, Real &sumde, Real &sumvde,
+                Real &sfde) {
     const int m = idx/nkji;
     const int k = (idx - m*nkji)/nji + kl;
     const int j = (idx - m*nkji - (k - kl)*nji)/ni + jl;
@@ -1126,22 +1136,30 @@ void Coordinates::GnomonicEquiangleRaiseVelMHD(DvceArray5D<Real> &u0,
     Real etot = u0(m,IEN,k,j,i);
     const bool act_ = (i >= ais && i <= aie && j >= ajs && j <= aje &&
                        k >= aks && k <= ake);
-    Real v1, v2, v3, eint, pnew, g1new, temp;
-    bool ceil_used, floored;
-    GnomonicRaiseVelMHDFloors(c, eos_, gen_, vceil_, act_,
+    Real v1, v2, v3, eint, pnew, g1new, temp, de, vde;
+    bool ceil_used, floored, tset_used;
+    Real f2 = 0.0, f3 = 0.0;
+    if (fek_) {
+      GnomonicPhiHat(pnl_(m), 0.25*M_PI*CellCenterX(j - js_, nx2_, mbs_.d_view(m).x2min,
+                                                    mbs_.d_view(m).x2max),
+                     0.25*M_PI*CellCenterX(k - ks_, nx3_, mbs_.d_view(m).x3min,
+                                           mbs_.d_view(m).x3max), f2, f3);
+    }
+    GnomonicRaiseVelMHDFloors(c, eos_, gen_, vceil_, act_ || fek_,
                               gen_ ? wtemp_(m,k,j,i) : 0.0, d, bx, by, bz,
                               m1, m2, m3, etot, v1, v2, v3, eint, pnew, g1new, temp,
-                              ceil_used, floored);
-    if (ceil_used) {
-      u0(m,IM1,k,j,i) = m1;
-      u0(m,IM2,k,j,i) = m2;
-      u0(m,IM3,k,j,i) = m3;
-      sumv++;
-    }
-    if (ceil_used || floored) {
-      if (act_) {sfde += cvol_(m,k,j,i)*(etot - u0(m,IEN,k,j,i));}
-      u0(m,IEN,k,j,i) = etot;
-    }
+                              ceil_used, floored, tset_used, de, vde, keepv_,
+                              keepv_ ? dflfv_(m,k,j,i) : 1.0, f2, f3);
+    // (what no floor touched holds its own bits)
+    u0(m,IM1,k,j,i) = m1;
+    u0(m,IM2,k,j,i) = m2;
+    u0(m,IM3,k,j,i) = m3;
+    if (act_) {sfde += cvol_(m,k,j,i)*(etot - u0(m,IEN,k,j,i));}
+    u0(m,IEN,k,j,i) = etot;
+    if (ceil_used && act_) sumv++;
+    if (tset_used) sumts++;
+    sumde += de;
+    sumvde += vde;
     w0(m,IVX,k,j,i) = v1;
     w0(m,IVY,k,j,i) = v2;
     w0(m,IVZ,k,j,i) = v3;
@@ -1151,23 +1169,29 @@ void Coordinates::GnomonicEquiangleRaiseVelMHD(DvceArray5D<Real> &u0,
       wtemp_(m,k,j,i) = temp;
     }
     w0(m,IEN,k,j,i) = eint;
-  }, Kokkos::Sum<int>(nceilv_), Kokkos::Sum<Real>(fde_));
+  }, Kokkos::Sum<int>(nceilv_), Kokkos::Sum<int>(ntset_),
+     Kokkos::Sum<Real>(efloor_de_), Kokkos::Sum<Real>(vceil_de_),
+     Kokkos::Sum<Real>(fde_));
+  pmy_pack->pmesh->ecounter.efloor_de += efloor_de_;
+  pmy_pack->pmesh->ecounter.vceil_de += vceil_de_;
+  pmy_pack->pmesh->ecounter.neos_tset += ntset_;
   pmy_pack->pmesh->ecounter.flr_de_v += fde_*pmy_pack->pmhd->peos->flr_w;
   pmy_pack->pmesh->ecounter.neos_vceil += nceilv_;
   return;
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void Coordinates::GnomonicCellCenteredB
-//! \brief Cell-centred field of GnomonicEquiangleRaiseVelMHD only (same expressions), for
-//! the intermediate RKG super-stages (<mhd>/rkg_lean), which change only B and the total
+//! \fn void Coordinates::CellCenteredB
+//! \brief The cell-centred field alone, as ConsToPrim forms it on this mesh, for the
+//! intermediate RKG super-stages (<mhd>/rkg_lean), which change only B and the total
 //! energy.
 
-
-void Coordinates::GnomonicCellCenteredB(const DvceFaceFld4D<Real> &b0,
+void Coordinates::CellCenteredB(const DvceFaceFld4D<Real> &b0,
     DvceArray5D<Real> &bcc0, const int il, const int iu, const int jl, const int ju,
     const int kl, const int ku) {
   int nmb1 = pmy_pack->nmb_thispack - 1;
+  const bool cs_ = pmy_pack->pmesh->use_cubed_sphere;
+  const bool sp_ = pmy_pack->pmesh->use_spherical_polar;
   auto &cos_cell_ = cos_cell;
   auto &sin_cell_ = sin_cell;
   // ghosts behind a reflecting radial wall use mirror-consistent radial weights
@@ -1175,19 +1199,29 @@ void Coordinates::GnomonicCellCenteredB(const DvceFaceFld4D<Real> &b0,
   const int wis_ = pmy_pack->pmesh->mb_indcs.is, wie_ = pmy_pack->pmesh->mb_indcs.ie;
   auto &x1v_ = x1v;
   auto &x1f_ = xx1f;
-  par_for("cs_bcc_only", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
+  auto &x2v_ = x2v;
+  auto &x2f_ = xx2f;
+  auto &x3v_ = x3v;
+  auto &x3f_ = xx3f;
+  par_for("bcc_only", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real c = cos_cell_(m,k,j);
-    const Real sn = sin_cell_(m,k,j);
     const bool rin_ = wbc_.d_view(m,BoundaryFace::inner_x1) == BoundaryFlag::reflect;
     const bool rout_ = wbc_.d_view(m,BoundaryFace::outer_x1) == BoundaryFlag::reflect;
-    const Real bx = CellCenteredRadialFldWall(b0.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_,
-                                              rin_, rout_);
-    const Real by_n = 0.5*(b0.x2f(m,k,j,i) + b0.x2f(m,k,j+1,i));
-    const Real bz_n = 0.5*(b0.x3f(m,k,j,i) + b0.x3f(m,k+1,j,i));
+    Real bx, by, bz;
+    if (sp_) {
+      SphCellCenteredB(b0, x1f_, x1v_, x2f_, x2v_, x3f_, x3v_, m, k, j, i, wis_, wie_,
+                       rin_, rout_, bx, by, bz);
+    } else {
+      bx = cs_ ? CellCenteredRadialFldWall(b0.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_,
+                                           rin_, rout_) :
+                 0.5*(b0.x1f(m,k,j,i) + b0.x1f(m,k,j,i+1));
+      by = 0.5*(b0.x2f(m,k,j,i) + b0.x2f(m,k,j+1,i));
+      bz = 0.5*(b0.x3f(m,k,j,i) + b0.x3f(m,k+1,j,i));
+      if (cs_) {by = (by + cos_cell_(m,k,j)*bz)/sin_cell_(m,k,j);}
+    }
     bcc0(m,IBX,k,j,i) = bx;
-    bcc0(m,IBY,k,j,i) = (by_n + c*bz_n)/sn;
-    bcc0(m,IBZ,k,j,i) = bz_n;
+    bcc0(m,IBY,k,j,i) = by;
+    bcc0(m,IBZ,k,j,i) = bz;
   });
   return;
 }

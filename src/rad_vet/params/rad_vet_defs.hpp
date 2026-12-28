@@ -224,6 +224,25 @@ struct PackReal {
   }
 };
 
+//----------------------------------------------------------------------------------------
+//! \struct HalfReal
+//! \brief a Real in 2 bytes, to nearest: a float's sign and exponent, 7 mantissa bits
+//! (within .4 % of the value), for a change whose size alone matters.  0 is 0
+
+struct HalfReal {
+  std::uint16_t u;
+  KOKKOS_DEFAULTED_FUNCTION HalfReal() = default;
+  KOKKOS_FORCEINLINE_FUNCTION HalfReal &operator=(const Real v) {
+    u = static_cast<std::uint16_t>(
+        (Kokkos::bit_cast<std::uint32_t>(static_cast<float>(v)) + 0x8000u) >> 16);
+    return *this;
+  }
+  KOKKOS_FORCEINLINE_FUNCTION operator Real() const {
+    return Kokkos::bit_cast<float>(static_cast<std::uint32_t>(u) << 16);
+  }
+};
+static_assert(sizeof(HalfReal) == 2, "HalfReal: 2 bytes");
+
 // a restart channel's 5 bytes (Time2RstBytes; exact for PackReal's values)
 struct Rst40 {
   static void Put(const double v, unsigned char *p) {
@@ -316,7 +335,8 @@ constexpr int VET_CNT_NBRAK  = 4;   // cells for which no bracket [T_lo, T_hi] w
 constexpr int VET_NCNT = 5;
 
 // clamps that change a value silently, counted per stage solve (cln_ccnt, CLEAN CLAMP)
-constexpr int VET_CC_Y = 0;      // sb takes the comoving E0 below 0 (rhs; counted, not cut)
+// sb takes the comoving E0 below 0 (rhs; counted, not cut)
+constexpr int VET_CC_Y = 0;
 constexpr int VET_CC_YR = 1;     // the same in the rays' E0 (VetRaySource)
 constexpr int VET_CC_H = 2;      // face h+ outside [0, 1] or h- outside [-1, 0]
 constexpr int VET_CC_G = 3;      // tilted g+- cut at 1 (FaceBracket)
@@ -403,6 +423,10 @@ constexpr int VET_T2S_NONE = 0;     // plain backward Euler
 constexpr int VET_T2S_BESTORE = 1;  // backward Euler, K1 = (Y - rhs)/dt stored
 constexpr int VET_T2S_STAGE1 = 2;   // stage solve 1 (gamma dt), K2 stored
 constexpr int VET_T2S_STAGE2 = 3;   // stage solve 2 (gamma dt), K1 (FSAL) stored
+// icr_mode: how far a round of the pgen's equilibrium relaxes the light (SteadyStart)
+constexpr int VET_ICR_FULL = 0;
+constexpr int VET_ICR_ROUGH = 1;
+constexpr int VET_ICR_ONE = 2;
 // p_ledger: the slope a write-back's sums take (stage 1: K2, else K1; -1 none)
 inline int PSlope(const int t2s) {
   return (t2s == VET_T2S_NONE) ? -1 : t2s == VET_T2S_STAGE1;}
@@ -412,7 +436,7 @@ constexpr int VET_T2_M1 = 1;
 constexpr int VET_T2_EN = 4;
 constexpr int VET_T2_F1 = 5;
 constexpr int VET_T2_NK = 8;
-// vet_sc: extrapolated components of vet_cell (VETRAY_CHI .. VETRAY_D11+5)
+// vet_cart: extrapolated components of vet_cell (VETRAY_CHI .. VETRAY_D11+5)
 constexpr int VET_T2_NVET = 10;
 // sdirk2 slope: int32 have, int32 nch, Real pred2_dt, dt_prev, vprev; nch slabs
 // (K1, ipred2, vet_prev) behind the predictor slabs
@@ -427,7 +451,7 @@ struct RstBox {std::uint64_t f; std::int32_t lo[3], hi[3];};
 // record holds the channel as float, padded to whole Reals: float in memory,
 // Time2RstFlt. The reader widens it, exact; older binaries stop at the header)
 constexpr int kRstFltBit = 0x100;
-// (with this bit that int32 may also be 5: 5 bytes per value, Rst40)
+// (with this bit that int32 may also be 5: 5 bytes per value, Rst40, or 2: HalfReal)
 constexpr int kRst40Bit = 0x400;
 // (and this one: a packed file, <output>/compress, so that older binaries stop there too)
 constexpr int kRstPackBit = 0x200;

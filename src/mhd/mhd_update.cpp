@@ -9,6 +9,7 @@
 //! and partial time update of flux divergence. Source terms are added in the
 //! MHDSrcTerms() function.
 
+#include "utils/host_pump.hpp"
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
 #include "driver/driver.hpp"
@@ -26,13 +27,13 @@ namespace mhd {
 //  update itself is fluid::RKUpdateCore, shared with Hydro::RKUpdate)
 
 TaskStatus MHD::RKUpdate(Driver *pdriver, int stage) {
+  if (stage == 1) {hostpump::early.Finish();}   // (dt_retry_host, as Hydro::RKUpdate)
   if (use_dfl) {DfloorFluxLimit(pdriver, stage);}   // (on the final fluxes)
   if (rhof.size() > 0) {pmy_pack->pradvet->FaceSlip(pdriver, stage);}
   p_ledger::Stage(pmy_pack, pdriver->gam0[stage-1], pdriver->gam1[stage-1],
                   pdriver->beta[stage-1]*pmy_pack->pmesh->dt, stage, uflx, u1);
   fluid::RKUpdateCore(pmy_pack, pdriver, stage, nmhd + nscalars, uflx, u0, u1);
   fluid::KinematicMomentum(pmy_pack, pdriver, stage, w0, u0, u1);
-  if (pmy_pack->pradvet != nullptr) pmy_pack->pradvet->PdvHydro(pdriver, stage);
   return TaskStatus::complete;
 }
 } // namespace mhd

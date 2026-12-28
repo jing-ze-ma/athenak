@@ -336,19 +336,65 @@ std::vector<LogicalLocation> Mesh::LayerList() const {
     }
   }
   if (!lay_col) return ll;
-  // <mesh>/layer_order = column: by (panel, super-column, fine column, row), so a rank's
-  // contiguous gid range holds every row of its columns (a block's fine column is that of
-  // its first child)
-  const int fm = *std::max_element(lay_f.begin(), lay_f.end());
-  auto key = [&](const LogicalLocation &l) {
-    const int f = lay_f[l.lx1], jf = l.lx2*f, kf = l.lx3*f;
-    return std::make_tuple(l.panel, kf/fm, jf/fm, kf, jf, static_cast<int>(l.lx1));
-  };
+  // <mesh>/layer_order = column: by panel, then column within column from the coarsest
+  // layer's width down to the finest's, then row, so a rank's contiguous gid range holds
+  // every row of its columns (a block's fine column is that of its first child)
   std::stable_sort(ll.begin(), ll.end(), [&](const LogicalLocation &a,
                                              const LogicalLocation &b) {
-    return key(a) < key(b);
+    const int w = LayerColumn(a, b);
+    if (w == 0) return a.lx1 < b.lx1;
+    if (a.panel != b.panel) return a.panel < b.panel;
+    const int fa = lay_f[a.lx1], fb = lay_f[b.lx1];
+    const int ka = a.lx3*fa/w, kb = b.lx3*fb/w;
+    return (ka != kb) ? (ka < kb) : (a.lx2*fa/w < b.lx2*fb/w);
   });
   return ll;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int Mesh::LayerColumn
+//! \brief the width, in fine MeshBlocks, of the widest column that holds only one of the
+//! two blocks (0: the same fine column)
+
+int Mesh::LayerColumn(const LogicalLocation &a, const LogicalLocation &b) const {
+  const int fa = lay_f[a.lx1], fb = lay_f[b.lx1];
+  const int fm = *std::max_element(lay_f.begin(), lay_f.end());
+  for (int w = fm; w >= 1; w /= 2) {
+    if (a.panel != b.panel || a.lx3*fa/w != b.lx3*fb/w || a.lx2*fa/w != b.lx2*fb/w) {
+      return w;
+    }
+  }
+  return 0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void Mesh::LayerCuts
+//! \brief layer_order = column, blocks of one cost: the ranks' gid ranges are cut where
+//! the widest columns begin, as near the even share as that allows; no rank holds more
+//! blocks than the fullest one of LoadBalance
+
+void Mesh::LayerCuts(int *rlist, int *slist, int *nlist, const int nb) const {
+  const int nr = global_variable::nranks;
+  if (!layered || !lay_col || nr < 2) return;
+  const int nmax = *std::max_element(nlist, nlist + nr);
+  for (int r = 1; r < nr; ++r) {
+    const int lo = std::max(slist[r-1] + 1, nb - (nr - r)*nmax);
+    const int hi = std::min(slist[r-1] + nmax, nb - (nr - r));
+    int w = -1, d = 0;
+    for (int g = lo; g <= hi; ++g) {
+      const int wg = LayerColumn(lloc_eachmb[g-1], lloc_eachmb[g]);
+      const int dg = std::abs(g*nr - r*nb);
+      if (wg > w || (wg == w && dg < d)) {
+        w = wg;
+        d = dg;
+        slist[r] = g;
+      }
+    }
+  }
+  for (int r = 0; r < nr; ++r) {
+    nlist[r] = ((r + 1 < nr) ? slist[r+1] : nb) - slist[r];
+    std::fill(rlist + slist[r], rlist + slist[r] + nlist[r], r);
+  }
 }
 
 //----------------------------------------------------------------------------------------

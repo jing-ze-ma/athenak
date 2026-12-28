@@ -10,13 +10,13 @@ path from download to a checked binary see [QUICKSTART.md](QUICKSTART.md).
 ```bash
 git clone <this repository> athenak
 cd athenak
-git checkout trk-clean-release
+git checkout athenak-vet-main
 git submodule update --init kokkos       # Kokkos 4.6.2, pinned by the repository
 ```
 
 On a cluster, build inside a compute job (`srun`/`salloc`), not on a login node: many sites
-limit login-node CPU time, and one file
-of a CUDA build (`rays/sc_trk_sp.cpp`) takes several minutes of nvcc alone.
+limit login-node CPU time, and a CUDA build from nothing is 3 to 4 hours of CPU time: 14 minutes on
+16 cores.
 
 ## 2. Options that matter for this scheme
 
@@ -117,19 +117,13 @@ extra environment is needed.
 **Known issue: two MPI ranks sharing one APU.** When two ranks run on the same MI300A and the
 APU is heavily oversubscribed (several jobs on it at once), a run can, rarely, give a wrong
 result without any warning: the dumps of a 2-rank run then differ from those of a 1-rank run
-from the first step on, in the last digits or by much more. Two kinds were seen in short 2-rank test runs (2 cycles,
-the closed MHD shell of the test suite on spherical-polar):
-- the UCX `rocm_ipc` transport between the two ranks: about 1 in 30 to 70 runs;
-- a rarer kind, about 0.3 % of runs, seen only with `vet_gd_band_ring = true` (the default
-  with more than one rank on a 3-D spherical-polar band): values written into a freshly grown
-  device allocation of the ring's save store were later replaced by older contents of that
-  memory (blocks of zeros), although every access is stream ordered and fenced. Fixed: on HIP
-  builds the store lives in managed memory (0 of 3173 stress runs, against 11 of 1886 for the
-  same store in device memory, interleaved).
+from the first step on, in the last digits or by much more. It was seen in short 2-rank
+test runs (2 cycles, the closed MHD shell of the test suite on spherical polar), in about 1 run of 30 to 70,
+and comes from the UCX `rocm_ipc` transport between the two ranks.
 
 Not seen with one rank per APU (0 of 388 short runs, 0 of 94 runs of 500 cycles), on NVIDIA
-H200 (0 of 3643) or on CPUs (0 of 2240). The previous release shows the first kind too. For runs
-that share an APU between ranks, `UCX_TLS=^ud,tcp,rocm_ipc` removes the main kind at about
+H200 (0 of 3643) or on CPUs (0 of 2240). For runs
+that share an APU between ranks, `UCX_TLS=^ud,tcp,rocm_ipc` removes it at about
 8.6 % more time per cycle.
 
 ## 6. dt-retry visitors
@@ -152,9 +146,12 @@ the first diagnostics.
 
 ## 7. Build time
 
-The longest translation units are the walks (`rays/sc_trk_sp.cpp`, `sc_trk_cs.cpp`, `sc_trk_cart.cpp`), then `rad_vet_params_implicit.cpp` and `hydro_fluxes.cpp`. With Ninja (`-G Ninja`) and
-`ccache` (`-D CMAKE_CXX_COMPILER_LAUNCHER=ccache`), a rebuild after a one-file change takes
-1-2 min on A100 and well under a minute on CPU. A cold CPU build takes 1.5 min on 72 cores.
+A CUDA build from nothing (`star_vet`, H200, 16 cores) takes 14 minutes. The longest files are not of the
+radiation module: `hydro_fluxes.cpp` and `mhd_fluxes.cpp`, 6 minutes each. In the module every large kernel has a
+file of its own, so that they compile side by side; the longest are `rad_vet_rhs_faces_any.cpp` and
+`rad_vet_flux_faces.cpp` with 3.5 minutes. With `ccache` (`-D CMAKE_CXX_COMPILER_LAUNCHER=ccache`) a rebuild
+compiles only what a change reaches: 1 to 2 minutes after a change in one file, 4 to 5 after one in a header of
+the module. A CPU build from nothing takes 1.5 minutes on 72 cores.
 
 ## 8. After building
 

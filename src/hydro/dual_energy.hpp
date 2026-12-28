@@ -55,7 +55,7 @@
 //!    (x, y, z); one CLEAN FLOORMOM line per step in which any fired: cells, signed sums
 //!    and sums of |dp| x vol.  Exact sums (repro_sum.hpp): any MeshBlock layout and rank
 //!    count.  Per step and per job, as floor_pay's counts (not in the restart file).
-//!  fofc_retest = true (hydro): FOFC re-tests every flagged trial cell with the
+//!  fofc_retest = true: FOFC re-tests every flagged trial cell with the
 //!    metric-correct internal energy (and the dual selection) and unflags those no floor
 //!    would touch (the cubed-sphere ConsToPrim test uses an ORTHONORMAL kinetic energy).
 
@@ -131,6 +131,11 @@ struct DualEnergy {
   // after ConToPrim (+ the cubed-sphere RaiseVel), before AddGravEtot
   void Post(MeshBlockPack *pp, DvceArray5D<Real> &u0, DvceArray5D<Real> &w0,
             DvceArray5D<Real> &wder, DvceArray4D<Real> &wtemp, const EOS_Data &eos);
+  // FOFC's second look at its flagged trial cells (bcc: the trial field, MHD; else empty)
+  void Retest(MeshBlockPack *pp, const DvceArray5D<Real> &utest_,
+              const DvceArray5D<Real> &bcc, DvceArray4D<bool> &fofc,
+              const DvceArray4D<Real> &wtemp, const EOS_Data &eos, const int il,
+              const int iu, const int jl, const int ju, const int kl, const int ku);
   void Report(MeshBlockPack *pp);
   void Worst(MeshBlockPack *pp, const DvceArray5D<Real> &u0, const DvceArray5D<Real> &w0);
   // dpx (nmb, 3, k, j, i): a change made outside the inversion (the radiation

@@ -57,7 +57,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("coupling", coupling);
   v.value("gas_feedback", gas_feedback);
   v.value("arad", arad);
-  v.value("vet_sc", vet_sc);
+  v.value("vet_cart", vet_cart);
   v.value("vet_x1per", vet_x1per);
   v.value("vet_x2open", vet_x2open);
   v.value("vet_x3open", vet_x3open);
@@ -204,6 +204,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_lson", cln_lson);
   v.value("t2_lim", t2_lim);
   v.value("cln_lsh", cln_lsh);
+  v.value("cln_lsrc", cln_lsrc);
   v.value("cln_lsdt", cln_lsdt);
   v.value("t2_ffct_calls", t2_ffct_calls);
   v.value("t2_ffct_cells", t2_ffct_cells);
@@ -266,13 +267,12 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_rcut_lw", cln_rcut_lw);
   v.value("cln_rcut_r", cln_rcut_r);
   v.value("cln_rcut_err", cln_rcut_err);
-  v.value("trk_rim", trk_rim);
-  v.value("trk_rimk", trk_rimk);
-  v.value("trk_i0", trk_i0);
+  v.value("lc_rim", lc_rim);
+  v.value("lc_rimk", lc_rimk);
+  v.value("lc_i0", lc_i0);
   v.value("cln_k1ok", cln_k1ok);
   v.value("cln_xd_on", cln_xd_on);
   v.value("cln_xqs", cln_xqs);
-  v.value("cln_lza", cln_lza);
   v.value("cln_lzbook", cln_lzbook);
   v.view("cln_ccnt", cln_ccnt);
   v.value("cln_tfix", cln_tfix);
@@ -353,6 +353,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("cln_lay", cln_lay);
   v.view("cln_lays", cln_lays);
   v.value("cln_layc", cln_layc);
+  v.value("cln_xop", cln_xop);
   v.view("cln_fref", cln_fref);
   v.view("cln_phic", cln_phic);
   v.view("cln_rstd", cln_rstd);
@@ -410,6 +411,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_wbrej", cln_wbrej);
   v.value("cln_wbres", cln_wbres);
   v.view("cln_slip", cln_slip);
+  v.view("cln_slipd", cln_slipd);
+  v.value("cln_slipdt", cln_slipdt);
   v.view("cln_sfo", cln_sfo);
   v.value("cln_fcb", cln_fcb);
   v.value("cln_fcn", cln_fcn);
@@ -447,6 +450,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_hpw : std::unique_ptr<MeshBoundaryValuesCC>
 //   cln_hbuf : DvceArray5D<Real> (the storage of cln_halo, kept)
 //   cln_hdl : SolveHaloList (cell lists made at first use, kept)
+//   mge : std::vector<MgEdgeList> (as cln_hdl, with mge_wall, mge_made, mge_comm)
 //   vray_bf : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   pbval_vs : MeshBoundaryValuesCC *
 //   marena : DvceArray1D<Real> (scratch; DtRetry moves the Views in it)

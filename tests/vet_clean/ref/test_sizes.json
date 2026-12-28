@@ -34,6 +34,96 @@
   "cpus": 4,
   "mem_gb": 4
  },
+ "closure_fld_at_rest": {
+  "wall": 8,
+  "cpus": 1,
+  "mem_gb": 4
+ },
+ "closure_fld_cs": {
+  "wall": 8,
+  "cpus": 1,
+  "mem_gb": 4
+ },
+ "closure_fld_end": {
+  "wall": 47,
+  "cpus": 6,
+  "mem_gb": 4
+ },
+ "closure_fld_num": {
+  "wall": 26,
+  "cpus": 3,
+  "mem_gb": 4
+ },
+ "closure_fld_pulse": {
+  "wall": 39,
+  "cpus": 1,
+  "mem_gb": 4
+ },
+ "closure_fld_rst_box": {
+  "wall": 43,
+  "cpus": 5,
+  "mem_gb": 4
+ },
+ "closure_fld_rst_cs": {
+  "wall": 59,
+  "cpus": 5,
+  "mem_gb": 4
+ },
+ "closure_fld_rst_sp": {
+  "wall": 56,
+  "cpus": 5,
+  "mem_gb": 4
+ },
+ "closure_fld_shock": {
+  "wall": 6,
+  "cpus": 1,
+  "mem_gb": 4
+ },
+ "closure_m1_at_rest": {
+  "wall": 17,
+  "cpus": 1,
+  "mem_gb": 4
+ },
+ "closure_m1_cs": {
+  "wall": 9,
+  "cpus": 1,
+  "mem_gb": 4
+ },
+ "closure_m1_end": {
+  "wall": 47,
+  "cpus": 6,
+  "mem_gb": 4
+ },
+ "closure_m1_num": {
+  "wall": 16,
+  "cpus": 3,
+  "mem_gb": 4
+ },
+ "closure_m1_pulse": {
+  "wall": 15,
+  "cpus": 1,
+  "mem_gb": 4
+ },
+ "closure_m1_rst_box": {
+  "wall": 43,
+  "cpus": 5,
+  "mem_gb": 4
+ },
+ "closure_m1_rst_cs": {
+  "wall": 60,
+  "cpus": 5,
+  "mem_gb": 4
+ },
+ "closure_m1_rst_sp": {
+  "wall": 79,
+  "cpus": 5,
+  "mem_gb": 4
+ },
+ "closure_m1_shock": {
+  "wall": 12,
+  "cpus": 1,
+  "mem_gb": 4
+ },
  "cmdline_keys": {
   "wall": 39,
   "cpus": 4,
@@ -364,6 +454,11 @@
   "cpus": 4,
   "mem_gb": 4
  },
+ "layer_beams": {
+  "wall": 100,
+  "cpus": 4,
+  "mem_gb": 4
+ },
  "idort_beams_mb": {
   "wall": 68,
   "cpus": 4,
@@ -504,6 +599,11 @@
   "cpus": 4,
   "mem_gb": 4
  },
+ "mhd_cs_turn": {
+  "wall": 20,
+  "cpus": 3,
+  "mem_gb": 4
+ },
  "mhd_equil": {
   "wall": 22,
   "cpus": 4,
@@ -542,6 +642,11 @@
  "mhd_wrap": {
   "wall": 55,
   "cpus": 8,
+  "mem_gb": 4
+ },
+ "mlt_carried": {
+  "wall": 6,
+  "cpus": 1,
   "mem_gb": 4
  },
  "mlt_time": {
@@ -629,7 +734,7 @@
   "cpus": 20,
   "mem_gb": 4
  },
- "trk_store": {
+ "lc_store": {
   "wall": 25,
   "cpus": 1,
   "mem_gb": 12
@@ -639,12 +744,12 @@
   "cpus": 1,
   "mem_gb": 4
  },
- "trk_edges": {
+ "lc_edges": {
   "wall": 75,
   "cpus": 1,
   "mem_gb": 8
  },
- "trk_numbers": {
+ "lc_numbers": {
   "wall": 30,
   "cpus": 1,
   "mem_gb": 4
@@ -652,6 +757,16 @@
  "order_time_mid": {
   "wall": 37,
   "cpus": 20,
+  "mem_gb": 4
+ },
+ "order_time_start": {
+  "wall": 75,
+  "cpus": 20,
+  "mem_gb": 4
+ },
+ "order_time_wave_cs": {
+  "wall": 38,
+  "cpus": 3,
   "mem_gb": 4
  },
  "order_time_mixed": {
@@ -761,6 +876,11 @@
  },
  "shadow": {
   "wall": 110,
+  "cpus": 4,
+  "mem_gb": 4
+ },
+ "seam_flux_cs": {
+  "wall": 13,
   "cpus": 4,
   "mem_gb": 4
  },

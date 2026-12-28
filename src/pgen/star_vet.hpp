@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <random>
@@ -47,7 +48,7 @@
 #include "rad_vet/closure/rad_vet_closure.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/matter/rad_vet_kirch.hpp"
-#include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/ray_segment.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "units/units.hpp"
 #include "pgen/pgen.hpp"
@@ -96,9 +97,6 @@ inline std::vector<Real> star_dmp_rth_;  // (host copy of the rates)
 // all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform); rho and e_int
 // also of a seeded star_ic_profile (StarN2Compute)
 inline bool star_bal_ = false;
-// star_ic_balance_t = diffusion: the march's anchor cell (global x1 index); the
-// StarIcEquil rounds re-march only the cells above it (-1: from the wall)
-inline int star_bal_anc_ = -1;
 // StarIcEquil: the previous round's T; its divergence watch: the first round's residual,
 // the rounds in a row above it
 inline std::vector<Real> star_eq_tprev_;
@@ -132,14 +130,18 @@ inline bool star_mlt_ = false;
 inline DvceArray1D<Real> star_fm_;
 // problem/mlt_ramp_start, mlt_ramp_time: the time-only weight w(t) on the frozen MLT
 // deposit (1 before the start, cosine to 0 over the ramp time, 0 after; start < 0 = no
-// ramp, w = 1 always); star_mw_ = the w now in <rad_vet>/esrc; star_lmx_ = max over the
+// ramp, w = 1 always; star_mrg_ > 0: 1 - exp(star_mrg_ (t - end)) in place of the
+// cosine); star_mw_ = the w now in <rad_vet>/esrc; star_lmx_ = max over the
 // x1 faces of the UNSCALED L_MLT = F_MLT r^2 Omega (the wedge's solid angle)
 inline Real star_mrs_ = -1.0, star_mrt_ = 0.0, star_mw_ = 1.0, star_lmx_ = 0.0;
+inline Real star_mrg_ = 0.0;
 // mlt_ramp_start/_time = auto: from the column's convective growth rates at the fresh
 // start; star_mr_store_: the two numbers travel in the restart file (trailer kStarRmpTag,
 // the last one: start, time, tag)
 inline bool star_mr_store_ = false;
 inline constexpr char kStarRmpTag[8] = {'H', 'S', 'R', 'A', 'M', 'P', '0', '1'};
+// (star_mrg_ > 0: its trailer, in front of kStarRlxTag)
+inline constexpr char kStarRgrTag[8] = {'H', 'S', 'R', 'G', 'R', 'O', '0', '1'};
 // mlt_relax_time = auto (adaptive closure): mlt_relax_turnovers x the MLT turnover at the
 // sigma_max row, computed once at the fresh start (StarMltAutoScales); star_rlx_store_:
 // it travels in the restart file (trailer kStarRlxTag, written in front of kStarRmpTag)
@@ -155,11 +157,26 @@ struct StarN2Col {
   std::vector<Real> r, sg, dm, pt, dd, gg, tt, g1;
 };
 inline StarN2Col star_n2_;
+// the seed of a fresh start (problem/star_seed*, StarSeedKeys): the keys, their defaults
+// and the seeded layers (radii, l range; star_seed_band = old: one), read once for the
+// initial state and for the ramp (amp = 0: no seed)
+struct StarSeedBand {
+  Real rlo = 0.0, rhi = 0.0;
+  int lmin = 1, lmax = 1;
+};
+struct StarSeed {
+  bool done = false, n2 = true, rad = false;
+  Real amp = 0.0;
+  int nk = 0;
+  std::vector<StarSeedBand> lay;
+};
+inline StarSeed star_seed_;
 // problem/mlt_closure = adaptive: the subgrid flux F_sub (x1 faces) relaxes toward
 // s(r) max(0, L - L_rad - L_conv,res)/A over mlt_relax_time, updated at the start of
 // every cycle: L_rad the last step's comoving luminosity (RadiationVet::StepLum),
-// L_conv,res = A (<v_r'(e+p)_gas'> + (4/3) <v_r'E'>) averaged to the face, the mean of
-// the step's two ends, from shell sums over all ranks; s =
+// L_conv,res = A (<v_r h> - <rho v_r>/<rho> <h>), h = (e+p)_gas + (4/3) E + rho v^2/2:
+// what the gas carries beside its mean mass flux, averaged to the face, the mean of the
+// step's two ends, from shell sums over all ranks; s =
 // clamp(fmlt_IC/mlt_closure_taper, 0, 1).  F_sub(t=0) = F_MLT of the IC.  star_fsub_ and
 // the update clock star_ad_tl_ are restart state (the pgen block of pgen.hpp)
 inline bool star_ad_ = false;
@@ -190,10 +207,22 @@ inline Mesh *star_mesh_ = nullptr;   // (StarAdaptiveRstWrite: the rad_vet count
 inline bool star_eq_ = false, star_eq_srad_ = false;
 inline bool star_eq_seed_ = false, star_eq_last_ = false;
 inline bool star_eq_acc_ = false;   // problem/star_ic_equil_accel
-inline bool star_eq_hold_ = false;   // star_ic_equil with mlt_flux_frozen: the hold
+inline bool star_eq_hold_ = false;   // star_ic_equil with mlt_flux_frozen: the hold,
+inline std::vector<bool> star_eq_held_;   // of the shells (cells of x1) not yet released
 inline int star_eq_it_ = 0, star_eq_maxit_ = 30;
 inline Real star_eq_tol_ = 1.0e-9, star_eq_dfl_ = 0.0;
-inline std::vector<Real> star_eq_a_;
+inline Real star_eq_rmin_ = 0.0;   // the smallest residual so far, of round star_eq_imin_
+inline int star_eq_imin_ = 0, star_eq_ibest_ = 0;   // (imin: the count of six from it)
+inline Real star_eq_rgo_ = 1.0e300;   // star_eq_rmin_ at the last return to that round
+inline bool star_eq_back_ = false;   // (the gas is back in round star_eq_imin_'s state:)
+inline HostArray5D<Real> star_eq_bu_, star_eq_br_;   // (its gas and radiation)
+inline std::vector<Real> star_eq_ba_, star_eq_bc_, star_eq_bf_;   // a_ref, Phi_eff
+inline HostArray1D<Real> star_eq_bm_;   // (the hold: its scaffold)
+// StarEquilMix: the last rounds' G(x) and G(x) - x; the shell means of T and E that this
+// round began with
+inline std::vector<std::vector<Real>> star_eq_g_, star_eq_f_;
+inline std::vector<Real> star_eq_ts_, star_eq_es_;
+inline std::vector<Real> star_eq_a_, star_eq_c0_, star_eq_f0_;
 inline DvceArray4D<Real> star_sfac_;
 inline constexpr char kStarDicTag[8] = {'H', 'S', 'D', 'I', 'C', 'E', '0', '1'};
 // the trailer of a removed inner face: stripped from old restart files
@@ -203,6 +232,7 @@ inline constexpr char kStarLbcTag[8] = {'H', 'S', 'L', 'B', 'A', 'T', 'H', '1'};
 inline Real StarMltW(const Real t) {
   if (star_mrs_ < 0.0 || t < star_mrs_) return 1.0;
   if (star_mrt_ <= 0.0 || t >= star_mrs_ + star_mrt_) return 0.0;
+  if (star_mrg_ > 0.0) return -expm1(star_mrg_*(t - star_mrs_ - star_mrt_));
   return 0.5*(1.0 + cos(M_PI*(t - star_mrs_)/star_mrt_));
 }
 //! the stage time of the MLT source, c in t + c dt (mlt_src_time), of the hydro stage bdt
@@ -356,12 +386,30 @@ Real StarCellUniform(const std::uint64_t idx, const std::uint64_t seed) {
   std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
 
-//! the problem key `k` (star_ic_profile*), or its deprecated name star_ic_linhao* when
-//! only that one is in the input (older decks and restart files)
-inline std::string StarIcKey(ParameterInput *pin, const std::string &k) {
-  const std::string old = "star_ic_linhao" + k.substr(std::strlen("star_ic_profile"));
-  return (!pin->DoesParameterExist("problem", k) &&
-          pin->DoesParameterExist("problem", old)) ? old : k;
+//! a star_ic_* or star_bc_* key that no option of this code begins with (a typo, an old
+//! name) stops the run: it would start another star.  Input, command line, restart file
+inline void StarCheckKeys(ParameterInput *pin) {
+  static const char *const known[] = {
+      "star_ic_aref_share", "star_ic_balance", "star_ic_cols", "star_ic_eint_from_t",
+      "star_ic_equil", "star_ic_file", "star_ic_profile", "star_ic_rad",
+      "star_ic_remap_file", "star_bc_inner", "star_bc_names", "star_bc_outer"};
+  std::string bad;
+  for (auto &b : pin->block) {
+    if (b.block_name != "problem") continue;
+    for (auto &l : b.line) {
+      const std::string &k = l.param_name;
+      bool ok = (k.compare(0, 8, "star_ic_") != 0 && k.compare(0, 8, "star_bc_") != 0);
+      for (const char *q : known) {
+        const std::size_t n = std::strlen(q);
+        ok = ok || (k.compare(0, n, q) == 0 && (k.size() == n || k[n] == '_'));
+      }
+      if (!ok) bad += "\n###   problem/" + k + " = " + l.param_value;
+    }
+  }
+  if (!bad.empty()) {
+    StarFatal("input parameter(s) that AthenaK does not have (typo, or an old name; "
+              "docs/vet_clean/KEYS.md):" + bad, __FILE__, __LINE__);
+  }
 }
 
 //! the merged opacity table format of box_convection.cpp's ReadOpacityTable (comment
@@ -475,8 +523,8 @@ inline void StarKtEval(const radvet::VetOpacTab &ot, const std::vector<Real> &d,
   for (int i=0; i<n; ++i) k[i] = hk(i);
 }
 
-// f[i], i0 <= i <= i1: the depth between the centres of a column's cells i-1 and i (rho d, T t)
-// over the sum of their own half cells', by the run's own opacity (VetKirch)
+// f[i], i0 <= i <= i1: the depth between the centres of a column's cells i-1 and i (rho
+// d, T t) over the sum of their own half cells', by the run's own opacity (VetKirch)
 template <class X>
 void StarKirch(const radvet::RadiationVet *pv, const EOS_Data &eos,
                const std::vector<Real> &d, const std::vector<Real> &t, const X &xf,
@@ -661,6 +709,11 @@ void StarAtmRadial(MeshBlockPack *pmbp, std::vector<Real> &pc0, std::vector<Real
                    std::vector<Real> &x1f, std::vector<Real> &ar0);
 void StarAtmWrite(MeshBlockPack *pmbp, const int ia, const std::vector<Real> &a,
                   const std::vector<Real> &pc, const std::vector<Real> &pf);
+void StarAtmSet(MeshBlockPack *pmbp, const int ia, const int ie,
+                const std::vector<Real> &a, const std::vector<Real> &pc0,
+                const std::vector<Real> &pf0, const std::vector<Real> &p0c,
+                const std::vector<Real> &p0f, const std::vector<Real> &x1v,
+                const std::vector<Real> &x1f);
 std::vector<Real> StarPhiMatch(MeshBlockPack *pmbp, const Real rin);
 void StarPhiReport(MeshBlockPack *pmbp, const std::vector<Real> &aref0,
                    const std::vector<Real> &cum);
@@ -669,11 +722,12 @@ void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Re
                    const std::vector<Real> &pc, const std::vector<Real> &pf, const int i,
                    const Real di, Real &pimh, Real &piph);
 void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar);
-bool StarN2Band(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar, const Real tk,
-                const bool hcs, const Real frac, const int nmin, const int ngap,
-                const Real ppw, const int lcap, Real &rlo, Real &rhi, int &lmin,
-                int &lmax);
+std::vector<StarSeedBand> StarSeedLayers(Mesh *pm, const StarColumn &col, const Real ppw);
 Real StarN2Median(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar);
+bool StarOnset(ParameterInput *pin, Mesh *pm, const StarColumn &col, Real &tsat,
+               Real &rate);
+const StarSeed &StarSeedKeys(ParameterInput *pin, Mesh *pm, const StarColumn &col,
+                             const std::function<void()> &own = nullptr);
 }  // namespace star
 
 #endif  // PGEN_STAR_VET_HPP_

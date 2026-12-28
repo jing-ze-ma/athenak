@@ -19,6 +19,8 @@
 #include <algorithm>  // max(), min()
 #include <cmath>      // sqrt()
 
+#include "hydro/rsolvers/pstar_bound.hpp"
+
 namespace hydro {
 //----------------------------------------------------------------------------------------
 //! \fn void HLLC
@@ -72,7 +74,7 @@ void HLLC(TeamMember_t const &member, const EOS_Data &eos,
       alpr = alpha;
     }
 
-    //--- Step 2.  Compute middle state estimates with PVRS (Toro 10.5.2)
+    //--- Step 2.  Compute the middle pressure from above (pstar_bound.hpp)
 
     // define 6 registers used below
     Real qa,qb,qc,qd,qe,qf;
@@ -95,8 +97,7 @@ void HLLC(TeamMember_t const &member, const EOS_Data &eos,
       el = wl_ipr*igm1 + 0.5*wl_idn*(SQR(wl_ivx) + SQR(wl_ivy) + SQR(wl_ivz));
       er = wr_ipr*igm1 + 0.5*wr_idn*(SQR(wr_ivx) + SQR(wr_ivy) + SQR(wr_ivz));
     }
-    qc = 0.25*(wl_idn + wr_idn)*(qa + qb);  // average density * average sound speed
-    qd = 0.5 * (wl_ipr + wr_ipr + (wl_ivx - wr_ivx) * qc);  // P_mid
+    qd = PStarBound(wl_idn, wl_ipr, wl_ivx, g1l, qa, wr_idn, wr_ipr, wr_ivx, g1r, qb);
 
     //--- Step 3.  Compute sound speed in L,R
 

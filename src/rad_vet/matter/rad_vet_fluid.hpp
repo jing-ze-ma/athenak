@@ -29,7 +29,8 @@ namespace radvet {
 //! cells (there is no opacity then either)
 
 KOKKOS_INLINE_FUNCTION
-Real GasRho(const DvceArray5D<Real> &u, const int m, const int k, const int j, const int i) {
+Real GasRho(const DvceArray5D<Real> &u, const int m, const int k, const int j,
+            const int i) {
   return (u.extent_int(0) > 0) ? u(m,IDN,k,j,i) : 1.0;
 }
 

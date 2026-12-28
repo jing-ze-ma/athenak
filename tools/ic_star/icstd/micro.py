@@ -183,7 +183,7 @@ class Star:
             Hp = min(Hp, np.sqrt(P/G_CODE)/rho)
         nrad = 3.0*kap*P*F/(4.0*A_RAD_*CL*g*T**4)
         W = nrad - nad
-        if W <= 0.0:
+        if W <= 0.0 or self.ALPHA == 0.0:   # (alpha 0: light carries all of L)
             return nrad, 1.0, 0.0, 0.0, kap, P, Hp, nad, nrad, pg
         lm = self.ALPHA*Hp
         if self.MLT_OPTION == 'KW':

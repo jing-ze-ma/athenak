@@ -1,6 +1,6 @@
 # "Deck D": a radiation shell diffusing in a 3-D spherical-polar wedge, kinematic gas,
 # Marshak walls in r, mirrors in theta for the moments and (unnamed: as the mesh) the rays;
-# until 12-17 the rays had vacuum there: light leaked in the one and not in the other. The
+# with vacuum there for the rays light leaks in the one and not in the other. The
 # time-convergence ladder halves time/dt_fixed. Used by: order_time*, order_steady,
 # order_thick, order_space_mid, order_thin_shell. (Its own ray set and 90 deg wedge: with the
 # stars' 7 x 18 the coarse steps are pre-asymptotic.)

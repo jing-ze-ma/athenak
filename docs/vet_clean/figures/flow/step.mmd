@@ -4,10 +4,10 @@ flowchart TD
   act{"Valid slope from the last step?<br/>Time2Active, rad_vet_imex.cpp"}
   h1["Hydro stage 1 (explicit)<br/>Driver::Execute, driver/driver.cpp"]
   r1["Radiation stage 1, implicit, g dt<br/>Time2Stage, rad_vet_imex.cpp"]
-  f1{"Stage 1 failed?<br/>VerdictState, rad_vet_update.cpp"}
+  f1{"Stage 1 failed?<br/>VerdictState, rad_vet_verdict.cpp"}
   h2["Hydro stage 2 (explicit)<br/>Driver::Execute, driver/driver.cpp"]
   r2["Radiation stage 2, implicit, g dt<br/>Time2Stage, rad_vet_imex.cpp"]
-  f2{"Stage 2 failed?<br/>VerdictState, rad_vet_update.cpp"}
+  f2{"Stage 2 failed?<br/>VerdictState, rad_vet_verdict.cpp"}
   acc["Stages accepted: the step is done<br/>Time2Accept, rad_vet_imex.cpp"]
   back["Back to the start of the step<br/>Time2Restore, rad_vet_imex.cpp"]
   hh["Hydro stages 1 and 2 (explicit)<br/>Driver::Execute, driver/driver.cpp"]

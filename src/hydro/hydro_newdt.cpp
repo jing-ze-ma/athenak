@@ -121,7 +121,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
   // c_eq^2 = c_g^2 + (4/3) P_r/rho is used, an upper bound of the coupled value for an
   // ideal gas (by <= 3 % in speed at gamma = 5/3).  P_r along direction d is the
   // diagonal of the closure in use, P_dd = E [(1 - chi)/2 + (3 chi - 1)/2 n_d^2]:
-  // the clean closure's D_dd (cln_s); before its first build vet_cell's (vet_sc), else
+  // the clean closure's D_dd (cln_s); before its first build vet_cell's (vet_cart), else
   // E/3.  It is E/3 in the optically thick limit.  The radiation term is tapered by
   // the cell optical depth along each direction, tau_d = rho kappa_T dx_d (kappa_T the
   // module's transport opacity, opac(VET_OP_T)):

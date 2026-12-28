@@ -9,10 +9,11 @@
 //! \brief the grey two-moment (M1 / VET) radiation module <rad_vet>: the RadiationVet
 //! class, its constants (array slots, key enums) and small inline helpers.
 
-#include <algorithm>
-#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <algorithm>
+#include <array>
 #include <functional>
 #include <future>  // NOLINT(build/c++11)
 #include <iostream>
@@ -33,12 +34,14 @@
 #include "utils/host_pump.hpp"
 #include "utils/time_table.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
+#include "utils/host_list.hpp"
 
 // forward declarations
 class Driver;
 
 namespace radvet {
-struct TrkData;   // rays/sc_trk.hpp
+struct LcData;   // rays/lc_data.hpp
+struct LcMade;   // rays/lc_made.hpp
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
@@ -108,8 +111,8 @@ class RadiationVet {
   bool gas_feedback{}; // write the solve's reaction back to the gas (off: static medium)
   Real arad{};         // radiation constant in code units: E_eq = arad*T^4 (EOS's T)
 
-  // ---- a Cartesian mesh (rays/sc_cart_setup.cpp)
-  bool vet_sc{};             // closure = sc on a Cartesian mesh
+  // ---- a Cartesian mesh (rays/ray_setup_cart.cpp)
+  bool vet_cart{};             // closure = sc on a Cartesian mesh
   bool VetBcEmit() const;    // the inner rule at the current implicit_bc_x1min is emit
   Real VetBathLo() const;    // entering inner intensity of emit (-1: diff)
   bool vet_x1per = false;    // periodic x1
@@ -158,9 +161,10 @@ class RadiationVet {
   DvceArray4D<Real> ibm_i;
   DvceArray3D<Real> ibm_f;
   DvceArray4D<Real> ibm_s;   // beams' stress column c sum w Omega_b mu1 I
-  std::vector<std::array<Real, 5>> ibm_t;   // (a beam's direction, intensity, y0, y1, its lines' place in a cell)
+  // (a beam's direction, intensity, y0, y1, its lines' place in a cell)
+  std::vector<std::array<Real, 5>> ibm_t;
   void ImplBeamInit(ParameterInput *pin);
-  void TrkBoxSet();   // (rays/sc_trk.cpp: a Cartesian mesh's mu and azimuths)
+  void LcBaseSet(const bool box);   // (rays/lc_setup.cpp: the base lines' numbers)
   DvceArray4D<Real> f0x1;       // x1 face F (m,k,j,i), lab frame, last stage; restart
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
@@ -352,13 +356,14 @@ class RadiationVet {
   void Time2Report();
   int Time2RstNchWant();        // restart channels this run keeps (0 unless sdirk2)
   int Time2RstNch();            // ...and writes (0 unless a slope is stored)
-  bool Time2RstAccept(const int nfile, const int ver, const int fl);   // a file's channels fit
+  // a file's channels fit
+  bool Time2RstAccept(const int nfile, const int ver, const int fl);
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
   int t2_ntd = 0;               // cubed sphere: the I^n channels, after those
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
   // the rays' light, a file's last nl channels, on the host until the first build
-  // (TrkTdInit): its array (nmb, nl, k, j, i), to be filled.  Time2RstNfh: of the
+  // (LcTdInit): its array (nmb, nl, k, j, i), to be filled.  Time2RstNfh: of the
   // t2_nfv + t2_ntd channels those before it (the cubed sphere's)
   Real *Time2RstLight(int nmb, int nl, int n3, int n2, int n1);
   int Time2RstNfh() const {return RstCssc() ? t2_nfv : 0;}
@@ -397,7 +402,7 @@ class RadiationVet {
   // the gas carries; cln_lsdt the step's dt.  StepLum: the luminosity, com the comoving
   bool cln_lson = false, t2_lim = false;   // (t2_lim: Time2FaceFct limited this stage)
   std::vector<Real> cln_lsh;
-  Real cln_lsdt = 0.0;
+  Real cln_lsdt = 0.0, cln_lsrc = 0.0;   // (cln_lsrc: the energy that esrc gave)
   void ShellEnergyAcc(const Real wt, const bool cut = false);
   bool StepLumOk() const {return cln_lsdt > 0.0 && !cln_lsh.empty();}
   Real StepLum(const int g, const bool com) const {
@@ -460,11 +465,22 @@ class RadiationVet {
   // icr_fmeas (pgen, fresh starts, rad_vet_steady.cpp): one more IcRadRun pass with the
   // force on the gas; its x1 momentum deposit dm - dt rho a_ref into icr_dm, gas restored
   bool icr_fmeas = false;
+  // icr_mode, how far this round relaxes the light (star_ic_equil's mixed rounds): to
+  // steady_tol of each cell's E; ROUGH: of the largest E (what thin layers lack then, the
+  // next rounds give); ONE: one pass at the full step, the pgen mixes E and T of the
+  // rounds.  icr_fac: the step factor the last round reached
+  int icr_mode = VET_ICR_FULL;
+  Real icr_fac = 0.0;
   DvceArray4D<Real> icr_dm;
   Real icr_dm_dt = 0.0;
-  // (pgen, star_ic_equil with mlt_flux_frozen) > 0: the relax of SteadyStart holds this cell's
-  // gas energy (its T stays the column's: convection, not radiative equilibrium, sets it)
+  // (pgen, star_ic_equil with mlt_flux_frozen) > 0: the relax of SteadyStart holds this
+  // cell's gas energy (its T stays the column's: convection, not radiative equilibrium,
+  // sets it).  In the solve such gas has no response (a heat capacity without bound): it
+  // emits and absorbs at its T, and what it gains or loses is what convection carries
   DvceArray4D<Real> icr_hold;
+  bool GasHeld() const {
+    return cln_insteady && cln_vzero && icr_hold.extent_int(0) == pmy_pack->nmb_thispack;
+  }
   //! spherical-polar wedge: fatal on an unsupported configuration (after ImplicitInit)
   void SphericalCheck(ParameterInput *pin);
   // spherical-polar or cubed-sphere mesh: the kernels take the Coordinates geometry
@@ -484,12 +500,13 @@ class RadiationVet {
   DvceArray1D<Real> acl_cnt_d;   // StageTimers clips (0 E raised, 1 |F| scaled)
   void EventTotals(Real *v);
   //! Cartesian rays: read <rad_vet>/vet_*, check the mesh, allocate
-  void ScCartInit(ParameterInput *pin);
-  int vgd_slab = -1;         // 1 a Cartesian mesh, 0 none, -1 not known yet (ScSlabSelect)
-  void ScSlabSelect();
+  void RayCartSetup(ParameterInput *pin);
+  // 1 a Cartesian mesh, 0 none, -1 not known yet (RaySlabSelect)
+  int vgd_slab = -1;
+  void RaySlabSelect();
   // the x1 faces
   DvceArray2D<Real> vgd_sx1f;
-  void ScSlabGeom();
+  void RaySlabGeom();
   DvceArray4D<Real> vgd_cfa;      // (nmb, 3, nx3, nx2): r-face vector areas / r_f^2
   // ---- the implicit stage solve (rad_vet_tasks.cpp)
   TaskStatus StageSolve(Driver *d, int stage);
@@ -501,6 +518,39 @@ class RadiationVet {
   // the steps of StageSolve, in order (rad_vet_tasks.cpp)
   void SolveBegin();
   void StageClosure();
+  // closure = m1 | fld (closure/rad_vet_closure_local.cpp): the closure of the cells' own
+  // E and F, no rays; cln_loc 0: vet
+  int cln_loc = 0;
+  Real loc_len = 0.0;        // the longest side of the mesh (fld)
+  DvceArray5D<Real> loc_e;   // m1: |f_0|; fld: E_0, its gradient and rate (5)
+  DvceArray5D<Real> loc_p;   // fld on the cubed sphere: E_0/E as a tensor (6); m1:
+                             // the faces' upwind light (24, M1FaceLight)
+  void ReadLocalClosure(ParameterInput *pin);
+  void LocalArrays();
+  void LocalClosure(const bool it);
+  void LimiterClosure(const bool it);
+  void M1Closure(const bool it);
+  void LocalMix();
+  void M1Carry();
+  void M1FaceLight(const bool it);
+  void M1Rates();
+  Real loc_df = 0.0;         // m1: the largest change of a pass's flux factor
+  // the closure's variable in the passes of a solve (LocalMix): what this pass reads,
+  // what the solve makes of it, and the differences of the passes held
+  static constexpr int kLocMix = 5;
+  DvceArray5D<Real> loc_x, loc_g, loc_h;
+  int loc_nh = 0;            // passes seen by the mixing
+  bool loc_ren = false;      // m1: the next pass renews M1FaceLight's
+  int loc_n0 = 0;            // m1: passes since they were made
+  int loc_nr = 0;            // m1: times they were made in this stage's solve
+  Real loc_r0 = 0.0;         // m1: loc_r2 of the second of them
+  Real loc_m[kLocMix][kLocMix] = {}, loc_r2 = 0.0;
+  void LimiterGradient();
+  void LimiterFaces();
+  void StressTables(const SolveArgs &x, const SolveArgs *px);
+  void StressShares(const SolveArgs &x, const SolveArgs *px);
+  void LimiterFlux(const int e);
+  void LocalEnds();
   SolvePass PassSetup();
   void FirstPass();
   void PassClosure(SolvePass &p);
@@ -519,6 +569,7 @@ class RadiationVet {
   void InitFaceFluxes();
   void OldVector();
   void BuildClosure();
+  void StartGas(const bool on);
   void PredictState();
   void RayMoments(HistArr5D dst, const bool solve = true);
   void ClosureExtrap();
@@ -533,7 +584,7 @@ class RadiationVet {
   void BathRows();
   void RayCut();
   int RayShares();
-  void ScHeadCut();
+  void RayHeadCut();
   // built: right after a ray build (TraceRays), where the solver's work vectors cln_w.o
   // are dead (the mem_arena lays them over the intensities a build rewrites): the fill's
   // scratch then lies in cln_w.o when that is its own allocation, else a per-call View
@@ -633,8 +684,7 @@ class RadiationVet {
   // layered cubed sphere: the x1 ghosts past a panel edge at an interface (LayerBV::
   // SeamCorners through cln_hpw, cln_hpb's x1_wide twin), after FillCC
   void LayerSeamCorners(DvceArray5D<Real> a, const int c0, const int nc);
-  std::array<Real, 2> GlobalDots(WorkVec w, const int nc, const int n,
-                                 const std::array<int, 4> ab);
+  std::array<Real, 2> GlobalDots(WorkVec w, const int n, const std::array<int, 4> ab);
   Real GlobalReduce(Real v, const bool max);
   Real SumCells(const DvceArray4D<Real> &a);
 
@@ -643,6 +693,7 @@ class RadiationVet {
   Real cln_tol = 1.0e-10;       // solver_tol: relative residual of the linear solve
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
+  bool cln_swp2 = false;        // the solve is slow: VCycle's second sweeps
   std::array<Real, 2> cln_capr{};   // |r| and tol of the last solve at solver_maxit
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
   // the PCR line factorization of each mg level's x1 rows (cln_pcr2's multipliers per
@@ -661,8 +712,8 @@ class RadiationVet {
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
-  int trk_node = 0;             // dbg_trk_node (test): ranks taken as one node
-  bool trk_edge = false;        // dbg_trk_edge (test): the held light lies across 2^32
+  int lc_node = 0;             // dbg_lc_node (test): ranks taken as one node
+  bool lc_edge = false;        // dbg_lc_edge (test): the held light lies across 2^32
   bool cln_laydbg = false;      // dbg_lay_book (test): the energy at a layer interface
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
@@ -686,37 +737,42 @@ class RadiationVet {
   bool cln_fin_rst = false;
   int cln_fin_ch = 0;
   bool cln_bth = false;         // light falls on an x1 end (a bath, a beam): cln_s holds
-  bool cln_bth_rst = false;     //   BathRows' slots; the file holds them; _ch: its channels
+  // BathRows' slots; the file holds them; _ch: its channels
+  bool cln_bth_rst = false;
   int cln_bth_ch = 0;
   DvceArray4D<Real> cln_bcf;    // RaysNoBath's end faces (m,k,j,end; 2 + end: J)
   bool cln_nbon = false;        // in RaysNoBath; cln_nbe: the baths it leaves out (lines
-  Real cln_nbe[2] = {0.0, 0.0};   // that move meanwhile take the light with them, TrkMove)
+  // that move meanwhile take the light with them, LcMove)
+  Real cln_nbe[2] = {0.0, 0.0};
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
   // clean_ray_cut (RayCut): no rays below shell cln_rcut, the state's own in every build.
-  // ray_cut_pad: the lines start that many shells below it (TrkBase)
+  // ray_cut_pad: the lines start that many shells below it (LcBase)
   bool cln_rcut_on = false;
   int cln_rcut = -1;
   int vgd_tdb0_rst = -1;       // a restart file's (rad_vet.cpp)
-  // the cut's lower bound known at setup (ScHeadCut; 0 none): ray_cut_floor in a
+  // the cut's lower bound known at setup (RayHeadCut; 0 none): ray_cut_floor in a
   // restart file
   int cln_rcut_lo = 0, cln_rcut_lo_rst = 0;
   bool cln_rcut_lw = false;    // (a cut held at the bound: said once)
   int cln_rcut_pad = 16;
   Real cln_rcut_thick = 20.0;  // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;
-  Real cln_rcut_err = 0.0;     // ray_cut_err (0 off): the limit's rms error in K/J left in
-                               // a shell
+  // ray_cut_err (0 off): the limit's rms error in K/J left in
+  // a shell
+  Real cln_rcut_err = 0.0;
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
   void FaceDonor(const bool first, const bool lat = true, const bool made = false);
+  void CrossOperator(const int e, const int dst, const int div = -1);
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
   bool cln_st7 = false;   // the operator's rows are 7-point (no cross factor; cs)
   bool cln_fwq = false;   // RhsFaces left the pass's al, ar in CLF_QL (2)
-  // 3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k), C's last change
+  bool cln_xop = false;   // the solve's passes from here on: C itself (CrossOperator)
+  // 3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k), C's last
+  // change (cln_xop: its factor)
   int cln_xqs = -1;
-  int cln_lza = 0;          // clean_cs_lz_abs
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
   DvceArray1D<Real> cln_ccnt;    // silent clamps' counts (VET_CC_*, CLEAN CLAMP)
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's
@@ -742,22 +798,23 @@ class RadiationVet {
   Real cln_pmore = 0.0;   // and the passes that takes
   Real cln_ngnsw = 0.0;   // solves switched so far
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
-  static constexpr bool cln_extrap = true;   // closure_form = extrap1 (the only form)
   static constexpr Real cln_trtol = 1.0e-13;   // residual stop of the exchange root
   int cln_wo_nc = 0;            // the slots of cln_w.o (BindWorkVecs)
   static constexpr int cln_hmax = 16;   // most variables of one ghost exchange
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
-  Real cln_bmax = 1.0e-7;       // newton_conv_max
+  Real cln_bmax = 1.0e-8;       // newton_conv_max
   bool cln_phirk = false;       // phi_rows (key)
-  bool cln_phir = false;        // the write-back's Phi = the rows' flux, al, ar, source of
-                                // the last linear solve (CLF_QL) at its solution
+  // the write-back's Phi = the rows' flux, al, ar, source of
+  // the last linear solve (CLF_QL) at its solution
+  bool cln_phir = false;
   Real cln_acc = 0.0;           // newton_acc: relative error wanted of E and T (0: the
                                 // changes over the rows' gross terms, newton_conv_max)
-  bool cln_last = false;        // the pass may be the last (its linear solve to newton_acc)
+  // the pass may be the last (its linear solve to newton_acc)
+  bool cln_last = false;
   Real cln_rlin = 0.0;          // largest residual a linear solve left (its rows' norm)
   void NetChange(const int n);  // verbose >= 2: the pass's change of E over E itself
-  Real TrkColumn() const;
+  Real LcColumn() const;
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
   int cln_bookn = 1;           // books_every: cycles between HrBooks' printed sums
@@ -771,7 +828,24 @@ class RadiationVet {
   std::vector<DvceArray5D<Real>> cln_mg;          // coarse levels of the multigrid
   std::vector<std::array<int, 3>> cln_mgn;        //   and their cells along x1..x3
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
-  int cln_mgnl = 2;             //   most coarse levels (solver_mg_levels)
+  int cln_mgnl = 32;            //   most coarse levels (solver_mg_levels)
+  // their ghost lines along x2, x3 (MgEdges, one list per level), read off the mesh's own
+  // exchange (MgEdgesInit): on-rank ghost dl, slot ds <- source sl, ss; packed pl, ps;
+  // received rl, rs; per message {rank, first line, lines}.  mge_wall: 1 at a wall
+  struct MgEdgeList {
+    int nl = 0, ns = 0, nr = 0, c2 = 1, c32 = 1, nx = 0;
+    DvceArray1D<int> dl, ds, sl, ss, pl, ps, rl, rs;
+    std::vector<std::array<int, 3>> snd, rcv;
+    DvceArray1D<Real> sb, rb;
+  };
+  std::vector<MgEdgeList> mge;
+  DvceArray2D<int> mge_wall;
+  bool mge_made = false;
+#if MPI_PARALLEL_ENABLED
+  MPI_Comm mge_comm = MPI_COMM_NULL;
+#endif
+  void MgEdgesInit();
+  void MgEdges(const int l, const int a);
   bool cln_dok = true;          // fkin: the last solve converged (memory d)
   int cln_nr1 = 0, cln_nr2 = 0;  // cells E < 0, faces |F| > c E_donor
   Real cln_fe = 0.0, cln_fv = 0.0;  // round-off levels of the Newton changes dE, dv
@@ -803,6 +877,26 @@ class RadiationVet {
   DvceArray5D<Real> cln_lg;
   Real cln_tp = 1.0e300;   // cln_mo's time where it is a set the trend may read
   void ClosureTrend();
+  // layered mesh: the x1 face between a finer layer and a coarser one above it belongs to the
+  // finer cells, as every such face does, but is no cell's low face: the slot of the sums that
+  // the rays bring through it (CLN_FX ..) is a ghost's, which a fill gives the coarser
+  // cell's.  Held beside the closure (cln_edg) and with each moment set (cln_edf: set, block
+  // with such a face, sum, k, j; a set known by its buffer, cln_edk), by the finer block
+  // alone; cln_edi: a MeshBlock's place in them, -1: none
+  DvceArray4D<Real> cln_edg;
+  HistArr5D cln_edf, cln_edr;   // (cln_edr: RedoMix's two)
+  DvceArray1D<int> cln_edi;
+  const void *cln_edk[4] = {nullptr, nullptr, nullptr, nullptr};
+  int cln_edn = -1;             // (this rank's such blocks; -1: not counted)
+  bool cln_eds = false;         // (cln_edg holds the closure's)
+  bool EdgeFaces();
+  int EdgeSet(const HistArr5D &a, const bool make);
+  void EdgeKeep();
+  void EdgeLine(const HistArr5D &a, const HistArr5D &b, const HistArr5D &c, const bool line,
+                const Real w, const DvceArray3D<int> &rep);
+  void EdgeMoments(const HistArr5D &dst);
+  void EdgeRedo(const Real th);
+  void ClosureGhosts();
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   Real cln_to = 1.0e300;   // cln_mo's time, from stage 1's line on (1e300: no line)
   bool cln_have_n = false, cln_have_c = false;
@@ -810,10 +904,11 @@ class RadiationVet {
   // accepted, its HrTdAccept done)
   HistArr5D cln_redo_c;
   int cln_redo_n = 0;
-  RayArr5D::HostMirror vgd_td0h;   // I^0, for the redos: the step's last sweep may re-make it
+  // I^0, for the redos: the step's last sweep may re-make it
   // the last redo's closure and residual (RedoMix; freed after the first step), in host
   // memory, staged through the device one (m, slot) slab at a time (a kernel's 5-byte
-  // writes to pinned host memory took 40-70 s per redo, H200); off the first step's peak
+  // writes to pinned host memory are very slow); off the first step's peak
+  RayArr5D::HostMirror vgd_td0h;
   HistArr5D::HostMirror cln_redo_o, cln_redo_r;
   Real RedoMix(const Real sc[]);
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
@@ -829,17 +924,15 @@ class RadiationVet {
     const Real tol = 16.0*std::numeric_limits<Real>::epsilon()*std::abs(ts);
     return ts - tb <= cln_reach*(tb - ta) + tol;
   }
-  static constexpr int kLineHalvings = 8;   // the closure line's halvings: then hold
-  bool cln_scope_said = false;  // (the scope that ran, printed once)
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n
   WorkVec cln_w;                 // work vectors (CLW_*)
   FaceVars cln_fc1, cln_fc2, cln_fc3;   // face variables (CLF_*)
-  void LayerMatch(const FaceVars &f, const int n);   // rad_vet_update.cpp
+  void LayerMatch(const FaceVars &f, const int n);   // rad_vet_layers.cpp
   void LayerBook(const DvceArray5D<Real> &own);
   void LayerRowBook(const FaceVars &f);
-  void LayerShare(const SolveArgs &x);   // rad_vet_update.cpp
-  void LayerOperatorMatch(const int src, const int dst);   // rad_vet_solver.cpp
+  void LayerShare(const SolveArgs &x);   // rad_vet_layers.cpp
+  void LayerOperatorMatch(const int src, const int dst);   // rad_vet_layers.cpp
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
   template <bool bud, typename SA>
@@ -912,6 +1005,7 @@ class RadiationVet {
 #endif
   };
   SolveHaloList cln_hdl;
+  HostList cln_wallb[3];   // the blocks with a physical side along x1, x2, x3 (GhostPhys)
   void HaloInit(const int n3, const int n2, const int n1);
   template <typename T> void HaloPost(const std::vector<GSeg<T>> &sg);
   template <typename T> void HaloFinish(const std::vector<GSeg<T>> &sg);
@@ -927,7 +1021,7 @@ class RadiationVet {
   void VetRayInit();           // checks, buffers, the direction set (first call)
   void VetRayReport();
 
-  // ---- the source (ln chi, ln S) of the rays (rays/sc_source.cpp)
+  // ---- the source (ln chi, ln S) of the rays (rays/ray_source.cpp)
   std::string vray_rat_keys;   // <mesh>/x2rat, x3rat != 1 named: VetRayInit refuses them
   int vray_icut = 0;           // first shell of the sweep (RayCut)
   int vray_iall = 0;           // the rays alone from this shell up (RayShares)
@@ -938,7 +1032,7 @@ class RadiationVet {
   DvceArray5D<Real> vray_bf;   // (m, 3, k, j, i): the step's gas v/c (Cartesian)
   void VetRayBeta(const bool it = false);   // vray_bf of the state a build traces
   // a moving gas: the rays' Gamma (vray_cs carries beta)
-  bool ScDop() const {return cln_feedback && vray_bf.extent_int(0) > 0;}
+  bool RayDop() const {return cln_feedback && vray_bf.extent_int(0) > 0;}
   Real vray_bft = -1.0;        // the time of vray_bf (once per step)
   DvceArray5D<Real> vray_cs_c;
   // lateral reads clamped; the step's max beta^2 >= 1/4; a cell (+ 1) of the build whose
@@ -951,143 +1045,166 @@ class RadiationVet {
   void VetRaySource(const bool cut = true);   // ln chi, ln S of a build
 
   bool vgd_on = false;         // closure = sc on spherical polar, cubed sphere
-  // the lines (rays/sc_trk.cpp): shared straight lines through the whole mesh; the rows read
+  // the lines (rays/lc_*): shared straight lines through the whole mesh; the rows read
   // the light they book at the faces.
-  // trk_store: GB of light per batch of shells (no bit depends on it).  Of the past the
-  // lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the MeshBlocks'
-  // cells (TrkNpast), which TrkLoad takes the time term from
-  // trk_set: the lines from the base, ray_trk_nc strata in p^2 and ray_trk_npsi azimuths (a box:
-  // polar angles and azimuths), and the azimuths of a family of tangents: ray_trk_nta, by the
-  // angle between the lines a cell sees near its horizon where that is 0 (TrkSetup)
-  int trk_set[3] = {12, 8, 0};
-  int trk_nta = 0;
-  bool trk_ncn = false;   // ray_trk_nc or _npsi named
-  Real trk_ang = 0.3;
-  Real trk_store = 3.0;
-  // ray_trk_old: 0 static lines, the time derivative in the E row alone
-  int trk_old = 3;
+  // lc_store: GB of light per batch of shells (no bit depends on it).  Of the past the
+  // lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, lc_cur are numbers of the MeshBlocks'
+  // cells (LcNpast), which LcLoad takes the time term from
+  // lc_set: the lines from the base, ray_lc_nc strata in p^2 and ray_lc_npsi azimuths
+  // (a box: polar angles and azimuths), from ray_lc_ang where neither is named
+  // (LcBaseSet); and the azimuths of a family of tangents: ray_lc_nta, by the angle
+  // between the lines a cell sees near its horizon where that is 0 (LcSetup)
+  int lc_set[3] = {12, 8, 0};
+  int lc_nta = 0;
+  bool lc_ncn = false;   // ray_lc_nc or _npsi named
+  Real lc_ang = 0.3;
+  Real lc_store = 3.0;
+  // ray_lc_old: 0 static lines, the time derivative in the E row alone
+  int lc_old = 3;
   int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (0: a file without)
-  bool cln_sf_rst = false;   // the file's deck has ray_trk_sf = true (Time2RstAccept)
+  bool cln_sf_rst = false;   // the file's deck has ray_lc_sf = true (Time2RstAccept)
   DvceArray5D<Real> cln_kd;  // KirchFaces, over t_L + t_R, by face
   void KirchFaces();
   DvceArray5D<Real> cln_ps;  // PressShares: PressShare of a face's lower and upper cell
   void PressShares(const SolveArgs *px, const int nf);
   void SourceSlope(DvceArray5D<Real> fz);
-  DvceArray5D<Real> trk_fz;  // (6 numbers a cell: VetRaySource)
-  void TrkFaceRise(TrkData &D);
+  DvceArray5D<Real> lc_fz;  // (6 numbers a cell: VetRaySource)
+  void LcFaceRise(LcData &D);
   // a cell's numbers a past state: chi, S, v/c, the digits chi and S as stored leave out;
   // E, what it leaves out, dS/dE, rho and T (the depths between two centres then)
-  static constexpr int TrkNpast() {return 12;}
-  // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
-  bool trk_s2 = false;
-  Real trk_b[2] = {1.0, 0.0};
-  std::shared_ptr<TrkData> trk;
-  bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
-  RayArr5D trk_cur;
-  int trk_leaves = 0;     // runs of lines tallied alone; 0: one a rank (rays/sc_trk.hpp)
-  int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
-  int trk_i00 = -1, trk_low = -1;   // that of the run's first lines; the lowest one the
-                          // first step's tries needed (TrkLower; in no copy)
-  bool trk_low0 = false;   // I^0 has no lag: the first step can begin on other lines
-  ParameterInput *pin_trk_ = nullptr;
-  std::vector<int> trk_faces;   // the ladder that core lines hang on, on whole mesh's shells
-  // where a family of tangents starts (trk::Edges), on the whole mesh's shells (in the restart
-  // file), known or not; the mesh's radial faces
-  std::vector<int> trk_rim, trk_0e;
-  bool trk_rimk = false;
+  static constexpr int LcNpast() {return 12;}
+  // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light lc_b[0] x + lc_b[1] I^n
+  bool lc_s2 = false;
+  Real lc_b[2] = {1.0, 0.0};
+  std::shared_ptr<LcData> lcs;
+  bool lc_shell = true;   // ray_lc_shell: the shell-mean light told exactly
+  RayArr5D lc_cur;
+  // runs of lines tallied alone; 0: one a rank (rays/lc_data.hpp)
+  int lc_leaves = 0;
+  int lc_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
+  int lc_i00 = -1, lc_low = -1;   // that of the run's first lines; the lowest one the
+                          // first step's tries needed (LcLower; in no copy)
+  bool lc_low0 = false;   // I^0 has no lag: the first step can begin on other lines
+  ParameterInput *pin_lc_ = nullptr;
+  // the ladder that core lines hang on, on whole mesh's shells
+  // where a family of tangents starts (lc::Edges), on the whole mesh's shells (in the
+  // restart file), known or not; the mesh's radial faces
+  std::vector<int> lc_faces;
+  std::vector<int> lc_rim, lc_0e;
+  bool lc_rimk = false;
   // (the first lines wait for the first build's opacity; a box has no tangents)
-  bool TrkNoRim() const {return vgd_slab != 1 && !trk_rimk;}
-  std::vector<Real> trk_rfa;
-  std::vector<Real> TrkEdgeLight(const Real q, int &top);
-  void TrkRimMove();
-  void TrkRimTell();
-  bool trk_put = false;   // (TrkLoad: this build's cells are kept)
-  std::vector<RayArr5D> trk_free;
-  RayArr5D TrkMake(const char *n) const;
-  void TrkSetup(int i0 = -1);
-  int TrkBase() const;
-  void TrkMove(const int i0);
-  bool TrkLagNew();   // (false: no second state to make it from)
-  int trk_nnew[2] = {0, 0};   // (new lines whose old light was made anew; lost)
-  bool TrkTurns(TrkData &D, const bool dop, const bool td, const Real top);
-  // the light's lag behind the static one at the lines' points (TrkPts), with each state of
-  // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
-  int trk_past = 0;   // (ray_trk_past: TrkPts::k)
-  Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)
-  // (rows: those of the stretches that reach above the ray cut it was made with, TrkPts::up)
-  struct TrkLagOf {RayArr5D first; DvceArray1D<float> second; int m;};
-  std::vector<TrkLagOf> trk_lags;
-  const void *trk_np = nullptr;   // (the state whose lag, of a restart file, has no parts)
-  DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
-  DvceArray1D<float> TrkLagMem(const size_t n) const;
-  DvceArray1D<float> TrkLagOver();
-  // the light that enters at mirrors and periodic x1 ends, with each state (TrkTurns)
-  std::vector<std::pair<RayArr5D, DvceArray1D<Real>>> trk_ends;
-  DvceArray1D<Real> TrkEnds(const RayArr5D &x, const bool make), trk_0x;
-  int TrkHoldNow() const;
-  void TrkHoldTo(const int m);
-  void TrkThin();   // (an accepted step: fewer points for a longer step)
-  Real TrkLights(const RayArr5D &x = RayArr5D());
-  void TrkWalkRest(const DvceArray1D<float> &lag, const DvceArray1D<float> &to,
-                   const bool steady);
-  template <class F> void TrkAllLight(const F &f);
-  bool trk_dim = false;   // light below half its steady light, on a line or held (TrkWalk)
+  bool LcNoRim() const {return vgd_slab != 1 && !lc_rimk;}
+  std::vector<Real> lc_rfa;
+  std::vector<Real> LcEdgeLight(const Real q, int &top);
+  void LcRimMove();
+  void LcRimTell();
+  bool lc_put = false;   // (LcLoad: this build's cells are kept)
+  std::vector<RayArr5D> lc_free;
+  RayArr5D LcMake(const char *n) const;
+  void LcSetup(int i0 = -1);
+  void LcSetMesh(LcMade &H, int i0);   // (its steps, in this order)
+  void LcSetLeaves(LcMade &H);
+  void LcSetBlocks(LcMade &H);
+  void LcSetStarts(LcMade &H);
+  void LcSetHost(LcMade &H);
+  void LcSetLines(LcMade &H);
+  void LcSetSlots(LcMade &H);
+  void LcSetOwn(LcMade &H);
+  void LcSetVolumes(LcMade &H);
+  void LcSetFrames(LcMade &H);
+  void LcSetCrossings(LcMade &H);
+  void LcSetLayers(LcMade &H);
+  void LcSetBottom(LcMade &H);
+  void LcSetStore(LcMade &H);
+  void LcSetTell(LcMade &H);
+  void LcSetUniform(LcMade &H);
+  int LcBase() const;
+  void LcMove(const int i0);
+  bool LcLagNew();   // (false: no second state to make it from)
+  int lc_nnew[2] = {0, 0};   // (new lines whose old light was made anew; lost)
+  bool LcTurns(LcData &D, const bool dop, const bool td, const Real top);
+  // the light's lag behind the static one at the lines' points (LcPts), with each state
+  // of the cells; the stretches ray_lc_hold c dt long (0: every crossing)
+  int lc_past = 0;   // (ray_lc_past: LcPts::k)
+  Real lc_hold = 1.0, lc_holdr = 0.125;   // (and at most ray_lc_hold_r r)
+  // (rows: those of the stretches that reach above the ray cut it was made with,
+  // LcPts::up)
+  struct LcLagOf {RayArr5D first; DvceArray1D<float> second; int m;};
+  std::vector<LcLagOf> lc_lags;
+  // (the state whose lag, of a restart file, has no parts)
+  const void *lc_np = nullptr;
+  DvceArray1D<float> LcLag(const RayArr5D &x, const bool make);
+  DvceArray1D<float> LcLagMem(const size_t n) const;
+  DvceArray1D<float> LcLagOver();
+  // the light that enters at mirrors and periodic x1 ends, with each state (LcTurns)
+  std::vector<std::pair<RayArr5D, DvceArray1D<Real>>> lc_ends;
+  DvceArray1D<Real> LcEnds(const RayArr5D &x, const bool make), lc_0x;
+  int LcHoldNow() const;
+  void LcHoldTo(const int m);
+  void LcThin();   // (an accepted step: fewer points for a longer step)
+  Real LcLights(const RayArr5D &x = RayArr5D());
+  void LcWalkRest(const DvceArray1D<float> &lag, const DvceArray1D<float> &to,
+                  const bool steady);
+  template <class F> void LcAllLight(const F &f);
+  // light below half its steady light, on a line or held (LcWalk)
+  bool lc_dim = false;
   // in the restart file, behind all records (its name, where, a file a rank)
-  std::string trk_rstf;
-  IOWrapperSizeT trk_rsta = 0;
-  bool trk_rst1 = false;
-  void TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
-  void TrkLagRead();
+  std::string lc_rstf;
+  IOWrapperSizeT lc_rsta = 0;
+  bool lc_rst1 = false;
+  void LcLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
+  void LcLagRead();
   // I^0's lines (first shell), cut, points and lag, for the first step's redos
-  int trk_0[3] = {0, 0, 0};
-  HostArray1D<float> trk_0l;
-  void TrkRedo(const bool save);
-  bool TrkLower();
-  void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
-                 const bool sides = true);
-  void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
-  void TrkLayBook(const DvceArray1D<Real> &own, const DvceArray4D<Real> &raw);
-  void TrkHin();
+  int lc_0[3] = {0, 0, 0};
+  HostArray1D<float> lc_0l;
+  void LcRedo(const bool save);
+  bool LcLower();
+  void LcLeaves(LcData &D, const Real top, const std::function<void(int)> &walk,
+                const bool sides = true);
+  void LcLayOwn(const int ib, const DvceArray1D<Real> &own);
+  void LcLayBook(const DvceArray1D<Real> &own, const DvceArray4D<Real> &raw);
+  void LcHin();
   // the tallies and a batch's light, a build's alone, over the solver's scratch
-  bool trk_inb = false;            // (a build is on: that scratch is dead)
-  int64_t TrkScratchNeed() const;
-  int64_t TrkScratchKeep() const;   // (of it up to what is read after the walk)
-  void TrkScratch();
-  void TrkScratchDrop();
-  void TrkSpent(const DvceArray1D<Real> &a);
+  bool lc_inb = false;            // (a build is on: that scratch is dead)
+  int64_t LcScratchNeed() const;
+  int64_t LcScratchKeep() const;   // (of it up to what is read after the walk)
+  void LcScratch();
+  void LcScratchDrop();
+  void LcSpent(const DvceArray1D<Real> &a);
   // (o: not the present cells but a state x held of them, its rates q (x - y)/x)
-  struct TrkPast {RayArr5D x, y; Real q;};
-  void TrkLoad(const TrkPast *o = nullptr);
-  void TrkPass(const HostArray5D<Real> &old);   // (old: ScBuild's copy of the closure)
+  struct LcPast {RayArr5D x, y; Real q;};
+  void LcLoad(const LcPast *o = nullptr);
+  void LcPass(const HostArray5D<Real> &old);   // (old: RayCompute's copy of the closure)
   template <int G, bool DOP, bool TD, int PA, bool DIM>
-  void TrkWalk(TrkData &D, const int ib, const bool first);
-  void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
-  void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
-                 const bool sides);
-  template <int G> void TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
+  void LcWalk(LcData &D, const int ib, const bool first);
+  void LcWalkOn(LcData &D, const bool dop, const bool td, const int ib,
+                const bool first);
+  void LcBookOn(LcData &D, const int ib, const Real top, const int lv,
+                const bool sides);
+  template <int G> void LcWalkAs(LcData &D, const bool dop, const bool td, const int ib,
                  const bool first);
-  template <int G> void TrkAim(TrkData &D, const int ib, const int b);
-  template <int G> void TrkBook(TrkData &D, const int ib, const Real top, const int lv,
-                                const bool sides);
-  void TrkClosure();
-  bool TrkFaceLevel();
-  int trk_lvl = -1;   // the closure's TrkFaceLevel: its answer, -1 to be made
-  void TrkTdInit();
+  template <int G> void LcAim(LcData &D, const int ib, const int b);
+  template <int G> void LcBook(LcData &D, const int ib, const Real top, const int lv,
+                               const bool sides);
+  void LcClosure();
+  bool LcFaceLevel();
+  int lc_lvl = -1;   // the closure's LcFaceLevel: its answer, -1 to be made
+  void LcTdInit();
   // static lines: the light's change while it crosses its path, against the lines' error
-  void TrkDelay();
-  bool trk_dl = false;             // (above it at the last step)
-  void TrkRstLoad(const RayArr5D &x, const int q);
-  void TrkTdCopy();
-  void TrkTdSpare();
-  void TrkTdPoison();
-  void TrkTdVec(const bool bdf, const Real b0, const Real b1);
+  void LcDelay();
+  bool lc_dl = false;             // (above it at the last step)
+  void LcRstLoad(const RayArr5D &x, const int q);
+  void LcTdCopy();
+  void LcTdSpare();
+  void LcTdPoison();
+  void LcTdVec(const bool bdf, const Real b0, const Real b1);
   // of the last sweep, (m, k, j, i) interior cells, 0-based: fvc_dsb, the mean over the
   // lines of chi (S on them - S of the cell), which the E rows' emission takes up
   DvceArray4D<Real> fvc_dsb;
   // the ring history header of an old restart file (kVetRaRstMagic): skipped
   static constexpr int VET_RA_RST_NH = 11;   // int64 header entries
   DvceArray4D<Real> vgd_hin;   // (m,k,j,0): sum w mu over mu = n . e_1 > 0
-  // memory arena: the lines' tallies and the solve scratch dead across a ScBuild in
+  // memory arena: the lines' tallies and the solve scratch dead across a RayCompute in
   // one allocation
   bool marena_on = false, marena_sealed = false;
   DvceArray1D<Real> marena;   // a build's arrays, then (first checkpoint) solve scratch
@@ -1107,8 +1224,8 @@ class RadiationVet {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
   }
   void MemArenaMake();   // the first build's allocation
-  // scratch of n Reals after a build (the binds and carves there are dead across one), nullptr
-  // where the arena has no room for it
+  // scratch of n Reals after a build (the binds and carves there are dead across one),
+  // nullptr where the arena has no room for it
   int64_t MemArenaFree() const;
   int64_t MemArenaTailNeed() const;
   void MemArenaTail();
@@ -1123,20 +1240,21 @@ class RadiationVet {
   }
   void MemArenaSeal();
   void BindWorkVecs();   // cln_w.o, .s at the first solve (mem_arena)
-  // the geometry of a theta-periodic seam's ghost rows is that of their images (SeamImage)
+  // the geometry of a theta-periodic seam's ghost rows is that of their images
+  // (SeamImage)
   bool vgd_wsg = false;
   Real vgd_tsrc = 0.0, vgd_tswp = 0.0;
-  void ScInit();
-  void ScBuild();
-  void ScSource();
-  void ScPost();
+  void RaySetup();
+  void RayCompute();
+  void RaySource();
+  void RaySourceCheck();
   void VetRaySourceEnd(const bool cut);
   // time-dependent rays (backward Euler or SDIRK2), one build per accepted step
   // (HrTdAccept): after a stretch's steady part I_sc, I = (I_sc + q l g)/(1 + q l a),
   // q = 1/(c dt), g the light I^n at that point.  vgd_tds (outside the mem_arena): the
-  // cells' numbers that I^n is told from (TrkNpast)
+  // cells' numbers that I^n is told from (LcNpast)
   bool vgd_tdf = false;   // I^0 not yet made: the next build's static sweep
-  bool vgd_tdloc = false;   // rays_td_init = local: I^0 the cells' E (TrkTdInit)
+  bool vgd_tdloc = false;   // rays_td_init = local: I^0 the cells' E (LcTdInit)
   Real vgd_tdq = 0.0;
   RayArr5D vgd_tds;
   // vgd_tdp: the SDIRK2 stage vector
@@ -1173,7 +1291,7 @@ class RadiationVet {
   void HrTdStage1Vec();
   // restart channels: I^n, I^{n-1}, its time, iw's E^n and a 0 (HrTdRst)
   // HrTdNd: channels of one light: the cells' numbers (static lines: none)
-  int HrTdNd() const {return ((trk_old != 0) ? TrkNpast() : 0);}
+  int HrTdNd() const {return ((lc_old != 0) ? LcNpast() : 0);}
   int HrTdNch() const {return 2*HrTdNd() + 3;}
   // a restart file's light (vgd_tdrh) is these lines'
   bool HrTdFileFits() const {
@@ -1182,10 +1300,10 @@ class RadiationVet {
   }
   DvceArray5D<Real> vgd_tdr;   // the dump's cell-sized channels (HrTdRst)
   // a restart file's cell-sized ray channels (Time2RstSet), on the HOST until the first
-  // build loads them (TrkTdInit): on the device they overflowed it at a large restart
+  // build loads them (LcTdInit): on the device they overflowed it at a large restart
   HostArray5D<Real> vgd_tdrh;
   // a restart's first step: the BDF2 history's flags (vgd_tdook, vgd_tdot; vgd_tdo itself
-  // is not rolled back) as its first build loaded them (TrkTdInit, after the cycle's
+  // is not rolled back) as its first build loaded them (LcTdInit, after the cycle's
   // checkpoints); a redo of that step takes them again
   Real vgd_tdrot = -1.0;
   bool vgd_tdrok = false;
@@ -1218,7 +1336,16 @@ class RadiationVet {
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
+  void ConeCells(const int e, const bool diag);
   void SlipOwnTime();
+  // sdirk2's stage 1: the gas row's old eint (CLW_EI) at the solve's v (StageWork);
+  // cln_stw what it holds beyond the gas's own, never booked
+  DvceArray4D<Real> cln_stw, cln_stn;   // (cln_stn: the pressure at t^n)
+  bool cln_stwok = false;   // (this step's, for the flux state: Time2GasTime)
+  bool cln_stnok = false;   // (cln_stn is this step's)
+  bool StageWorkOn() const;
+  void StageWork(const bool first);
+  void StageWorkStart();
   int cln_wbrej = 0;    // this solve's state is rejected: its dtr_why
   Real cln_wbres = 0.0;   // and dtr_resid
   void RejectStep();
@@ -1226,19 +1353,15 @@ class RadiationVet {
   // advect_face = hydro: the mass flux's normal velocity less the two cells' mean at each
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
+  DvceArray5D<HalfReal> cln_slipd;   // (its change over the last step, cln_slipdt)
+  Real cln_slipdt = 0.0;
+  int cln_sd_ch = 0;             // (that change's channels in a restart file, 3 or 0)
   // bit d of cell (m, k, j, i): the gas crossed its low face along d
   // by the first-order flux (FOFC, rhof = 0) in a stage of this solve, the light too
   DvceArray4D<uint8_t> cln_sfo;
   void FaceSlip(Driver *pdrive, const int stage);
-  // implicit pdv: the gas pressure work, face flux P = p_f v_f, in the stage solves at
-  // the pass iterate (PdvStage), not in the hydro's explicit stages (PdvHydro); cln_pdq
-  // the solve's -h div P per cell (in CLW_EI)
-  bool cln_pdv = false;
-  DvceArray4D<Real> cln_pdq;
-  DvceArray5D<Real> PdvFaces(const DvceArray5D<Real> &q, const bool hyd);
-  void PdvHydro(Driver *pdrive, const int stage);
-  void PdvStage(const bool first);
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
+  void FloorKick();
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum
   Real cln_fcn[4] = {0.0, 0.0, 0.0, 0.0};   // the run's: cells cut, signed momentum

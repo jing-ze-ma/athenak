@@ -53,6 +53,8 @@ struct ResistivityTaskIDs {
 //! \class Resistivity
 //  \brief data and functions that implement various resistive physics
 
+enum StepHeatTask {HEAT_MARK, HEAT_HOLD, HEAT_LEND, HEAT_OWE, HEAT_PAY};
+
 class Resistivity {
  public:
   Resistivity(MeshBlockPack *pp, ParameterInput *pin);
@@ -91,12 +93,13 @@ class Resistivity {
   DvceArray4D<Real> rkg_bflx;
   // <mhd>/rkg_lean: the intermediate super-stages (stage < s) skip what only the last
   // stage needs (conserved-variable halo exchange, EOS inversion, timestep) and copy
-  // only the energy slot of the conserved registers. Uniform cubed-sphere meshes only.
+  // only the energy slot of the conserved registers. Every mesh without refinement.
   bool rkg_lean = false;
   // <mhd>/rkg_strang: the super-step is split in two halves of dt/2, one before and one
   // after the RK stages (Driver::Execute), so the resistive operator is Strang-split.
-  // Each half takes its stage count from dt/2 and the dt_diff of the cycle start; eta
-  // (and ad_coef) is refreshed from w0 before the second half (RefreshEta). The rkg_bflx
+  // Each half takes its stage count from dt/2 and the dt_diff of its own start
+  // (DtDiffNow); eta (and ad_coef) is refreshed from w0 before the second half
+  // (RefreshEta). The rkg_bflx
   // flux of the cycle is the mean of the two halves (slots 6|7 hold the first).
   bool rkg_strang = false;
   // <mhd>/rkg_strang_fuse (needs rkg_strang): the second half of cycle n and the first
@@ -110,6 +113,14 @@ class Resistivity {
   Real rkg_dtfac = 1.0;    // set by the driver: fraction of pmesh->dt it spans
                            // (fused: (dt_n/2 + dt_{n+1}/2)/dt_{n+1})
   void RefreshEta();
+  Real DtDiffNow();        // Mesh::dt_diff of the state a super-step starts from
+  // rkg_strang with <rad_vet>: the super-steps' heat for the radiation solves inside the
+  // step (StepHeat): the heat of the super-step before the stages, the closing half's
+  // that the last step's solve had in advance and a carried half still owes, and dt/2
+  // over the length of the super-step before the stages
+  DvceArray4D<Real> rkg_heat, rkg_owed;
+  Real rkg_adv = 1.0;
+  void StepHeat(const StepHeatTask what);
   // <mhd>/cs_resist_x1_centred: on a cubed sphere with a stretched radial grid, take the
   // radial derivative of the Stokes loop at the x1 face instead of at the midpoint of
   // the two cell centres (resistivity_gnomonic.cpp)
@@ -190,6 +201,16 @@ class Resistivity {
   void AddEMFDirect(const DvceEdgeFld4D<Real> &efld_resist, DvceEdgeFld4D<Real> &efld);
   void AddFluxGeneralResist(const DvceFaceFld4D<Real> &b, const DvceArray5D<Real> &bc,
                             DvceFaceFld5D<Real> &flx);
+  // the registers of a super-step and the EMFs: live only within it (MHD::FluxScratch)
+  template <class V> void StepScratch(V &&v) {
+    for (auto *a : {&u_ideal, &uflx_ideal.x1f, &uflx_ideal.x2f, &uflx_ideal.x3f, &u2}) {
+      v(*a, "RKG register");
+    }
+    for (auto *a : {&b_ideal.x1f, &b_ideal.x2f, &b_ideal.x3f, &b2.x1f, &b2.x2f, &b2.x3f,
+                    &efld_ideal.x1e, &efld_ideal.x2e, &efld_ideal.x3e, &efld_resist.x1e,
+                    &efld_resist.x2e, &efld_resist.x3e, &jnorm.x1e, &jnorm.x2e,
+                    &jnorm.x3e, &jcur.x1e, &jcur.x2e, &jcur.x3e}) v(*a, "RKG field");
+  }
   void NewTimeStep(const DvceArray5D<Real> &w, const EOS_Data &eos_data);
   void NewTimeStepGeneralResist(const DvceArray5D<Real> &w, const EOS_Data &eos_data);
   void ClearResistiveEMFs(DvceEdgeFld4D<Real> &efld);

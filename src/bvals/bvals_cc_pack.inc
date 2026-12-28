@@ -13,11 +13,9 @@
 #else
   auto BVCC_PACK_NAME = KOKKOS_LAMBDA(const TeamMember_t &tmember, const auto kseam_) {
 #endif
-    const int lr_ = tmember.league_rank()/nsp_;
-    const int sp_ = tmember.league_rank() - lr_*nsp_;
-    const int m = (lr_)/(nnghbr*nvar);
-    const int n = (lr_ - m*(nnghbr*nvar))/nvar;
-    const int vl = (lr_ - m*(nnghbr*nvar) - n*nvar);
+    const int e_ = tmember.league_rank()/nvar;
+    const int vl = tmember.league_rank() - e_*nvar;
+    const int m = wl_(4*e_), n = wl_(4*e_+1), sp_ = wl_(4*e_+2), nsp_ = wl_(4*e_+3);
 #if defined(KOKKOS_ENABLE_CUDA)
     const int v = BvVarOf(vmask_, vl);   // (bvals.hpp)
 #else
@@ -399,6 +397,20 @@
               int index = i-il + ni*(sj*(j-jl) + sk*(k-kl) + nk*nj*vl);
               sbuf[n].vars(m,index) = val;
             });
+          }
+        });
+      } else if (n < 8 && nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
+        // an x1 face, few cells deep: all its cells over all lanes of the team
+        const bool loc = (nghbr.d_view(m,n).rank == my_rank);
+        Kokkos::parallel_for(Kokkos::TeamVectorRange(tmember, q0_*ni, q1_*ni),
+        [&](const int q) {
+          const int kj = q/ni, i = q - kj*ni, k = kj/nj, j = kj - k*nj;
+          const int ib = i + ni*(j + nj*(k + nk*vl));
+          const Real val = a(m,v,k+kl,j+jl,i+il);
+          if (loc) {
+            rbuf[dn].vars(dm,ib) = val;
+          } else {
+            sbuf[n].vars(m,ib) = val;
           }
         });
       } else {   // normal boundary exchange

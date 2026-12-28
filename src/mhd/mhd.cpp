@@ -111,6 +111,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     w0("prim",1,1,1,1,1),
     b0("B_fc",1,1,1,1),
     bcc0("B_cc",1,1,1,1,1),
+    bcv("B_cv",1,1,1,1,1),
     coarse_u0("ccons",1,1,1,1,1),
     coarse_w0("cprim",1,1,1,1,1),
     coarse_b0("cB_fc",1,1,1,1),
@@ -221,12 +222,6 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
   ifltr = tracers.fl ? (nmhd + tracers.FlOff()) : -1;
   // (hydro/dual_energy.hpp): every key read only when named
   dual.Read(pin, "mhd", peos->eos_data, nmhd, tracers.DuOff());
-  if (dual.retest) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "<mhd>/fofc_retest is not implemented (hydro only)"
-              << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
   for (const char *k : {"merge_lat_rc"}) {
     if (!pin->DoesParameterExist("mhd", k)) continue;
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -394,6 +389,10 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
       Kokkos::realloc(wder, nmb, NDERIVED, ncells3, ncells2, ncells1);
       Kokkos::realloc(wtemp, nmb, ncells3, ncells2, ncells1);
     }
+    if (peos->eos_data.dfloor_keep_velocity && peos->eos_data.defer_cons_floors) {
+      Kokkos::realloc(dfl_fv, nmb, ncells3, ncells2, ncells1);
+      Kokkos::deep_copy(dfl_fv, 1.0);
+    }
 
     // allocate memory for face-centered and cell-centered magnetic fields
     Kokkos::realloc(bcc0,   nmb, 3, ncells3, ncells2, ncells1);
@@ -560,6 +559,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     if (use_wellbalance_dynamic) {
       // 5 stencil states x 3 channels (d, e, p) of the local hydrostatic background
       Kokkos::realloc(wbq0, nmb, 15, ncells3, ncells2, ncells1);
+      peos->eos_data.wb_face_dev = (indcs.ng > 2);
       Kokkos::realloc(wbg_cnt, 2);
     }
     }
@@ -714,6 +714,9 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
               !pmy_pack->pmesh->multilevel;
     if (pin->DoesBlockExist("rad_vet")) {   // (recorded, as <hydro>'s)
       use_dfl = pin->GetOrAddBoolean("mhd", "dfloor_flux_limit", use_dfl);
+    }
+    if (use_dfl && pin->DoesParameterExist("mhd", "dfloor_flux_wall")) {
+      dfl_wall = pin->GetBoolean("mhd", "dfloor_flux_wall");
     }
     if (use_dfl) {
       pbval_dfl = new MeshBoundaryValuesCC(ppack, pin, false);

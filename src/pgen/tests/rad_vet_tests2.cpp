@@ -124,8 +124,11 @@ bool vet_cy_add = false;   // cyl_add: where objects overlap their T - cyl_t_bg 
 Real vet_cy_vx = 0.0, vet_cy_sg = 0.0;
 // cyl_atm_h H > 0 (sp, objects sph): a grey atmosphere tau = exp(-(r - cyl_atm_r)/H), rho =
 // cyl_rho_bg tau, T = cyl_t_bg (3/4 (tau + 2/3))^(1/4); an object at the distance d is a
-// smooth spot on it: rho and T times (cyl_rho, cyl_t)^exp(-(d/cyl_r)^2) (test star_spots)
+// smooth spot on it: rho and T times (cyl_rho, cyl_t)^exp(-(d/cyl_r)^2) (test star_spots).
+// cyl_atm_sub n > 0 (even shells): a cell holds the volume means of rho and rho T over n^3
+// points, as a star's cells do; 0: their values at its centre
 Real vet_cy_ah = 0.0, vet_cy_ar = 1.0;
+int vet_cy_sub = 0;
 
 // radshock: the two Dirichlet end states (rho, v, E_gas, E_rad, F_rad)
 Real vet_rs_l[5] = {1.0, 0.0, 1.0, 0.0, 0.0};
@@ -356,6 +359,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (pin->DoesParameterExist("problem","cyl_atm_h")) {
       vet_cy_ah = pin->GetReal("problem","cyl_atm_h");
       vet_cy_ar = pin->GetReal("problem","cyl_atm_r");
+      vet_cy_sub = pin->GetOrAddInteger("problem","cyl_atm_sub",0);
     }
     vet_cy_gm1 = pmbp->phydro->peos->eos_data.gamma - 1.0;
     user_srcs_func = RadVetCylGas;
@@ -1062,17 +1066,20 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       rla = pin->GetReal("problem","rho_lat_amp");
     }
     // rho_step_lat = R (read only when named, every grid): the density of every other
-    // cell (rho_step_n = n: every n-th) along x2 or x3 (rho_step_dir) times R
+    // cell (rho_step_n = n: every n-th; rho_step_w = w: rows w cells wide) along x2 or x3
+    // (rho_step_dir) times R
     const Real rst = pin->DoesParameterExist("problem","rho_step_lat") ?
                      pin->GetReal("problem","rho_step_lat") : 1.0;
     const int rsd = (rst != 1.0) ? pin->GetInteger("problem","rho_step_dir") : 3;
     const int rsn = pin->DoesParameterExist("problem","rho_step_n") ?
                     pin->GetInteger("problem","rho_step_n") : 2;
-    const Real rdx = (rsd == 2) ?
+    const int rsw = pin->DoesParameterExist("problem","rho_step_w") ?
+                    pin->GetInteger("problem","rho_step_w") : 1;
+    const Real rdx = rsw*((rsd == 2) ?
                      (pmy_mesh_->mesh_size.x2max - pmy_mesh_->mesh_size.x2min)/
                      pmy_mesh_->mesh_indcs.nx2 :
                      (pmy_mesh_->mesh_size.x3max - pmy_mesh_->mesh_size.x3min)/
-                     pmy_mesh_->mesh_indcs.nx3;
+                     pmy_mesh_->mesh_indcs.nx3);
     auto mbpan = pmbp->pmb->mb_panel;
     auto &msz = pmy_mesh_->mesh_size;
     const Real x1a = msz.x1min, x1l = msz.x1max - msz.x1min;
@@ -1364,6 +1371,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
   const Real rb = vet_cy_rhob, tb = vet_cy_tb, gm1 = vet_cy_gm1;
   const bool add = vet_cy_add;
   const Real vx = vet_cy_vx, sgr = vet_cy_sg, ah = vet_cy_ah, ar = vet_cy_ar;
+  const int sub = vet_cy_sub;
   par_for("vet_cyl_reset", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real xv, yv, zv;
@@ -1395,6 +1403,29 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
                              SQR(zv - p.v[c][6]))/SQR(p.v[c][2]));
         d *= pow(p.v[c][3], g);
         t *= pow(p.v[c][4], g);
+      }
+      if (sub > 0) {
+        const auto &z = size.d_view(m);
+        Real sv = 0.0, sd = 0.0, sp = 0.0;
+        for (int q = 0; q < sub*sub*sub; ++q) {
+          const Real r = z.x1min + z.dx1*(i - is + (q % sub + 0.5)/sub),
+                     th = z.x2min + z.dx2*(j - js + ((q/sub) % sub + 0.5)/sub),
+                     ph = z.x3min + z.dx3*(k - ks + (q/(sub*sub) + 0.5)/sub),
+                     x = r*sin(th)*cos(ph), y = r*sin(th)*sin(ph), w = r*cos(th),
+                     v = r*r*sin(th), ta = exp(-(r - ar)/ah);
+          Real ld = 0.0, lt = 0.0;
+          for (int c = 0; c < nc; ++c) {
+            const Real g = exp(-(SQR(x - p.v[c][0]) + SQR(y - p.v[c][1]) +
+                                 SQR(w - p.v[c][6]))/SQR(p.v[c][2]));
+            ld += g*log(p.v[c][3]);
+            lt += g*log(p.v[c][4]);
+          }
+          sv += v;
+          sd += v*ta*exp(ld);
+          sp += v*ta*exp(ld + lt)*pow(0.75*(ta + 2.0/3.0), 0.25);
+        }
+        d = rb*sd/sv;
+        t = tb*sp/sd;
       }
     }
     for (int c = 0; c < ((ah > 0.0) ? 0 : nc); ++c) {

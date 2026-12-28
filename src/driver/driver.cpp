@@ -56,10 +56,10 @@ void DualMark(Mesh *pm) {
   if (pm->pmb_pack->phydro != nullptr) pm->pmb_pack->phydro->dual.Mark(pm->pmb_pack);
   if (pm->pmb_pack->pmhd != nullptr) pm->pmb_pack->pmhd->dual.Mark(pm->pmb_pack);
 }
-// the momentum the hydro inversions' floors removed in the step (DualEnergy::LedgerLine)
+// the momentum the inversions' floors removed in the step (DualEnergy::LedgerLine)
 void DualLedger(Mesh *pm, const std::string &when) {
-  auto *ph = pm->pmb_pack->phydro;
-  if (ph != nullptr) ph->dual.LedgerLine(when);
+  if (pm->pmb_pack->phydro != nullptr) pm->pmb_pack->phydro->dual.LedgerLine(when);
+  if (pm->pmb_pack->pmhd != nullptr) pm->pmb_pack->pmhd->dual.LedgerLine(when);
 }
 // <hydro|mhd>/floor_pay = rad: the energy the fluid floors and dual selection created
 // is taken from E_rad of the same cell (hydro/dual_energy.hpp)
@@ -644,7 +644,8 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
     const bool trc_s = (pmesh->pmb_pack->pmhd != nullptr) &&
                        pmesh->pmb_pack->pmhd->trc_strang;
     // <rad_vet>: the RKG halves wrap the whole step (the radiation stages, the backward-
-    // Euler fallback): the closing half runs after the radiation (rkg_late).  The Lie
+    // Euler fallback): the closing half runs after the radiation (rkg_late), whose last
+    // solve has the closing half's heat in advance (Resistivity::StepHeat).  The Lie
     // split (rkg_strang = false) would be first order: FATAL
     const bool rkg_rad = (prs0 != nullptr) && prs0->use_rkg_sts &&
                          pmesh->pmb_pack->pradvet != nullptr;
@@ -681,7 +682,12 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
     if (rkg_fuse && pin->DoesParameterExist("mhd", "rkg_fuse_sync")) {
       const std::string sm = pin->GetString("mhd", "rkg_fuse_sync");
       if (sm == "none") {
-        rkg_nosync = true;
+        // (<rad_vet>: u0 has the carried half's heat in advance; a dump must not)
+        rkg_nosync = !rkg_rad;
+        if (rkg_rad && global_variable::my_rank == 0) {
+          std::cout << "NOTE <mhd>/rkg_fuse_sync = none: outputs with <rad_vet>"
+                    << std::endl;
+        }
       } else if (sm != "outputs") {
         std::cout << "### FATAL ERROR: <mhd>/rkg_fuse_sync must be outputs or none, not '"
                   << sm << "'" << std::endl;
@@ -758,7 +764,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       // (Lie, first order in dt; the default).  <mhd>/rkg_strang = true:
       // dt/2 here, before the RK stages (after the before_timeintegrator split work), and
       // dt/2 after them (Strang, second order; the Athena++ RKL2 placement).  Each half
-      // takes its stage count from dt/2 and the cycle's dt_diff (Resistivity::TotStage).
+      // takes its stage count from dt/2 and its own dt_diff (Resistivity::TotStage).
       Resistivity *prs = (pmesh->pmb_pack->pmhd != nullptr) ?
                         pmesh->pmb_pack->pmhd->presist : nullptr;
       const bool rkg_on = (prs != nullptr) && prs->use_rkg_sts;
@@ -818,6 +824,10 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
             {pmesh->pmb_pack->pgrav->pmgd->Solve(this, stage);}
         ExecuteTaskList(pmesh, "stagen", stage);
         ExecuteTaskList(pmesh, "after_stagen", stage);
+        if (rkg_rad && stage == nexp_stages) {   // (the diffusion's heat for this solve)
+          prs->StepHeat(HEAT_LEND);
+          (void) pmesh->pmb_pack->pmhd->ConToPrim(this, stage);
+        }
       };
       // the pgen registers at the stage-loop start (the backward-Euler redo
       // below puts them back with U^n); taken only when a redo can happen
@@ -895,6 +905,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       if (pdtr_ != nullptr && pdtr_->on && pdtr_->Failed(pmesh)) {
         if (t2kind >= 0) {pvet->Time2AutoBeEnd(4, t2sec(t2w0, t2we), 0.0);}
         if (!pdtr_->Retry(pmesh, this)) {
+          DeviceIdle();
 #if MPI_PARALLEL_ENABLED
           MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
 #else
@@ -950,6 +961,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
             rkg_pend = 0.0;
           } else {
             rkg_pend = 0.5*pmesh->dt;
+            if (rkg_rad) {prs->StepHeat(HEAT_OWE);}
           }
           // rkg_fuse_sync none: the carried half travels in the header of
           // every rst written from here on (in-loop and final)
@@ -1038,6 +1050,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         }
         // std::exit would run static destructors with Kokkos still live (segfault) and
         // leave the other ranks waiting; leave hard
+        DeviceIdle();
 #if MPI_PARALLEL_ENABLED
         MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
 #else
@@ -1206,6 +1219,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
           }
           // std::exit would run static destructors with Kokkos still live (segfault) and
           // leave the other ranks waiting; leave hard
+          DeviceIdle();
 #if MPI_PARALLEL_ENABLED
           MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
 #else
@@ -1353,6 +1367,7 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       }
     }
     if (pmesh->pmb_pack->phydro != nullptr) pmesh->pmb_pack->phydro->dual.LedgerTotal();
+    if (pmesh->pmb_pack->pmhd != nullptr) pmesh->pmb_pack->pmhd->dual.LedgerTotal();
     // the density floor / velocity ceiling cells floor_pay skips: their total energy and
     // mass change (hydro/dual_energy.cpp, all attempts, RK-weighted, x vol)
     fluid::DualEnergy *pde = DualPayer(pmesh);

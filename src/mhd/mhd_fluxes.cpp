@@ -38,6 +38,7 @@
 #include "mhd/rsolvers/llf_grmhd.hpp"
 #include "mhd/rsolvers/hlle_grmhd.hpp"
 #include "bvals/cs_seam_states.hpp"
+#include "utils/host_pump.hpp"
 // #include "mhd/rsolvers/roe_mhd.hpp"
 
 namespace mhd {
@@ -158,6 +159,33 @@ void UctFaceStore(const EOS_Data &eos, const ScrArray2D<Real> &wl,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void MHD::TangentField
+//! \brief Cubed sphere: bcv = (B.rhat, B.e_xi, B.e_eta) of every cell, from bcc0's
+//! orthonormal (B.rhat, B.e_xi, B.(e_eta - c e_xi)/s).  A sweep needs the one tangent
+//! that lies in its face: B.e_eta at a xi face, B.e_xi at an eta face.  Limiting bcc0's
+//! third slot and turning it with the FACE's angle gives the xi sweep a B.e_eta that no
+//! cell has, off by the angle's change over half a cell, and the eta sweep no such error:
+//! a flow and its half-turn image then differ.
+
+void MHD::TangentField() {
+  if (!pmy_pack->pmesh->use_cubed_sphere) {
+    bcv = bcc0;
+    return;
+  }
+  const int nmb = bcc0.extent_int(0), n3 = bcc0.extent_int(2);
+  const int n2 = bcc0.extent_int(3), n1 = bcc0.extent_int(4);
+  if (bcv.extent_int(0) != nmb) Kokkos::realloc(bcv, nmb, 3, n3, n2, n1);
+  auto b = bcc0, t = bcv;
+  const GnomonicTrig g = pmy_pack->pcoord->GnomonicTrigCell();
+  par_for("mhd_btan", DevExeSpace(), 0, nmb-1, 0, n3-1, 0, n2-1, 0, n1-1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    t(m,IBX,k,j,i) = b(m,IBX,k,j,i);
+    t(m,IBY,k,j,i) = b(m,IBY,k,j,i);
+    t(m,IBZ,k,j,i) = g.cs(m,k,j)*b(m,IBY,k,j,i) + g.sn(m,k,j)*b(m,IBZ,k,j,i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void MHD::CalculateFlux
 //! \brief Calculate fluxes of conserved variables, and face-centered area-averaged EMFs
 //! for evolution of magnetic field
@@ -185,7 +213,8 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
   auto &coord_ = pmy_pack->pcoord->coord_data;
   auto &w0_ = w0;
   auto &rhof_ = rhof;   // (advect_face = hydro: written by the solvers)
-  auto &b0_ = bcc0;
+  TangentField();
+  auto &b0_ = bcv;   // (cubed sphere: the unit tangents' components)
 
   // For a general EOS, pressure and Gamma_1 were evaluated once per cell in ConsToPrim
   // and are reconstructed to interfaces alongside the primitives, so the Riemann solvers
@@ -315,6 +344,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
 
 
   scr_level = TeamScratchLevel(scr_size, 0);
+  hostpump::PokeEarly(6.0);
   par_for_outer("mhd_flux1",DevExeSpace(), scr_size, scr_level, 0, nmb1, kl, ku, jl, ju,
   KOKKOS_LAMBDA(TeamMember_t member, const int m, const int k, const int j) {
     ScrArray2D<Real> wl(member.team_scratch(scr_level), nvars, ncells1);
@@ -339,7 +369,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
     if (use_wellbalance_dynamic_ && use_wb_x1_) {
       if (wb_all_) {   // x1 through the shared routine (w = 1)
         hydro::WbAllPLM(member, use_wb_rho_, 1, m, k, j, il-1, iu, w0_, wbq0_,
-                        wbw_, wl, wr);
+                        wbw_, wl, wr, eos_.wb_face_dev);
       } else {
       WbLocalPiecewiseLinearX1(member, eos_, wb_option_, use_wb_rho_,
           m, k, j, il-1, iu, w0_, phiwbcc_, phiwb_x1f_, wbq0_, wl, wr);
@@ -391,7 +421,8 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
                                      pwb_, pfacewb_x1f,
                                     wder_, dl, dr);
       } else if (wb_all_) {
-        hydro::WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_, dl, dr);
+        hydro::WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_, dl, dr,
+                             eos_.wb_face_dev);
       } else if (use_wellbalance_dynamic_ && use_wb_x1_) {
         WbPiecewiseLinearDerX1(member, eos_, wb_option_,
             m, k, j, il-1, iu, w0_, wder_,
@@ -440,9 +471,8 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
       // added; the MHD path never did, which left the fluxes in a different frame from
       // the geometric source terms that SrcTermsGnomonicEquiangle adds to them.
       if (use_cubed_sphere) {
-        // the field needs no rotation in this sweep: bcc is already stored in this
-        // frame. See the note at GnomonicEquiangleFaceBX2.
         GnomonicEquianglePrimFaceX1(gtrig_cell,member,m,k,j,il-1,iu,wl,wr);
+        GnomonicEquiangleFaceBX1(gtrig_cell,member,m,k,j,il-1,iu,bl,br);
       }
 
     // A REFLECTING radial wall passes exactly zero mass flux only if the two states the
@@ -667,6 +697,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
                                         : pmy_pack->pmesh->mesh_size.x2max - s2t_;
     for (int pass = sp_seam_mhd ? 0 : 1; pass < 2; ++pass) {
     const bool rec_ = (pass == 0);
+    hostpump::PokeEarly(6.0);
     par_for_outer("mhd_flux2",DevExeSpace(),scr_size,scr_level,0,nmb1, kl, ku,
     KOKKOS_LAMBDA(TeamMember_t member, const int m, const int k) {
       ScrArray2D<Real> scr1(member.team_scratch(scr_level), nvars, ncells1);
@@ -795,8 +826,6 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           if (use_cubed_sphere) {
             GnomonicEquianglePrimFaceX2(gtrig_xi,member,m,k,j,is-1,ie+1,
                                                           wl_jp1,wr);
-            GnomonicEquiangleFaceBX2(gtrig_xi,member,m,k,j,is-1,ie+1,
-                                                       bl_jp1,br);
           }
 
         member.team_barrier();
@@ -1016,6 +1045,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
     }
 
     scr_level = TeamScratchLevel(scr_size, 0);
+    hostpump::PokeEarly(6.0);
     par_for_outer("mhd_flux3",DevExeSpace(), scr_size, scr_level, 0, nmb1, js-1, je+1,
     KOKKOS_LAMBDA(TeamMember_t member, const int m, const int j) {
       ScrArray2D<Real> scr1(member.team_scratch(scr_level), nvars, ncells1);

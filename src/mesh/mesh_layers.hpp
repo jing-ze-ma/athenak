@@ -59,7 +59,7 @@
 //! scalar sums (im = -1, SeamCorners after FillCC): its cell vectors (r_hat, e_xi, e_eta
 //! frame) are moved as components, its x1 faces carry E and the radial push (force along
 //! the face's vector solid angle, no L_z); its geometry keeps the block's own grid in the
-//! interface ghosts (CsGeometry), each row its own N (ScCsInit, CubedInit).
+//! interface ghosts (CsGeometry), each row its own N (CubedInit).
 //! Spherical polar with polar x2 boundaries: an element beyond a pole is its mirror
 //! across the axis (theta -> -theta or 2 pi - theta, phi + pi), its theta and phi
 //! components negated, as the uniform mesh's polar neighbours; the x1 ghosts beyond the
@@ -139,7 +139,8 @@ class LayerBV {
   // FillCC's exchange begun early, before the caller's own halo: PackCC launches the pack
   // (false: nothing for other ranks, or the cubed sphere, which sends seam ghosts), the
   // caller fences DevExeSpace() once for both packs, SendCC posts the messages.  The next
-  // kCC exchange must be the blocking one of the same variables; it only waits and unpacks
+  // kCC exchange must be the blocking one of the same variables; it only waits and
+  // unpacks
   void Pack(Kind k, const Real *src, int mstride, int vstride, int nv, int e2, int e1);
   bool PackCC(const DvceArray5D<Real> &u, const int c0, const int nv);
   void SendCC();

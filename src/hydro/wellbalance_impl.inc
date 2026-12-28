@@ -214,6 +214,7 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
+  const int nx = (indcs.ng > 2) ? 1 : 0;   // (the ghosts' neighbours: WBFaceDev)
   auto eos = peos->eos_data;
   const WBOption wbo = wb_option;
   const bool gen = eos.IsGeneral();
@@ -227,7 +228,8 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   auto rr = hydro::WbRadRef(pmy_pack);   // (wb_level: the reference radiation force)
   auto gc = wbg_cnt;
   const Real dfl = eos.dfloor;   // (wb_guard: a density-floor cell counted apart)
-  radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1, ie+1,
+  radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1-nx,
+                       ie+1+nx,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real fm = phicc(m,k,j,i-1), fmh = phi(m,k,j,i), fph = phi(m,k,j,i+1);
     Real fp = phicc(m,k,j,i+1);
@@ -282,7 +284,10 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
     // reconstructs included (CLEAN FALLBACK)
     Real q[15];
     for (int n = 0; n < 15; ++n) q[n] = c(m,n,k,j,i);
-    if (WBSteep(q)) Kokkos::atomic_add(&gc(q[2] > 1.01*dfl ? 0 : 1), 1.0);
+    const bool st = WBSteep(q);
+    if (st && i >= is-1 && i <= ie+1) {
+      Kokkos::atomic_add(&gc(q[2] > 1.01*dfl ? 0 : 1), 1.0);
+    }
     for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
   });
   return;

@@ -1,0 +1,434 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file ray_source.cpp
+//! \brief curved-mesh rays: set-up, and extinction and source (ln chi, ln S) of every
+//! cell.
+//!
+//!  called from: rad_vet_closure_td.cpp, rad_vet_init.cpp, rad_vet_closure.cpp
+//!  (VetRayBeta), rad_vet_closure_rays.cpp (VetRaySource) and others
+//!  calls into: rad_vet_closure_rays.cpp, rad_vet_newton.cpp, rays/ray_setup.cpp
+//!  (RaySetup), rad_vet_bvals.cpp (GhostFill)
+
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "athena.hpp"
+#include "rad_vet/matter/rad_vet_opacity.hpp"
+#include "tasklist/task_list.hpp"
+#include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
+#include "bvals/bvals.hpp"
+#include "coordinates/coordinates.hpp"
+#include "rad_vet/rad_vet.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
+#include "rad_vet/matter/rad_vet_kirch.hpp"
+#include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/closure/rays/ray_segment.hpp"
+#include "rad_vet/solve/rad_vet_args.hpp"
+#include "rad_vet/solve/rad_vet_faces.hpp"
+#include "utils/par_for_lb.hpp"
+
+#if MPI_PARALLEL_ENABLED
+#include <mpi.h>
+#endif
+
+namespace radvet {
+
+// the rays' least optical depth per cell (VetRaySource's chi floor: S = E0 + X/chi
+// would overflow in a void)
+constexpr Real kVetRayTauMin = 1.0e-10;
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::VetRayInit
+//! \brief checks, buffers, exchange objects and the baths' inflow (RaySetup)
+
+void RadiationVet::VetRayInit() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &indcs = pm->mb_indcs;
+  if (!trans_on) {RayFatal("needs <rad_vet>/transport = implicit on a MULTI-D mesh");}
+  if (ibc_x1min == VET_IBC_PERIODIC && !(vgd_slab == 1 && vet_x1per)) {
+    RayFatal("a periodic x1 boundary has no top");
+  }
+  // the lines' geometry takes a uniform phi, and a uniform theta but for the mesh's own
+  // stretch (radial stretch is fine): refuse the Athena++ ratio keys and any other
+  // non-uniform built xx2f / xx3f (cs panel coordinates and a Cartesian box are uniform
+  // by construction)
+  const bool sth = !pm->use_cubed_sphere &&
+                   (pm->use_grid_stretch_theta || pm->use_polar_boundary);
+  if (vgd_slab != 1) {
+    if (!vray_rat_keys.empty()) {
+      RayFatal("needs a laterally UNIFORM mesh; this input sets" + vray_rat_keys +
+                " (Athena++ ratio keys: AthenaK does not read them, its theta/phi grid "
+                "stays uniform -- remove them, or set 1)");
+    }
+    auto &ix = pm->mb_indcs;
+    auto f2 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmy_pack->pcoord->xx2f);
+    auto f3 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmy_pack->pcoord->xx3f);
+    // per direction: min and max face spacing over every active face of every block
+    double dmin[2] = {1.0e300, 1.0e300}, dmax[2] = {-1.0e300, -1.0e300};
+    for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+      // (a layered mesh: uniform within each row, over its lateral factor)
+      const double fl = pm->LayF(pm->lloc_eachmb[pmy_pack->gids + m].lx1);
+      for (int j = ix.js; j <= ix.je; ++j) {
+        const double d = (f2(m,j+1) - f2(m,j))/fl;
+        dmin[0] = std::min(dmin[0], d); dmax[0] = std::max(dmax[0], d);
+      }
+      for (int k = ix.ks; k <= ix.ke; ++k) {
+        const double d = (f3(m,k+1) - f3(m,k))/(pm->three_d ? fl : 1.0);   // (2-D: one)
+        dmin[1] = std::min(dmin[1], d); dmax[1] = std::max(dmax[1], d);
+      }
+    }
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, dmin, 2, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, dmax, 2, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+#endif
+    for (int a = (sth ? 1 : 0); a < 2; ++a) {
+      const double rtol = (sizeof(Real) == 4) ? 1.0e-3 : 1.0e-9;  // LeftEdgeX round-off
+      if (!(dmin[a] > 0.0) || dmax[a] - dmin[a] > rtol*dmax[a]) {
+        char buf[256];
+        std::snprintf(buf, sizeof(buf), "%s cell widths range %.17g .. %.17g",
+                      (a == 0) ? "x2 (theta)" : "x3 (phi)", dmin[a], dmax[a]);
+        RayFatal(std::string("needs a laterally UNIFORM mesh; the built grid has ") +
+                  buf + " (only radial stretches are supported)");
+      }
+    }
+  }
+  if (indcs.nx1 < 3) {RayFatal("needs at least 3 cells along x1");}
+  const int nmb = pmy_pack->nmb_thispack;
+  const int c1 = indcs.nx1 + 2*indcs.ng;
+  const int c2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
+  const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
+  // (a moving gas: also beta, each ray cell its own Gamma)
+  // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
+  // (and ln E, dS/dE, ln rho, 4 ln T)
+  const int ncs = 9;
+  // (a shape: MemArenaTail allocates it)
+  vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
+  RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
+  RV_REALLOC(vray_cnt, 2);
+  Kokkos::deep_copy(vray_cnt, 0.0);
+  pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
+  pbval_vs->InitializeBuffers(ncs);
+  pbval_vs->SetVectorPairs(ncs, {});   // (beta: global Cartesian, scalars)
+  // follow <mesh>/cs_seam_blockend as pbval_u does
+  pbval_vs->cs_blockend_ext_ = pbval_u->cs_blockend_ext_;
+  vray_ready = true;
+  RayHeadCut();
+  RaySetup();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::VetRaySourceEnd
+//! \brief ghosts of vray_cs, then (cut) the ray cut (after VetRaySource's source
+//! kernel)
+
+void RadiationVet::VetRaySourceEnd(const bool cut) {
+  // (PackAndSendCC: all)
+  pbval_vs->ExchangeNow(vray_cs, vray_cs_c, vray_cs.extent_int(1));
+  // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
+  // finer side the coarse cell's ln chi, ln S, a coarser one its children's mean)
+  if (pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FillCC(vray_cs, nullptr, -1, nullptr, 0, -1, false);
+  }
+  if (cut) {RayCut();}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::VetRayBeta
+//! \brief a moving gas: beta = v/c (global Cartesian, vray_bf) for the rays
+//! (VetRaySource) and the thin measure (FaceCoefficients), from the active cells
+//! (ghosts: only across the x1 interfaces of a layered mesh), of the state each build
+//! traces: a solve's start gas (SolveBegin), the stage-1 iterate's (it: u0 + DM, as
+//! CLW_BT; ClosureIterate) and the step-end gas (HrTdAccept).  A beta frozen at t^n lags
+//! the stage and accept sets by O(dt): the step first order.  Each is of the stored
+//! state, so a restart makes the same; |beta| >= 1/2 fails the solve (RaySourceCheck)
+
+void RadiationVet::VetRayBeta(const bool it) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke;
+  const int nmb = pmy_pack->nmb_thispack;
+  if (vray_cs.extent_int(1) < 5) {   // (VetRayInit: beta slots with a fluid)
+    RayFatal("a moving gas needs the beta slots of the ray source (a fluid)");
+  }
+  // (remade every step: not in dt_retry; the other ghosts keep the allocation's 0)
+  if (vray_bf.extent_int(0) != nmb) {
+    RV_REALLOC(vray_bf, nmb, 3, vray_cs.extent_int(2), vray_cs.extent_int(3),
+                    vray_cs.extent_int(4));
+  }
+  SolveArgs x = MakeArgs();
+  auto bv = vray_bf;
+  auto x3v = pmy_pack->pcoord->x3v;
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  auto cnt = vray_cnt;
+  const Real ic = 1.0/c_light;
+  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 0), 0.0);
+  par_for("cln_thinbeta", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    Real p[3], f[3][3], b2 = 0.0;
+    FaceFrameGasMomentum(x, uh, m, k, j, i, p);   // (cs: Cartesian)
+    if (it) {for (int n = 0; n < 3; ++n) p[n] += x.w(m,CLW_DM+n,k,j,i);}
+    if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), f);}
+    for (int c = 0; c < 3; ++c) {
+      Real b = 0.0;
+      for (int a = 0; a < 3; ++a) {b += (x.sph ? f[a][c] : (a == c ? 1.0 : 0.0))*p[a];}
+      bv(m,c,k,j,i) = b*ic/uh(m,IDN,k,j,i);
+      b2 += SQR(bv(m,c,k,j,i));
+    }
+    // |beta| < 1/2 keeps Gamma^-4 bounded: else RaySourceCheck fails the solve (a NaN:
+    // VetRaySource)
+    if (b2 >= 0.25) {Kokkos::atomic_max(&cnt(0), b2);}
+  });
+  if (pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FillCC(vray_bf, nullptr, -1, nullptr, 0, -1, false);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::SourceSlope
+//! \brief s = dS/dE between a cell's centre and its faces (slot 5
+//! of fz, slot 6 of vray_cs), from S and E of the cell and its neighbours:
+//!   s = sum w dS dE / sum w dE^2 in [0, 1],
+//! w the neighbour's share of the depth between the two centres.  Gas that has had the
+//! time to follow the light has S = E there, s = 1; gas that has not keeps its own T,
+//! s = 0 or its scattered share; no time step and no age in it.  A clear neighbour says
+//! nothing about the cell's own gas (w = 0).  No neighbour with another E: s = 1, times
+//! E_face - E = 0.  At a held T the cell's own s is known, the
+//! scattered share, and answers for the part |S - E|/max(S, E) of a neighbour's light
+//! that is not of that gas but passes through it: that E says nothing on S (0 where light
+//! and gas are one, as in the diffusion limit).  Without, a hot body whose E had settled
+//! had only the empty cells beside it to ask, w = 1e-11 or not: s = 1, S = E_face at its
+//! surface. Read back by neighbours: S (0), E (1), chi (2)
+
+void RadiationVet::SourceSlope(DvceArray5D<Real> fz) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nd = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
+  GhostFill(fz, 0, 3);
+  auto cs_ = vray_cs;
+  const bool bnd = vray_cs.extent_int(1) > 6;
+  const bool held = !cln_feedback;
+  SolveArgs x = MakeArgs();
+  par_for(
+      "vet_src_slope", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
+      id.je, id.is, id.ie,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        const Real s0 = fz(m,0,k,j,i), e0 = fz(m,1,k,j,i), c0 = fz(m,2,k,j,i);
+        if (!(e0 > 0.0)) return;
+        const Real own = fz(m,5,k,j,i);
+        Real a = 0.0, b = 0.0;
+        for (int d = 0; d < nd; ++d) {
+          for (int q = 0; q < 2; ++q) {
+            const int kf = k + q*(d == 2), jf = j + q*(d == 1), f = i + q*(d == 0);
+            if (IsBoundaryFace(x, d, m, kf, jf, f)) continue;
+            const int g = 2*q - 1;
+            const int kn = k + g*(d == 2), jn = j + g*(d == 1), in = i + g*(d == 0);
+            Real wl, wr, tg[4], hw[2];
+            HcTauW(x, d, m, kf, jf, f, wl, wr, tg, hw);
+            const Real tn = fz(m,2,kn,jn,in)*hw[q], tc = c0*hw[1-q];
+            const Real w = tn/(tn + tc);
+            const Real de = (fz(m,1,kn,jn,in) - e0)/e0,
+                       ds = (fz(m,0,kn,jn,in) - s0)/e0;
+            // (1e-10: E equal but for round-off is no evidence)
+            const Real r = SQR(1.0e-10);
+            a += w*(ds*de + r);
+            b += w*(de*de + r);
+            if (held) {
+              const Real sn = fz(m,0,kn,jn,in), en = fz(m,1,kn,jn,in);
+              const Real o = fabs(sn - en)/fmax(sn, en)*de*de;
+              a += o*own;
+              b += o;
+            }
+          }
+        }
+        if (!(b > 0.0)) return;
+        const Real s = fmin(fmax(a/b, 0.0), 1.0);
+        fz(m,5,k,j,i) = s;
+        if (bnd) cs_(m,6,k,j,i) = s;
+      });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::VetRaySource
+//! \brief source of a vet_gd build: ln chi, ln S of every active cell, their ghosts and
+//! the ray cut (cut); an input or S that is not finite is marked (RaySourceCheck), not
+//! floored
+
+void RadiationVet::VetRaySource(const bool cut) {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie;
+  const int js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto iw_ = iw;
+  auto opac_ = opac;
+  auto cs_ = vray_cs;
+
+  const bool thermal = fl_on && coupling && !opac_zero;
+  // (the steady start, steady_init = steady: the gas is frozen, so the rays take the
+  // radiative-equilibrium source kP B' = kE J', S = J' >= 0; after a steady start the
+  // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
+  // with the steady field)
+  const bool rea = cln_insteady;
+  // a build from the Newton iterate takes the T that balances this stage's
+  // gas row, e(T) + h c kP a T^4 = eint + kick heat + h c kE E0, at the E0 and the
+  // opacities of S below.  kP B - kE E0 is a small difference of large terms where
+  // kP/chi >> 1 (2000 at a red giant's photosphere); the iterate's T, the root at the
+  // last pass's flux and opacities, left a false source there: E swung step by step
+  const bool gx = cln_iwiter && cln_feedback && !rea;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  const Real hc = dt_sub*c_light, rtol = cln_trtol;
+  const Real ar = arad, efl = e_floor;
+  // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
+  // of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
+  // the comoving E0 = gamma^2 (E + beta.P.beta - 2 beta.F/c), as the E rows (sb): in
+  // opaque gas F ~ beta c E and both parts are O(beta^2).  D: the closure the solve took;
+  // a build from the state alone (q = 0: I^0, a ring reset) I/3, so a restart makes the
+  // same
+  const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  const bool dcl = vgd_tdq > 0.0;
+  auto bv_ = vray_bf;
+  auto x3v = pmy_pack->pcoord->x3v;
+  SolveArgs x = MakeArgs();
+  const Real ic = 1.0/c_light;
+  const bool opac_zero_ = opac_zero;
+  const bool fbk = cln_feedback;
+  // a crossing of extinction chi absorbs and emits chi at most.  Where the
+  // absorption mean kE is above chi (lines, dust: 2000 x at a red giant's surface) S = E
+  // + (kP B - kE E)/chi FALLS by (kE/chi - 1) for a rise of E, a pass late: the light of
+  // thin gas went up and down at every step.  The gas's own rows keep kP, kE
+  if (lc_fz.extent_int(0) != vray_cs.extent_int(0)) {
+    lc_fz = DvceArray5D<Real>("lc_fz", vray_cs.extent(0),
+                              6, vray_cs.extent(2),
+                              vray_cs.extent(3), vray_cs.extent(4));
+    Kokkos::deep_copy(lc_fz, 1.0);
+  }
+  auto fz = lc_fz;
+  const bool hld = GasHeld();   // (icr_hold: cells whose gas keeps its T)
+  auto hd = icr_hold;
+  auto cnt = vray_cnt;
+  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 1), 0.0);
+  // (merged lateral groups: one T root per group, as NewtonUpdate's; a first pass leaves
+  // the heat of the row, eint + kick heat + h c kE E0, for the group's mean)
+  const bool ml = gx && thermal && MlatSolve();
+  DvceArray5D<Real> mq;
+  if (ml) mq = ScratchView<DvceArray5D<Real>>("cln_mlt", nmb1 + 1, 1, uh.extent_int(2),
+                                              uh.extent_int(3), uh.extent_int(4));
+  const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
+  // the radial width: face radii where MakeArgs sets them (sph, str1, cub); a uniform
+  // Cartesian mesh leaves x.x1f unset, there the MeshBlock's dx1
+  const bool fx1 = x.sph || x.str1 || x.cub;
+  auto &mbsize = pmy_pack->pmb->mb_size;
+  for (int pass = ml ? 0 : 1; pass < 2; ++pass) {
+  const bool heat = (pass == 0);
+  par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    // chi_r: the rays' chi floored at an optical depth kVetRayTauMin per cell (radial
+    // width): a void (kF = ks = 0, pure streaming) keeps S = E0 + X/chi_r finite and
+    // chi_r S = chi_r E0 + X carries the emissivity X exactly (the segment weights' dtau
+    // -> 0 limit gives X ds); the void's extinction error is <= kVetRayTauMin per cell
+    const Real dr = fx1 ? (x.x1f(m,i+1) - x.x1f(m,i)) : mbsize.d_view(m).dx1;
+    Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), kVetRayTauMin/dr);
+    Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
+    Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
+    if (dop) {
+      Real fx[3] = {0.0, 0.0, 0.0}, f[3][3];
+      if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), f);}
+      if (x.cub) {CsFrame(x, m, k, j, i, f);}   // iw F: the ThickFrame components
+      for (int c = 0; c < 3; ++c) {
+        for (int a = 0; a < 3; ++a) {
+          fx[c] += ((x.sph || x.cub) ? f[a][c] : (a == c ? 1.0 : 0.0))*
+                   iw_(m,VET_IW_F1+a,k,j,i);
+        }
+      }
+      Real bf = 0.0, ba = 0.0, b2 = 0.0, b[3] = {0.0, 0.0, 0.0};
+      for (int c = 0; c < 3; ++c) {
+        bf += bv_(m,c,k,j,i)*fx[c]*ic;
+        // (b: beta in D's frame, sp the local basis, else Cartesian)
+        for (int a = 0; a < 3; ++a) b[a] += (x.sph ? f[a][c] : (a == c))*bv_(m,c,k,j,i);
+      }
+      for (int c = 0; c < 3; ++c) {
+        b2 += b[c]*b[c];
+        ba += dcl ? 0.0 : b[c]*b[c]/3.0;
+        for (int a = 0; a < 3 && dcl; ++a) ba += b[a]*b[c]*DiagD(x, a, c, m, k, j, i);
+      }
+      // E0 >= 0, as sb's: a cut only past 2 beta.F/c > E + beta.P.beta (none at |F| ~
+      // c E; no opacity: no emission, S stays E as the static rays')
+      z += bf + ba;
+      if (2.0*bf > (1.0 + ba)*e) {
+        bf = 0.5*(1.0 + ba)*e;
+        if (!heat) ClampCount(x.ccnt, VET_CC_YR);
+      }
+      if (!opac_zero_) {e += (b2*e + ba*e - 2.0*bf)/(1.0 - b2);}
+    }
+    Real s = e, dse = 1.0, tkd = iw_(m,VET_IW_TP,k,j,i);
+    if (thermal) {
+      Real tg = iw_(m,VET_IW_TP,k,j,i);
+      if (gx && !(hld && hd(m,k,j,i) > 0.0)) {
+        Real ei = x.w(m,CLW_EI,k,j,i);
+        for (int c = 0; c < 3; ++c) ei += 0.5*SQR(x.w(m,CLW_DM+c,k,j,i))/uh(m,IDN,k,j,i);
+        ei += hc*opac_(m,VET_OP_E,k,j,i)*e;
+        if (heat) {
+          mq(m,0,k,j,i) = ei;
+          return;
+        }
+        tg = ExchangeTemperature(eos, uh(m,IDN,k,j,i), hc*opac_(m,VET_OP_P,k,j,i)*ar,
+                                 ml ? mq(m,0,k,j,i) : ei, tg, rtol);
+      }
+      tkd = tg;
+      Real t2 = tg*tg;
+      z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
+      // rt:I (Ma et al. 2025, eq. rt:I): the comoving source rho [(kP B' - kE J') + (kF +
+      // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
+      // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
+      // the table's Planck mean is (floor gas: kP -> kR by the mass above dfloor, S = B)
+      // (as ((chi - kE) E + kP B)/chi, not E + (kP B - kE E)/chi: in thin gas under a
+      // bright field (kE = chi, B << E) the latter cancels to B with E's round-off left
+      // over, 1e-16 E/B of S itself, which the foot's ln-S interpolation then carried
+      // into the bright corners' light; chi - kE is exact, 0 for pure absorption)
+      const Real ke = opac_(m,VET_OP_E,k,j,i), fa = (ke > chi) ? chi/ke : 1.0;
+      s = rea ? e : ((chi - fa*ke)*e + fa*opac_(m,VET_OP_P,k,j,i)*ar*t2*t2)/chi;
+      if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
+      if (!rea && !fbk) {   // (T held: only the scattered part follows E)
+        dse = fmin(fmax((chi - fa*ke)/chi, 0.0), 1.0);
+      }
+    }
+    fz(m,0,k,j,i) = fmax(s, 0.0);
+    fz(m,1,k,j,i) = e;
+    fz(m,2,k,j,i) = chi;
+    fz(m,5,k,j,i) = dse;
+    cs_(m,5,k,j,i) = log(fmax(e, 1.0e-300));
+    cs_(m,6,k,j,i) = dse;
+    // (what the depth between two centres asks of a cell, VetKirch)
+    cs_(m,7,k,j,i) = log(fmax(GasRho(uh, m, k, j, i), 1.0e-300));
+    cs_(m,8,k,j,i) = 4.0*log(fmax(tkd, 1.0e-300));
+    cs_(m,0,k,j,i) = log(chi);
+    // floor relative to the cell's E: a clipped S (cold gas under hot light) must not
+    // scale a neighbouring foot by (1e-300/S)^w through the ln-S interpolation
+    const Real sfl = (e > 0.0) ? fmax(1.0e-12*e, 1.0e-300) : 1.0e-300;
+    cs_(m,1,k,j,i) = log(fmax(s, sfl));
+    for (int c = 0; dop && c < 3; ++c) {cs_(m,2+c,k,j,i) = bv_(m,c,k,j,i);}
+    if (!Kokkos::isfinite(z + s)) {
+      Kokkos::atomic_max(&cnt(1), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
+    }
+  });
+  if (heat) MlatMean(mq, 0);
+  }
+  // (all gas: a held T that lies on the light, S = E = B(x) in the depth, follows it from
+  // cell to cell as a coupled one does; with s = 0 there the faces' flux was .75 x the
+  // cell's depth too large)
+  SourceSlope(lc_fz);
+  VetRaySourceEnd(cut);
+}
+
+}  // namespace radvet

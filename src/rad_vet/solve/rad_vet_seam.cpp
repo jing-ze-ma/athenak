@@ -7,11 +7,12 @@
 //! \brief faces shared by MeshBlocks and panels: one value each; the cubed sphere's
 //! lateral stress sums.
 //!
-//!  called from: rad_vet_flux.cpp, rad_vet_newton.cpp, rad_vet_rhs.cpp,
-//!    rad_vet_solver.cpp, rad_vet_update.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_init.cpp
+//!  called from: rad_vet_advect.cpp (CsFaceTie), rad_vet_rhs.cpp (CsLateralStress),
+//!  rad_vet_update.cpp, rad_vet_facecoef.cpp (CsLateralStress) and others
+//!  calls into: rad_vet_bvals.cpp (GhostFill)
 
 #include <cstdlib>
+#include <array>
 #include <functional>
 
 #include "athena.hpp"
@@ -120,10 +121,15 @@ void RadiationVet::CsLateralStress(const int e) {
   if (!pmy_pack->pmesh->multi_d || cln_ysl == e) return;
   cln_ysl = e;
   SolveArgs x = MakeArgs();
+  if (cln_loc == CLN_FLD) {   // (E_0 in place of D E, on the cubed sphere: FaceCross)
+    if (!x.cub) return;
+    x.cs = loc_p;
+  }
   auto ps = cln_ps;   // (PressShares)
   const bool ov = (cln_hmax >= 9);
   // (P_f - P by what crosses the two half cells, PressShare.  Beside an opaque
-  // wall a thin cell's face holds the thin side's light, not half of the wall's inner pressure)
+  // wall a thin cell's face holds the thin side's light, not half of the wall's inner
+  // pressure)
   if (!pmy_pack->pmesh->use_cubed_sphere) {
     // off the cubed sphere: the sums a face reads (LatSlots), n = e_q, no seams
     auto ya = cln_yl;
@@ -205,11 +211,11 @@ void RadiationVet::CsLateralStress(const int e) {
           }
           continue;
         }
-        // a seam face: P between its two cells by the face's own PressShare, on the cells'
-        // line and on the next one along the seam, lam between them (SeamShare: the two
-        // centres lie off the face's centre along it).  Linear in E, no switch; both panels
-        // form the same number.  The next line takes this face's share, not its own: that
-        // line may lie in the halo, where cln_kd is not filled
+        // a seam face: P between its two cells by the face's own PressShare, on the
+        // cells' line and on the next one along the seam, lam between them (SeamShare:
+        // the two centres lie off the face's centre along it).  Linear in E, no switch;
+        // both panels form the same number.  The next line takes this face's share, not
+        // its own: that line may lie in the halo, where cln_kd is not filled
         int tk = 0, tj = 0;
         const Real lam = SeamShare(x, q, m, kf, jf, iff, tk, tj);
         const Real w0 = ps(m,2*q+(s < 0),kf,jf,iff);

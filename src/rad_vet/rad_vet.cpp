@@ -6,6 +6,10 @@
 //! \file rad_vet.cpp
 //! \brief RadiationVet constructor: reads the <rad_vet> keys, checks them and allocates
 //! the module's arrays.
+//!
+//!  called from: rad_vet_imex.cpp (SetSubsteps), rad_vet_steady.cpp (SetSubsteps)
+//!  calls into: rad_vet_ledger.cpp, rad_vet_geometry.cpp, rad_vet_params.cpp
+//!  (ReadSchemeKeys), rad_vet_params_closure.cpp (ReadClosureKeys) and others
 
 #include <float.h>
 #include <utility>
@@ -102,14 +106,14 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
 
   // the implicit solver's parameters, checks and arrays
   ImplicitInit(pin);
-  // ray_cut: the ray cut (RayCut), sc rays on 3-D sp without a reflecting top
+  // ray_cut: the ray cut (RayCut), sc rays on a 3-D mesh (a reflecting top counts as an
+  // open one, RayShares: rays above ~10 optical depths below it, all of a thin box)
   const Mesh *pm = ppack->pmesh;
   // (every geometry: the shells of a sphere, a box's x1 planes)
-  const bool ok = vgd_on && pm->three_d && ibc_x1max != VET_IBC_REFLECT;
+  const bool ok = vgd_on && pm->three_d;
   cln_rcut_on = ok;
   if (!ok && global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> clean_ray_cut: off (not sc rays on a 3-D mesh without a "
-              << "reflecting top)" << std::endl;
+    std::cout << "<rad_vet> clean_ray_cut: off (not sc rays on a 3-D mesh)" << std::endl;
   }
   if (cln_rcut_on) {
     // (a deck or an older restart file that names ray_cut_r keeps that cut)
@@ -131,9 +135,9 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     }
     // the cut in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
-    // the TD rays' base (TrkSetup)
+    // the TD rays' base (LcSetup)
     vgd_tdb0_rst = pin->GetOrAddInteger("rad_vet","ray_td_base",-1);
-    // the bound the file's run had (ScHeadCut; written only with mesh/x1_head_*)
+    // the bound the file's run had (RayHeadCut; written only with mesh/x1_head_*)
     if (pm->X1HeadCells() > 0 && pin->DoesParameterExist("rad_vet","ray_cut_floor")) {
       cln_rcut_lo_rst = pin->GetInteger("rad_vet","ray_cut_floor");
     }
@@ -157,7 +161,9 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
 
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet>: c=" << c_light
-              << " closure=" << ((vet_sc || vgd_on) ? "sc" : "analytic")
+              << " closure=" << ((vet_cart || vgd_on) ? "sc" :
+                                 ((cln_loc == CLN_M1) ? "m1" :
+                                  ((cln_loc == CLN_FLD) ? "fld" : "analytic")))
               << std::endl;
     std::cout << "         kappa_p=" << kappa_p << " kappa_e=" << kappa_e
               << " kappa_f=" << kappa_f << " kappa_s=" << kappa_s

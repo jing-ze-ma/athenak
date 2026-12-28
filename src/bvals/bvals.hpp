@@ -31,6 +31,7 @@ enum class BoundaryFlag {undef=-1,block, panel, polar, reflect, inflow, outflow,
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
 #include "tasklist/task_list.hpp"
+#include "utils/host_list.hpp"
 //#include "particles/particles.hpp"
 
 //----------------------------------------------------------------------------------------
@@ -531,6 +532,8 @@ class MeshBoundaryValuesCC : public MeshBoundaryValues {
 #else
   int cc_split = 1;
 #endif
+  // the teams of the CC pack, unpack (bvals_cc.cpp, BvCcWork)
+  HostList cc_work[2];
   // >= 0 = the *FluxSeamCC exchange (averaging modes only) packs and
   // reconciles only this variable. Set by an RKG super-stage around its flux exchange
   // (the super-stage update reads only the energy flux); -1 everywhere else.

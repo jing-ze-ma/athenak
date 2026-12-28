@@ -5,7 +5,7 @@ line 6;
   logR [Rsun], logT, logRho, mass [Msun], luminosity [Lsun]; r, m, L at the zone's outer
   face, T and rho at its centre -> centre radius ((r_out^3 + r_in^3)/2)^(1/3), as
   make_ic_giant_mesa.py).
-format 'cgs6': r T rho m kappa F_r (cgs; L. Ma's MESA_profile_combined_cgs.txt).
+format 'cgs6': r T rho m kappa F_r (cgs; a profile file of your own).
 Constants as make_ic_giant_mesa.py (MESA): Msun 1.9892e33, Rsun 6.957e10, Lsun 3.828e33.
 """
 import numpy as np

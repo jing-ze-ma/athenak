@@ -1,0 +1,31 @@
+%% Long characteristics: straight lines that all cells share.  Green: the mesh's geometry enters
+flowchart TD
+  subgraph once["Made once, and again when the lines' base moves (LcSetup)"]
+    start["Where lines start: the base below the ray cut, the star's edge<br/>LcSetStarts, rays/lc_setup.cpp"]
+    host["The mesh the lines cross: sphere, cube or box<br/>LcSetHost, rays/lc_setup.cpp"]:::geo
+    lines["The lines and the cells each one crosses<br/>LcSetLines, LcSetOwn, rays/lc_setup.cpp"]:::geo
+    tabs["Tables on the device: volumes, face frames, crossings, exits<br/>LcSetVolumes, LcSetFrames, rays/lc_tables.cpp"]:::geo
+    uni["Uniform light walked once: how well the lines sample each cell<br/>LcSetUniform, rays/lc_tables.cpp"]
+  end
+  subgraph build["Each build of the rays (LcPass)"]
+    moved{"Ray cut or star's edge moved too far?<br/>LcPass, rays/lc_pass.cpp"}
+    move["New lines; their old light from the cells<br/>LcMove, rays/lc_edges.cpp"]
+    load["Extinction and source of the cells, slopes of the source<br/>LcLoad, rays/lc_source.cpp"]
+    old["Old light: how far each stretch lags behind steady light<br/>LcLag, rays/lc_lag.cpp"]
+    walk["Walk the lines, shells batch by batch, one code for every mesh<br/>LcWalk, rays/lc_walk.hpp"]
+    book["Add the light up in cells and on faces<br/>LcBook, rays/lc_book.hpp"]
+    sum["Sums over the ranks<br/>LcReduce, rays/lc_ranks.cpp"]
+    star["The star of the shells' mean gas: its exact light mends the lines'<br/>LcShellTell, rays/lc_shell.cpp"]
+    clo["Moments and D of every cell<br/>LcClosure, rays/lc_closure.cpp"]
+  end
+  subgraph step["Each step"]
+    ok{"Step accepted?<br/>DtRetry::Failed, driver/dt_retry.cpp"}
+    keep["This build's light becomes the old light<br/>HrTdAccept, rad_vet_closure_td.cpp"]
+    back["The old light stays; the step again, smaller dt<br/>DtRetry::Retry, driver/dt_retry.cpp"]
+  end
+  start --> host --> lines --> tabs --> uni --> moved
+  moved -->|yes| move --> load
+  moved -->|no| load
+  load --> old --> walk --> book --> sum --> star --> clo --> ok
+  ok -->|yes| keep
+  ok -->|no| back

@@ -13,12 +13,13 @@
 //! The ghosts of a closed wall carry no consistent WB deviation, so the limited slope of
 //! the first active cell is flattened and the cell sees an unbalanced force, held by a
 //! stationary odd-even v_x1 pattern.  The one-sided slope reconstructs a linear deviation
-//! exactly, so the wall cell is balanced like an interior cell.  The slope is the mean of
-//! the deviation gradient between the two cells as seen from the wall cell's background
-//! (q_n - b_c(n)) and from its neighbour's (b_n(c) - q_c).  A deviation from a common
-//! background gives the same gradient in both up to O(dx); the two hydrostatic walks' own
-//! mismatch (curvature of T in Phi, pressures equal at the face) enters with opposite
-//! signs and cancels to leading order for any position of the face between the centres.
+//! exactly, so the wall cell is balanced like an interior cell.  The slope is the step
+//! between the two cells' own backgrounds at the face they share, over their distance: a
+//! linear deviation gives its gradient, and a hydrostatic state, whose backgrounds meet
+//! at the face with one pressure (the scheme's own balance), gives no slope at all.
+//! (Taken at the centres, each background walked to the other cell, the walks' curvature
+//! cancelled to third order only: a star at rest was pushed in the wall cell by 4e-5 g
+//! at dr = 0.18 H_p, held by a standing v_x1 there without any mass flux.)
 //! No limiter: it would clip the smooth extremum every wave has at a closed wall.
 //!
 //! Shared by Hydro::Fluxes and MHD::Fluxes on every geometry.  Channels: e, rho (wb_rho)
@@ -31,16 +32,13 @@
 namespace wbwall {
 
 //! One channel: background at the wall face bw and at the other face bo, deviation of
-//! the cell q1c and of its interior neighbour q1n, the cell's deviation q2c from the
-//! neighbour's background, centre-to-neighbour distance dn, centre-to-wall-face hw and
-//! centre-to-other-face ho (all > 0).  Returns false (faces untouched) when a face value
-//! would not be positive.
+//! the cell q1c, the neighbour's own state continued to the shared face qnf, distance of
+//! the centres dn, centre-to-wall-face hw and centre-to-other-face ho (all > 0).  Returns
+//! false (faces untouched) when a face value would not be positive.
 KOKKOS_INLINE_FUNCTION
-bool OneSided(const Real bw, const Real bo, const Real q1c, const Real q1n,
-              const Real q2c, const Real dn, const Real hw, const Real ho, Real &fw,
-              Real &fo) {
-  const Real sc = (q1n - q1c)/dn, sn = -q2c/dn;   // gradients pointing into the domain
-  const Real s = 0.5*(sc + sn);
+bool OneSided(const Real bw, const Real bo, const Real q1c, const Real qnf, const Real dn,
+              const Real hw, const Real ho, Real &fw, Real &fo) {
+  const Real s = (qnf - (bo + q1c))/dn;   // pointing into the domain
   fw = bw + q1c - s*hw;
   fo = bo + q1c + s*ho;
   return (fw > 0.0 && fo > 0.0);
@@ -71,13 +69,15 @@ void WallCellX1(const bool inner, const int m, const int k, const int j, const i
                      ((c == 1) ? WBVar::wb_eint : WBVar::wb_pres);
     Real bm, bmh, bc, bph, bp;
     WBReadCache(wbq, wv, m, k, j, ic, bm, bmh, bc, bph, bp);
-    const Real bn = wbq(m, 5*wv + (inner ? 0 : 4), k, j, in);   // b_n at the wall cell
+    // the neighbour's background at its own centre and at the shared face
+    const Real bnn = wbq(m, 5*wv + 2, k, j, in);
+    const Real bnf = wbq(m, 5*wv + (inner ? 1 : 3), k, j, in);
     const int n = (c == 0) ? IDN : IEN;
     const Real qc = (c == 2) ? wd(m,IDPR,k,j,ic) : w(m,n,k,j,ic);
     const Real qn = (c == 2) ? wd(m,IDPR,k,j,in) : w(m,n,k,j,in);
     Real fw, fo;
     if (inner) {
-      if (!OneSided(bmh, bph, qc - bc, qn - bp, qc - bn, dn, hl, hr, fw, fo)) continue;
+      if (!OneSided(bmh, bph, qc - bc, bnf + (qn - bnn), dn, hl, hr, fw, fo)) continue;
       if (c == 2) {
         dr(IDPR,ic) = fw;
         dl(IDPR,ic+1) = fo;
@@ -86,7 +86,7 @@ void WallCellX1(const bool inner, const int m, const int k, const int j, const i
         wl(n,ic+1) = fo;
       }
     } else {
-      if (!OneSided(bph, bmh, qc - bc, qn - bm, qc - bn, dn, hr, hl, fw, fo)) continue;
+      if (!OneSided(bph, bmh, qc - bc, bnf + (qn - bnn), dn, hr, hl, fw, fo)) continue;
       if (c == 2) {
         dl(IDPR,ic+1) = fw;
         dr(IDPR,ic) = fo;

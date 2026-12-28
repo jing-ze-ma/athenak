@@ -7,6 +7,10 @@
 //! \brief the well-balanced force reference: force_reference = wb_arad
 //! (SetForceReference), wb_level (FrefLevel*) and the split reference work's
 //! accumulator (FrefWacc*).
+//!
+//!  called from: rad_vet_update.cpp, driver/driver.cpp, pgen/box_convection.cpp,
+//!  pgen/ry_per_accretor.cpp and others
+//!  calls into: rad_vet_init.cpp (InitArrays), rad_vet_bvals.cpp (GhostFill)
 
 #include <algorithm>
 #include <cmath>
@@ -136,13 +140,12 @@ void RadiationVet::FrefMeasure(std::vector<Real> &te) {
   auto vol = pmy_pack->pcoord->volume;
   auto row = x1rows::Of(pmy_pack);
   std::vector<Real> rs;   // q = n nr + row: n 0 rho a, 1 rho; per cell i
-  repro::ShellSums("vet_frefl", 2*nr, c1, nmb1 + 1, id.ks, id.ke, id.js, id.je, is, id.ie,
+  repro::ShellSums("vet_frefl", 2, c1, nmb1 + 1, id.ks, id.ke, id.js, id.je, is, id.ie,
                    KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
                                  const int i) {
-    if (row(m) != q % nr) return 0.0;
     // (rho a: the step's radiation force, WriteBack)
-    return vol(m,k,j,i)*((q >= nr) ? uh(m,IDN,k,j,i) : fr(m,1,k,j,i));
-  }, rs);
+    return vol(m,k,j,i)*((q == 1) ? uh(m,IDN,k,j,i) : fr(m,1,k,j,i));
+  }, rs, false, row, nr);
   te.resize(nr*nx1);
   for (int r = 0; r < nr; ++r) {
     for (int i = 0; i < nx1; ++i) {

@@ -2,13 +2,15 @@
 // (nothing shared with the code's rays).  Reads n1 n2 n3, the faces of r, theta, phi, the
 // atmosphere (chi at tau 1, its radius, H), the number of spots, per spot (x, y, z, width,
 // ln of the factors on chi and S), then the cells' chi and S (phi, theta, r; r fastest).
-// Writes E = mean of I and F/c = mean of I n (r, theta, phi components) as cell means.
+// Writes E = mean of chi I over that of chi (what a cell absorbs is chi E: the E of the
+// code's cells; where chi varies inside a cell the volume mean of I is another number) and
+// F/c = mean of I n (r, theta, phi components).
 //   spots_ref in out rays step seed rule [tau]
 //   rays: per cell, in pairs of opposite directions, each pair from its own point of the
-//   cell in its own direction (an even 5-D sequence, shifted at random per cell); step: in shell heights; rule: 0 chi and S
-//   constant in a cell, 1 ln chi and ln S linear between the cells' centres, 2 the
-//   analytic atmosphere and spots, no cells; tau: steps also no deeper than this (down to
-//   1/16 of step), by the chi of the step before.
+//   cell in its own direction (an even 5-D sequence, shifted at random per cell); step: in
+//   shell heights; rule: 0 chi and S constant in a cell, 1 ln chi and ln S linear between
+//   the cells' centres, 2 the analytic atmosphere and spots, no cells; tau: steps also no
+//   deeper than this (down to 1/16 of step), by the chi of the step before.
 // Side walls periodic (the direction kept in r, theta, phi); dark beyond both r faces.
 #include <algorithm>
 #include <cmath>
@@ -50,11 +52,51 @@ int main(int argc, char **argv) {
   double al[5], g = 1.0;                       // (the root of g^6 = g + 1)
   for (int q = 0; q < 60; ++q) g = std::pow(1.0 + g, 1.0/6.0);
   for (int d = 0; d < 5; ++d) al[d] = std::pow(g, -(d + 1.0));
+  // the rule's chi and S at a place inside the walls
+  auto gas = [&](double r, double th, double ph, const double *p, double &X, double &S) {
+    const double y1 = (r - r0)/h1, y2 = (th - t0)/h2, y3 = (ph - p0)/h3;
+    if (rule == 0) {
+      const int e = (std::min(int(y3), n3-1)*n2 + std::min(int(y2), n2-1))*n1
+                    + std::min(int(y1), n1-1);
+      X = chi[e];
+      S = s[e];
+    } else if (rule == 1) {
+      const double z1 = std::min(std::max(y1 - 0.5, 0.0), n1 - 1.000001);
+      const double z2 = y2 - 0.5 + n2, z3 = y3 - 0.5 + n3;
+      const int a1 = int(z1), a2 = int(z2), a3 = int(z3);
+      const double b1 = z1 - a1, b2 = z2 - a2, b3 = z3 - a3;
+      double lx = 0, ly = 0;
+      for (int q3 = 0; q3 < 2; ++q3) {
+        for (int q2 = 0; q2 < 2; ++q2) {
+          const int e = (((a3 + q3) % n3)*n2 + (a2 + q2) % n2)*n1 + a1;
+          const double v = (q3 ? b3 : 1 - b3)*(q2 ? b2 : 1 - b2);
+          lx += v*((1 - b1)*lc[e] + b1*lc[e+1]);
+          ly += v*((1 - b1)*ls[e] + b1*ls[e+1]);
+        }
+      }
+      X = std::exp(lx);
+      S = std::exp(ly);
+    } else {
+      const double tau = std::exp(-(r - at[1])/at[2]);
+      double lx = 0, ly = 0;
+      for (int q0 = 0; q0 < ns; ++q0) {
+        const double *z = &sp0[6*q0];
+        const double d2 = ((p[0]-z[0])*(p[0]-z[0]) + (p[1]-z[1])*(p[1]-z[1]) +
+                           (p[2]-z[2])*(p[2]-z[2]))/(z[3]*z[3]);
+        if (d2 > 30) continue;
+        const double v = std::exp(-d2);
+        lx += v*z[4];
+        ly += v*z[5];
+      }
+      X = at[0]*tau*std::exp(lx);
+      S = 0.75*(tau + 2.0/3.0)*std::exp(ly);
+    }
+  };
 #pragma omp parallel for schedule(dynamic, 16)
   for (int c = 0; c < nc; ++c) {
     const int i = c % n1, j = (c/n1) % n2, k = c/(n1*n2);
     std::mt19937_64 rng(1000003L*seed + c);
-    double sh[5], a[4] = {0, 0, 0, 0};
+    double sh[5], a[4] = {0, 0, 0, 0}, wx = 0.0;
     for (double &v : sh) v = std::uniform_real_distribution<double>()(rng);
     for (long q = 0; q < nr; ++q) {
       double u[5];
@@ -76,7 +118,8 @@ int main(int argc, char **argv) {
         w[1] = v[0]*st*sp + v[1]*ct*sp + v[2]*cp;
         w[2] = v[0]*ct - v[1]*st;
       };
-      double w[3], tr = 1.0, I = 0.0;
+      double w[3], tr = 1.0, I = 0.0, x0, s0;
+      gas(r, std::acos(ct), ph, p, x0, s0);
       cart(nl, w);
       for (double &v : w) v = -v;
       double ds = std::min(dm, std::max(tl/chi[c], dm/16));
@@ -96,44 +139,8 @@ int main(int argc, char **argv) {
           cart(v, w);
           p[0] = r*st*cp; p[1] = r*st*sp; p[2] = r*ct;
         }
-        const double y1 = (r - r0)/h1, y2 = (th - t0)/h2, y3 = (ph - p0)/h3;
         double X, S;
-        if (rule == 0) {
-          const int e = (std::min(int(y3), n3-1)*n2 + std::min(int(y2), n2-1))*n1
-                        + std::min(int(y1), n1-1);
-          X = chi[e];
-          S = s[e];
-        } else if (rule == 1) {
-          const double z1 = std::min(std::max(y1 - 0.5, 0.0), n1 - 1.000001);
-          const double z2 = y2 - 0.5 + n2, z3 = y3 - 0.5 + n3;
-          const int a1 = int(z1), a2 = int(z2), a3 = int(z3);
-          const double b1 = z1 - a1, b2 = z2 - a2, b3 = z3 - a3;
-          double lx = 0, ly = 0;
-          for (int q3 = 0; q3 < 2; ++q3) {
-            for (int q2 = 0; q2 < 2; ++q2) {
-              const int e = (((a3 + q3) % n3)*n2 + (a2 + q2) % n2)*n1 + a1;
-              const double v = (q3 ? b3 : 1 - b3)*(q2 ? b2 : 1 - b2);
-              lx += v*((1 - b1)*lc[e] + b1*lc[e+1]);
-              ly += v*((1 - b1)*ls[e] + b1*ls[e+1]);
-            }
-          }
-          X = std::exp(lx);
-          S = std::exp(ly);
-        } else {
-          const double tau = std::exp(-(r - at[1])/at[2]);
-          double lx = 0, ly = 0;
-          for (int q0 = 0; q0 < ns; ++q0) {
-            const double *z = &sp0[6*q0];
-            const double d2 = ((p[0]-z[0])*(p[0]-z[0]) + (p[1]-z[1])*(p[1]-z[1]) +
-                               (p[2]-z[2])*(p[2]-z[2]))/(z[3]*z[3]);
-            if (d2 > 30) continue;
-            const double v = std::exp(-d2);
-            lx += v*z[4];
-            ly += v*z[5];
-          }
-          X = at[0]*tau*std::exp(lx);
-          S = 0.75*(tau + 2.0/3.0)*std::exp(ly);
-        }
+        gas(r, th, ph, p, X, S);
         const double e = std::exp(-X*ds);
         I += tr*(1 - e)*S;
         tr *= e;
@@ -141,10 +148,11 @@ int main(int argc, char **argv) {
         for (int d = 0; d < 3; ++d) p[d] += 0.5*(ds + dn)*w[d];
         ds = dn;
       }
-      a[0] += I;
+      a[0] += x0*I;
+      wx += x0;
       for (int d = 0; d < 3; ++d) a[d+1] += I*nl[d];
     }
-    for (int d = 0; d < 4; ++d) out[4L*c + d] = a[d]/nr;
+    for (int d = 0; d < 4; ++d) out[4L*c + d] = a[d]/(d ? nr : wx);
   }
   f = std::fopen(argv[2], "wb");
   std::fwrite(out.data(), 8, out.size(), f);

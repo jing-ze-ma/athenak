@@ -24,6 +24,7 @@
 //! the int64 folds take 2^31 deposits of 2^32 units.  Non-finite terms go to a plain
 //! side sum (inf/nan propagate).  Usable on host and device (Kokkos reducer below).
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -342,13 +343,18 @@ struct ReproVec {
 //! rows: each x2 row of a unit first by a thread of its own, then the unit's rows in
 //! increasing k (one thread for a unit's N^2 cells waits ~10 ms for memory on a GPU at
 //! N = 128): as fixed an order, other last bits than without it
+//! row, nr: the x1 row of each MeshBlock, of nr rows (x1rows::Of): each row its own sums,
+//! out[(q nr + row)*c1 + i], a cell's f formed once and not once for every row
 template <class F>
 void ShellSums(const char *name, const int nq, const int c1, const int nmb,
                const int ks, const int ke, const int js, const int je, const int ilo,
                const int ihi, const F &f, std::vector<Real> &out,
-               const bool rows = false) {
+               const bool rows = false, const DvceArray1D<int> &row = {},
+               const int nr = 1) {
+  const int nqr = nq*nr;
   // (persistent scratch, ScratchView: every element is written below before it is read)
-  auto rs = ScratchView<Kokkos::View<ReproSum**, DevMemSpace>>(std::string(name), nq, c1);
+  auto rs = ScratchView<Kokkos::View<ReproSum**, DevMemSpace>>(std::string(name),
+                                                               nqr, c1);
   if (block_mode) {
     // (tile mode: the units are the tiles, (k, j) in increasing order in the tile)
     const int nk = ke - ks + 1, nj = je - js + 1;
@@ -382,29 +388,51 @@ void ShellSums(const char *name, const int nq, const int c1, const int nmb,
         bp(qm/nu, qm % nu, i) = a;
       });
     } else {
-    Kokkos::parallel_for(std::string(name) + "_blk",
-                         Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nqm*c1),
-    KOKKOS_LAMBDA(const int idx) {
-      const int i = idx % c1, qm = idx/c1;
-      const int q = qm/nu, mu = qm - q*nu, m = mu/(nu/nmb), u = mu - m*(nu/nmb);
-      const int k0 = ks + (u/nt2)*t3, j0 = js + (u%nt2)*t2;
-      Real a = 0.0;
-      if (i >= ilo && i <= ihi) {
-        for (int k = k0; k < k0 + t3; ++k) {
-          for (int j = j0; j < j0 + t2; ++j) {a += f(q, m, k, j, i);}
-        }
+      // (the cells' values first, all at once, each unit's side by side in the order of
+      // the sum; then one thread a unit adds them, 16 loads in flight.  Shells in pieces
+      // of at most 2^23 values)
+      const int nc = t2*t3, i0 = std::max(ilo, 0), i1 = std::min(ihi, c1 - 1);
+      const int np = std::min(std::max(i1 - i0 + 1, 1), std::max(1, (1 << 23)/(nqm*nc)));
+      if (i0 > 0 || i1 < c1 - 1) Kokkos::deep_copy(DevExeSpace(), bp, 0.0);
+      auto cv = ScratchView<Kokkos::View<Real*, DevMemSpace>>(std::string(name) + "_cell",
+                                                             nqm*np*nc);
+      for (int ip = i0; ip <= i1; ip += np) {
+        const int n = std::min(np, i1 - ip + 1);
+        Kokkos::parallel_for(std::string(name) + "_cell",
+                             Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nqm*n*nc),
+        KOKKOS_LAMBDA(const int idx) {
+          const int i = idx % n, c = (idx/n) % nc, qm = idx/(n*nc);
+          const int q = qm/nu, mu = qm - q*nu, m = mu/(nu/nmb), u = mu - m*(nu/nmb);
+          const int k = ks + (u/nt2)*t3 + c/t2, j = js + (u%nt2)*t2 + c%t2;
+          cv((qm*n + i)*nc + c) = f(q, m, k, j, ip + i);
+        });
+        Kokkos::parallel_for(std::string(name) + "_blk",
+                             Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nqm*n),
+        KOKKOS_LAMBDA(const int idx) {
+          const int qm = idx/n, i = idx - qm*n;
+          const Real *v = &cv(idx*nc);
+          Real a = 0.0;
+          int c = 0;
+          for (; c + 16 <= nc; c += 16) {
+            Real t[16];
+            for (int l = 0; l < 16; ++l) {t[l] = v[c + l];}
+            for (int l = 0; l < 16; ++l) {a += t[l];}
+          }
+          for (; c < nc; ++c) {a += v[c];}
+          bp(qm/nu, qm % nu, ip + i) = a;
+        });
       }
-      bp(q, mu, i) = a;
-    });
     }
     Kokkos::parallel_for(std::string(name) + "_dep",
-                         Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nq*c1),
+                         Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nqr*c1),
     KOKKOS_LAMBDA(const int idx) {
-      const int q = idx/c1, i = idx % c1;
+      const int qr = idx/c1, i = idx % c1, q = qr/nr, ir = qr - q*nr;
       ReproSum acc;
       acc.Init();
-      for (int m = 0; m < nu; ++m) {acc.Add(bp(q, m, i));}
-      rs(q, i) = acc;
+      for (int m = 0; m < nu; ++m) {
+        if (nr == 1 || row(m/(nu/nmb)) == ir) {acc.Add(bp(q, m, i));}
+      }
+      rs(qr, i) = acc;
     });
   } else {
   // one team per (q, i), its threads over the (m, k, j) cells: the exact accumulator
@@ -414,9 +442,10 @@ void ShellSums(const char *name, const int nq, const int c1, const int nmb,
   const int nk = ke - ks + 1, nj = je - js + 1;
   const int ncell = nmb*nk*nj;
   using TP = Kokkos::TeamPolicy<DevExeSpace>;
-  Kokkos::parallel_for(std::string(name), TP(DevExeSpace(), nq*c1, Kokkos::AUTO),
+  Kokkos::parallel_for(std::string(name), TP(DevExeSpace(), nqr*c1, Kokkos::AUTO),
   KOKKOS_LAMBDA(const TP::member_type &tm) {
-    const int q = tm.league_rank()/c1, i = tm.league_rank() % c1;
+    const int qr = tm.league_rank()/c1, i = tm.league_rank() % c1;
+    const int q = qr/nr, ir = qr - q*nr;
     ReproVal<1> acc;
     acc.s[0].Init();
     acc.mx = 0.0;
@@ -425,15 +454,15 @@ void ShellSums(const char *name, const int nq, const int c1, const int nmb,
       [&](const int n, ReproVal<1> &a) {
         const int m = n/(nk*nj), r = n - m*nk*nj;
         const int k = ks + r/nj, j = js + r % nj;
-        a.s[0].Add(f(q, m, k, j, i));
+        if (nr == 1 || row(m) == ir) {a.s[0].Add(f(q, m, k, j, i));}
       }, ReproRed<1, Kokkos::HostSpace>(acc));
     }
-    Kokkos::single(Kokkos::PerTeam(tm), [&]() {rs(q, i) = acc.s[0];});
+    Kokkos::single(Kokkos::PerTeam(tm), [&]() {rs(qr, i) = acc.s[0];});
   });
   }
   auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rs);
-  std::vector<ReproSum> v(static_cast<std::size_t>(nq)*c1);
-  for (int q = 0; q < nq; ++q) {
+  std::vector<ReproSum> v(static_cast<std::size_t>(nqr)*c1);
+  for (int q = 0; q < nqr; ++q) {
     for (int i = 0; i < c1; ++i) {v[static_cast<std::size_t>(q)*c1 + i] = h(q, i);}
   }
   AllMerge(v.data(), static_cast<int>(v.size()));

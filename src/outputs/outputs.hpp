@@ -122,7 +122,7 @@ static const char *var_choice[NOUTPUT_CHOICES] = {
   "vet_fs",
   "vet_gw",
 
-  // the vet_sc formal solution's J and F/c (E units), Cartesian (164)
+  // the vet_cart formal solution's J and F/c (E units), Cartesian (164)
   "vet_vsc",
 
   // the thin switch's cell inputs |H|/J, C1, eps, the cell weight, J (165)
@@ -339,7 +339,8 @@ class BaseTypeOutput {
   // RadiationVet::Time2RstPack); empty unless a slope is stored.
   // radvet::kVetTime2RstMagic.
   HostArray5D<Real> outarray_vett;
-  HostArray5D<Real> outarray_wpv;   // hydro w0 (its IDN, IVX..IVZ go to the eint record)
+  // w0 of Hydro, MHD (IDN, IVX..IVZ go to the eint record)
+  HostArray5D<Real> outarray_wpv, outarray_wpvm;
   std::vector<DvceArray5D<Real>> rst_keep_;   // device packs a zero-copy staging reads
   DvceArray5D<Real> outarray_vett_d;   // (its memory where the host reads device memory)
   Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vett_pin_;   // (else, streamed)

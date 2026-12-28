@@ -166,6 +166,11 @@ class MHD : public WbRecon {
   DvceArray5D<Real> w0;    // primitive variables
   DvceFaceFld4D<Real> b0;  // face-centered magnetic fields
   DvceArray5D<Real> bcc0;  // cell-centered magnetic fields
+  // the cell's field on its unit tangents, (B.rhat, B.e_xi, B.e_eta), which every sweep
+  // reconstructs (TangentField): one array for x2 and x3, so that both directions of a
+  // panel are treated alike; bcc0 itself on the other grids
+  DvceArray5D<Real> bcv;
+  void TangentField();
 
   DvceArray5D<Real> coarse_u0;    // conserved variables on 2x coarser grid (for SMR/AMR)
   DvceArray5D<Real> coarse_w0;    // primitive variables on 2x coarser grid (for SMR/AMR)
@@ -178,6 +183,7 @@ class MHD : public WbRecon {
   // Cached temperature, the warm start for the T(d,e) root find. Only allocated when the
   // EOS is general.
   DvceArray4D<Real> wtemp;
+  DvceArray4D<Real> dfl_fv;   // <mhd>/dfloor_keep_velocity on the cubed sphere (as Hydro)
 
   // Objects containing boundary communication buffers and routines for u and b
   MeshBoundaryValuesCC *pbval_u;
@@ -345,6 +351,7 @@ class MHD : public WbRecon {
   // then released. Empty (and c2p_eint_rst false) otherwise.
   bool c2p_eint_rst = false;
   DvceArray4D<Real> eint_rst;
+  DvceArray5D<Real> w0v_rst;   // ... and w0's density and velocities, as Hydro::w0v_rst
   // The ideal-gas EOS carries w0(IEN) in the restart file too, as the general EOS
   // does, and the first ConToPrim of the restarted run takes it from there.
   // Re-deriving it from u0 is not bitwise where the last inversion of the straight run
@@ -404,7 +411,7 @@ class MHD : public WbRecon {
   // it carries zero mass and zero advected energy whatever the ghost cells hold.
   bool wall_closed_ix1 = false;
   // <mhd>/dfloor_flux_limit: the outflow limiter of <hydro> (hydro.hpp, dfloor_flux.cpp)
-  bool use_dfl = false;
+  bool use_dfl = false, dfl_wall = false;
   Real dfl_n = 0.0, dfl_dp[2] = {0.0, 0.0};
   MeshBoundaryValuesCC *pbval_dfl = nullptr, *pbval_dfs = nullptr;
   DvceArray5D<Real> dfl_th, dfl_thc;
@@ -413,6 +420,25 @@ class MHD : public WbRecon {
   DvceArray5D<Real> dfl_lay;     // layered: the interface faces' sums (dfloor_flux.cpp)
   DvceArray1D<int> dfl_sm;
   void DfloorFluxInit();
+  // the arrays that live only within a flux stage or a super-step (rad_vet's mem_arena)
+  template <class V> void FluxScratch(V &&v) {
+    if (rsolver_method != MHD_RSolver::advect) {   // (it leaves IEN's fluxes zero)
+      v(uflx.x2f, "uflx.x2f");
+      v(uflx.x3f, "uflx.x3f");
+    }
+    for (auto *e : {&e3x1, &e2x1, &e1x2, &e3x2, &e2x3, &e1x3, &e1_cc, &e2_cc, &e3_cc,
+                    &efld.x1e, &efld.x2e, &efld.x3e}) v(*e, "EMF");
+    for (auto *e : {&uct1, &uct2, &uct3}) v(*e, "uct");
+    v(wbq0, "wbq0");
+    v(utest, "utest");
+    v(bcctest, "bcctest");
+    v(rhof, "rhof");
+    for (auto *r : {pseamfs, pdfl_fs}) {
+      if (r == nullptr) continue;
+      v(r->x2f, "flux record x2f");
+      v(r->x3f, "flux record x3f");
+    }
+  }
   void DfloorFluxLimit(Driver *d, int stage);
   void DflMomentum(const Real bdt);
   // <mhd>/wall_wb_onesided: as <hydro>/wall_wb_onesided (hydro.hpp,

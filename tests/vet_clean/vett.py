@@ -17,13 +17,18 @@
 - radwave_root(...): the analytic linear radiation-acoustic wave (frequency, eigenvector).
 - lm_fit(res, p): a small Levenberg-Marquardt least-squares fit.
 """
+import contextlib
 import glob
+import hashlib
 import os
 import re
+import shutil
 import subprocess
 import time
 
 import numpy as np
+
+import pool
 
 
 def read_bin(path):
@@ -191,9 +196,20 @@ def make_deck(src, dst, overrides=None, drop=()):
         f.write('\n'.join(out) + '\n')
 
 
+NO_ROOM = ('no memory left on the GPU|failed to allocate|out of memory|OutOfMemory|'
+           'cudaErrorMemoryAllocation')
+
+
+def files(d):
+    return [os.path.join(p, f) for p, _, fs in os.walk(d) for f in fs]
+
+
 def run(exe, rundir, args, ranks=1, threads=1, mpirun='mpirun', timeout=3600,
-        env_add=None):
-    """Run exe with args in rundir; returns (returncode, wall seconds, log text)."""
+        env_add=None, name='', kind=''):
+    """Run exe with args in rundir; returns (returncode, wall seconds, log text).  Under
+    run_tests.py --pool it waits for its place on this machine first; a run that found the
+    card's memory full runs once more with a card to itself.  kind: which binary
+    exe is; with it another test's run of the same deck may serve (pool.shared)."""
     os.makedirs(rundir, exist_ok=True)
     cmd = list(exe) + list(args)
     if ranks > 1:
@@ -211,13 +227,37 @@ def run(exe, rundir, args, ranks=1, threads=1, mpirun='mpirun', timeout=3600,
         env = {k: v for k, v in env.items() if not k.startswith(('SLURM', 'PMI')) and
                not (k.startswith('OMPI') and not k.startswith('OMPI_MCA'))}
         env.setdefault('OMPI_MCA_hwloc_base_binding_policy', 'none')
-    t0 = time.time()
-    with open(os.path.join(rundir, 'run.log'), 'w') as log:
-        try:
-            rc = subprocess.call(cmd, cwd=rundir, stdout=log, stderr=subprocess.STDOUT,
-                                 env=env, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            rc = 'timeout'
+    before = set(files(rundir))
+    key = ''   # (the same for the same run of two tests; a restart is never shared: its
+    # file is not in the key; nor a run beside other files, as rst_fail's)
+    if kind and '-r' not in cmd and [os.path.basename(f) for f in before] == ['in.athinput']:
+        key = hashlib.sha1(repr((
+            kind, ranks, threads, args, sorted((env_add or {}).items()),
+            open(os.path.join(rundir, 'in.athinput')).read())).encode()).hexdigest()[:12]
+    for alone in (False, True):
+        with (pool.Slot(name, ranks, alone, key,
+                        os.path.join(os.path.abspath(rundir), 'run.log')) if 'VETT_POOL' in env else
+              contextlib.nullcontext({})) as place:
+            t0 = time.time()
+            if 'same' in place:   # (another test has made this run)
+                shutil.copytree(place['same'], rundir, symlinks=True, dirs_exist_ok=True)
+                rc = 0
+                break
+            with open(os.path.join(rundir, 'run.log'), 'w') as log:
+                try:
+                    rc = subprocess.call(cmd, cwd=rundir, stdout=log, timeout=timeout,
+                                         stderr=subprocess.STDOUT, env=dict(env, **place))
+                except subprocess.TimeoutExpired:
+                    rc = 'timeout'
+            if place.get('keep') and not rc:   # (another test wants it: a copy, as the
+                # test's own folder goes)
+                shutil.copytree(rundir, place['keep'] + '.part', symlinks=True)
+                os.rename(place['keep'] + '.part', place['keep'])
+        txt = open(os.path.join(rundir, 'run.log'), errors='replace').read()
+        if not place or not rc or alone or not re.search(NO_ROOM, txt):
+            break
+        for f in set(files(rundir)) - before:
+            os.remove(f)
     txt = open(os.path.join(rundir, 'run.log'), errors='replace').read()
     if os.environ.get('VETT_RUNLOG'):   # (slurm_suite.py: the cores a test keeps busy)
         with open(os.environ['VETT_RUNLOG'], 'a') as f:
@@ -233,10 +273,13 @@ def bins(d, var=None):
 
 
 def last_bin(d, var):
-    fs = bins(d, var)
-    if not fs:
-        raise FileNotFoundError('no %s dump in %s' % (var, d))
-    return read_bin(fs[-1])
+    """the last dump of one output variable (with a pool: once run d has ended)"""
+    def read():
+        fs = bins(d, var)
+        if not fs:
+            raise FileNotFoundError('no %s dump in %s' % (var, d))
+        return read_bin(fs[-1])
+    return pool.later(read)
 
 
 def hsts(d):
@@ -283,8 +326,8 @@ _VEC_GROUPS = (('velx', 'vely', 'velz'), ('vet_f1', 'vet_f2', 'vet_f3'),
 
 
 def group_scales(get, names, mask=None):
-    """{name: scale} of the variables that belong to a group (USER tensor rule, XTALK
-    2026-12-13): a vector triple by its max magnitude, the tensor vet_d11..d33 by its
+    """{name: scale} of the variables that belong to a group (the rule for tensors): a
+    vector triple by its max magnitude, the tensor vet_d11..d33 by its
     max |trace|, so a component that is zero by symmetry is not normalised by its own
     round-off.  get(name) -> array; mask(name) -> boolean array of the cells counted
     (or None).  Variables not listed keep their own max (the caller's default)."""
@@ -326,14 +369,22 @@ def _bin_diff(f, g, dfloor=None):
     return max(a for a, _ in d), max(a/b if 0 < b < np.inf else a for a, b in d)
 
 
-def compare_dirs(a, b, last_only=False, dfloor=None, skip=()):
+def compare_dirs(a, b, *o, **k):
+    """compare_now's three numbers; with a pool they are Laters: a test can compare two runs
+    and start the next one before they have ended"""
+    return pool.later(lambda: compare_now(a, b, *o, **k), 3)
+
+
+def compare_now(a, b, last_only=False, dfloor=None, skip=(), on=False):
     """(number of file pairs, largest |difference|, largest difference relative to the
     variable's (column's) largest |value|) of the .bin and .hst files of run
     directories a and b.  Default: every file of a against the same file of b.
     last_only (a restarted run b): the last dump of each output variable, and the history
-    rows of b against the same number of final rows of a.  A missing partner, a different
-    cycle or a different shape, a file (output variable) of b that a has not, no file at
-    all, or a non-finite difference counts as an infinite difference.  dfloor: the dumps'
+    rows of b against the same number of final rows of a.  on (with last_only): a goes on
+    past b's end; its dumps and rows of b's last cycle are the last ones.  A missing
+    partner, a different cycle or a different shape, a file (output variable) of b that a
+    has not, no file at all, or a non-finite difference counts as an infinite difference.
+    dfloor: the dumps'
     floor-gas mask of a GPU|CPU pair (_bin_diff).  skip: history columns left out."""
     n, mx, mr = 0, 0.0, 0.0
     names = lambda d, fs: [os.path.relpath(f, d) for f in fs]  # noqa: E731
@@ -346,6 +397,9 @@ def compare_dirs(a, b, last_only=False, dfloor=None, skip=()):
         pairs = []
         for v in vars_:
             fa, fb = bins(a, v), bins(b, v)
+            if on and fb:
+                n1 = read_bin(fb[-1])['cycle']
+                fa = [f for f in fa if read_bin(f)['cycle'] == n1] or fa
             pairs.append((fa[-1], fb[-1] if fb else None))
     else:
         pairs = [(f, os.path.join(b, os.path.relpath(f, a))) for f in bins(a)]
@@ -366,6 +420,8 @@ def compare_dirs(a, b, last_only=False, dfloor=None, skip=()):
                 q = lx.index(c)
                 x, y = np.delete(x, q, 1), np.delete(y, q, 1)
                 lx = lx[:q] + lx[q + 1:]
+        if on and len(y):
+            x = x[x[:, 0] <= y[-1, 0]]
         if last_only and y.shape[1] == x.shape[1] and len(y) <= len(x):
             x = x[len(x) - len(y):]
         if x.shape != y.shape:

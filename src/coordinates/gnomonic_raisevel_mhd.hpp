@@ -14,6 +14,7 @@
 #include "athena.hpp"
 #include "eos/eos.hpp"
 #include "eos/general_c2p_mhd.hpp"
+#include "coordinates/gnomonic_raisevel.hpp"
 #include "eos/c2p_floors_ideal.hpp"
 
 //----------------------------------------------------------------------------------------
@@ -30,6 +31,9 @@
 //! \param[out]    v1,v2,v3 CONTRAVARIANT primitive velocity
 //! \param[out]    eint     internal energy density, after the deferred floors
 //! \param[out]    ceil_used, floored  whether the ceiling / any floor fired
+//!
+//! With a floor switch of EOS_Data (FloorsShared) it is hydro's GnomonicRaiseVelFloors
+//! on E - |B|^2/2 (keepv_ ... vde as there): the floors never take the field's energy.
 
 KOKKOS_INLINE_FUNCTION
 void GnomonicRaiseVelMHDFloors(const Real c, const EOS_Data &eos_, const bool gen_,
@@ -38,7 +42,21 @@ void GnomonicRaiseVelMHDFloors(const Real c, const EOS_Data &eos_, const bool ge
     Real &m1, Real &m2, Real &m3, Real &etot,
     Real &v1, Real &v2, Real &v3, Real &eint,
     Real &pnew, Real &g1new, Real &temp,
-    bool &ceil_used, bool &floored) {
+    bool &ceil_used, bool &floored, bool &tset_used, Real &de, Real &vde,
+    const bool keepv_ = false, const Real fv = 1.0, const Real f2 = 0.0,
+    const Real f3 = 0.0) {
+  tset_used = false;
+  de = 0.0;
+  vde = 0.0;
+  if (eos_.FloorsShared()) {
+    const Real em = 0.5*(bx*bx + by*by + bz*bz), eg0 = etot - em;
+    Real eg = eg0;
+    GnomonicRaiseVelFloors(c, eos_, gen_, keepv_, vceil_, act_, fv, twarm, d, m1, m2, m3,
+                           eg, v1, v2, v3, eint, pnew, g1new, temp, ceil_used, floored,
+                           tset_used, de, vde, f2, f3);
+    if (eg != eg0) etot = eg + em;   // (untouched: E's bits kept)
+    return;
+  }
   ceil_used = false;
   floored = false;
   pnew = 0.0;
@@ -62,6 +80,7 @@ void GnomonicRaiseVelMHDFloors(const Real c, const EOS_Data &eos_, const bool ge
       m1 *= fs; m2 *= fs; m3 *= fs;
       v1 *= fs; v2 *= fs; v3 *= fs;
       etot -= (1.0 - fs*fs)*ekin;
+      vde += (1.0 - fs*fs)*ekin;
       ekin *= fs*fs;
       ceil_used = true;
     }

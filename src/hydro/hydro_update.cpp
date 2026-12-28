@@ -189,7 +189,6 @@ TaskStatus Hydro::RKUpdate(Driver *pdriver, int stage) {
                   pdriver->beta[stage-1]*pmy_pack->pmesh->dt, stage, uflx, u1);
   fluid::RKUpdateCore(pmy_pack, pdriver, stage, nhydro + nscalars, uflx, u0, u1);
   fluid::KinematicMomentum(pmy_pack, pdriver, stage, w0, u0, u1);
-  if (pmy_pack->pradvet != nullptr) pmy_pack->pradvet->PdvHydro(pdriver, stage);
   return TaskStatus::complete;
 }
 } // namespace hydro

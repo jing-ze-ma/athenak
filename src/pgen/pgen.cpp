@@ -791,7 +791,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
 
   // --- THE GENERAL-EOS INTERNAL ENERGY HEADER (kEintRstMagic, pgen.hpp), behind all the
   // others: neint_file slabs of w0(IEN), hydro then mhd, are the LAST slabs of the tail.
-  int neint_file = 0, nwpv_file = 0;   // (w0(IEN) slabs; hydro w0 IDN, IVX..IVZ slabs)
+  int neint_file = 0, nwpv_file = 0;   // (w0(IEN) slabs; w0 IDN, IVX..IVZ slabs)
   if (std::memcmp(variabledata, &(kEintRstMagic[0]), sizeof(kEintRstMagic)) == 0) {
     char eint_hdr[2*sizeof(std::int32_t)];
     IOWrapperSizeT nb = 0;
@@ -812,7 +812,8 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
 #endif
     std::int32_t hdr[2] = {0, 0};
     if (ok) { std::memcpy(&(hdr[0]), &(eint_hdr[0]), sizeof(hdr)); }
-    if (!ok || hdr[0] < 1 || hdr[0] > 2 || (hdr[1] != 0 && hdr[1] != 4)) {
+    if (!ok || hdr[0] < 1 || hdr[0] > 2 || (hdr[1] != 0 && hdr[1] != 4 &&
+                                              hdr[1] != 4*hdr[0])) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "the internal energy header of this restart file is "
                 << "broken." << std::endl;
@@ -1248,10 +1249,10 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
 #endif
   // behind all records: the lag of the light on its lines, read at the first ray build
   if (pradvet != nullptr) {
-    pradvet->trk_rstf = resfile.Name();
-    pradvet->trk_rsta = headeroffset + data_size*(single_file_per_rank ?
+    pradvet->lc_rstf = resfile.Name();
+    pradvet->lc_rsta = headeroffset + data_size*(single_file_per_rank ?
                         pm->nmb_thisrank : pm->nmb_total);
-    pradvet->trk_rst1 = single_file_per_rank;
+    pradvet->lc_rst1 = single_file_per_rank;
   }
 
   IOWrapperSizeT data_size_ = 0;
@@ -1766,8 +1767,18 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       Kokkos::deep_copy(Kokkos::subview(pradvet->f0x1, std::make_pair(0,nmb), Kokkos::ALL,
                         Kokkos::ALL, Kokkos::ALL), fcin);
       offset_myrank += (nout1+1)*nout2*nout3*sizeof(Real);   // rad_vet f0x1
-      // (the file's faces, also from a cycle-0 file: no InitFaceFluxes in SolveBegin)
-      pradvet->cln_faces_set = true;
+      // (the file's faces, also from a cycle-0 file: no InitFaceFluxes in SolveBegin,
+      // unless the run that wrote it had not made them yet either: bit 512.  A file
+      // without bit 1024 is of a code that did not say: only a steady start makes them
+      // before the file of cycle 0)
+      const int fcb = static_cast<int>(t2_hv[2] + 0.5);
+      const bool old0 = !(fcb & 1024) && pm->ncycle == 0 && !pradvet->cln_steady;
+      pradvet->cln_faces_set = !(fcb & 512) && !old0;
+      if (old0 && global_variable::my_rank == 0) {
+        std::cout << "<rad_vet> NOTE restart: a cycle-0 file of an older code, without a "
+                  << "steady start: its face fluxes were not made yet, the first solve "
+                  << "makes them" << std::endl;
+      }
       myoffset = offset_myrank;
     }
     if (vet_have_f23) {
@@ -2122,7 +2133,8 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       const int nbx = static_cast<int>(t2bx.size());
       auto kind = [&](const int n) {return t2f.empty() ? 0 : t2f[n];};
       auto nval = [&](const int n) {
-        return static_cast<IOWrapperSizeT>((kind(n) == 5) ? 5 : (kind(n) != 0) ?
+        return static_cast<IOWrapperSizeT>((kind(n) == 5) ? 5 : (kind(n) == 2) ? 2 :
+                                           (kind(n) != 0) ?
                                            sizeof(float) : sizeof(Real));
       };
       auto plane = [&](const radvet::RstBox &b) {   // (cells of one k)
@@ -2184,6 +2196,9 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
               if (kd == 5) {
                 const unsigned char *r5 = reinterpret_cast<const unsigned char *>(r);
                 for (int i = 0; i < n1; ++i) v[i] = radvet::Rst40::Get(r5 + 5*i);
+              } else if (kd == 2) {
+                const auto *rh = reinterpret_cast<const radvet::HalfReal *>(r);
+                std::copy(rh, rh + n1, v);
               } else if (kd != 0) {
                 const float *rf = reinterpret_cast<const float *>(r);
                 std::copy(rf, rf + n1, v);
@@ -2242,26 +2257,22 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
       myoffset = offset_myrank;
-      if (ei_hyd) {
-        read_slab("hydro internal energy");
-        Kokkos::realloc(phydro->eint_rst, nmb, nout3, nout2, nout1);
-        Kokkos::deep_copy(phydro->eint_rst, wtin);
-        phydro->c2p_eint_rst = true;
-        if (nwpv_file == 4) {
-          Kokkos::realloc(phydro->w0v_rst, nmb, 4, nout3, nout2, nout1);
-          for (int n=0; n<4; ++n) {
-            read_slab("hydro w0 density and velocities");
-            DeepCopyAcross(Kokkos::subview(phydro->w0v_rst, Kokkos::ALL, n, Kokkos::ALL,
-                                           Kokkos::ALL, Kokkos::ALL), wtin);
-          }
+      // (a file written before <mhd> had them holds hydro's density and velocities only)
+      auto read_prim = [&](auto *pf, const bool vel) {
+        read_slab("internal energy");
+        Kokkos::realloc(pf->eint_rst, nmb, nout3, nout2, nout1);
+        Kokkos::deep_copy(pf->eint_rst, wtin);
+        pf->c2p_eint_rst = true;
+        if (!vel) return;
+        Kokkos::realloc(pf->w0v_rst, nmb, 4, nout3, nout2, nout1);
+        for (int n=0; n<4; ++n) {
+          read_slab("w0 density and velocities");
+          DeepCopyAcross(Kokkos::subview(pf->w0v_rst, Kokkos::ALL, n, Kokkos::ALL,
+                                         Kokkos::ALL, Kokkos::ALL), wtin);
         }
-      }
-      if (ei_mhd) {
-        read_slab("mhd internal energy");
-        Kokkos::realloc(pmhd->eint_rst, nmb, nout3, nout2, nout1);
-        Kokkos::deep_copy(pmhd->eint_rst, wtin);
-        pmhd->c2p_eint_rst = true;
-      }
+      };
+      if (ei_hyd) read_prim(phydro, nwpv_file >= 4);
+      if (ei_mhd) read_prim(pmhd, nwpv_file == 4*neint_file);
     } else if (neint_want > 0 && (wd_hyd || wd_mhd) && global_variable::my_rank == 0) {
       std::cout << "### WARNING: restart file has no general-EOS internal energy "
                 << "(written before it was added); with etotgrav the first conversion "

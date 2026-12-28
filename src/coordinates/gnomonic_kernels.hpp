@@ -91,24 +91,21 @@ void GnomonicEquianglePrimFaceX3(const GnomonicTrig &gt, TeamMember_t const &mem
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void GnomonicEquiangleFaceBX2
-//! \brief Rotates the face-parallel magnetic field of the xi-face states into the x2
-//! sweep frame {nhat_xi, e_eta, rhat}. bcc holds the orthonormal triple
-//! (B.rhat, B.e_xi, B.f2) with f2 = (e_eta - c e_xi)/s, so only slot 2 changes, to
-//! B.e_eta = c*(B.e_xi) + s*(B.f2). The x1 and x3 sweep frames need no rotation.
+//! \fn void GnomonicEquiangleFaceBX1
+//! \brief The field of the x1-face states from the unit tangents (MHD::TangentField) to
+//! the sweep's orthonormal frame: slot 2 becomes B.(e_eta - c e_xi)/s.  The x2 and x3
+//! sweeps read the one tangent that lies in their face, B.e_eta or B.e_xi, as it is.
 
 KOKKOS_INLINE_FUNCTION
-void GnomonicEquiangleFaceBX2(const GnomonicTrig &gt, TeamMember_t const &member,
+void GnomonicEquiangleFaceBX1(const GnomonicTrig &gt, TeamMember_t const &member,
      const int m, const int k, const int j, const int il, const int iu,
-     ScrArray2D<Real> &bl_jp1,
-     ScrArray2D<Real> &br_j) {
-    const Real sin_jp1 = gt.sn(m,k,j+1);
-    const Real cos_jp1 = gt.cs(m,k,j+1);
-    const Real sin_j = gt.sn(m,k,j);
-    const Real cos_j = gt.cs(m,k,j);
+     ScrArray2D<Real> &bl,
+     ScrArray2D<Real> &br) {
+    const Real sin_theta = gt.sn(m,k,j);
+    const Real cos_theta = gt.cs(m,k,j);
     par_for_inner(member, il, iu, [&](const int i) {
-      bl_jp1(2,i) = cos_jp1*bl_jp1(1,i) + sin_jp1*bl_jp1(2,i);
-      br_j(2,i)   = cos_j*br_j(1,i)     + sin_j*br_j(2,i);
+      bl(2,i+1) = (bl(2,i+1) - cos_theta*bl(1,i+1))/sin_theta;
+      br(2,i)   = (br(2,i)   - cos_theta*br(1,i))/sin_theta;
     });
   return;
 }

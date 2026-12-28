@@ -1,27 +1,30 @@
-# Production star deck: blue supergiant envelope, 20 Msun, r 20-80 Rsun (Ma et al. 2026
-# initial state; MESA opacity tables, ideal gas, mu 0.615).  [PAPER] marks a value taken
-# from the paper the run reproduces.
+# Production star deck: blue supergiant envelope, 20 Msun, r 20-80 Rsun: our own column,
+# rebuilt from a MESA profile (profile 209) with the opacity tables of the run; ideal gas,
+# mu 0.615.
 # Only what differs from the code defaults is named (the scheme is the default), and the
 # values the start-up decides (a restart with -i then takes none from the file); tile
 # layout mode (layout_tile = the lateral MeshBlock size; change both together).
 # Before running: replace IC_FILE by the path of the initial-state file and TABLES/ in the
-# star_* table / profile keys by the directory of your copies (the files are not in the
-# repository), and set the run length and outputs.  A convective IC (the C column) also
+# star_* table keys by the directory of your copies (all three are in the repository, see
+# below), and set the run length and outputs.  A convective IC (the C column) also
 # needs problem/mlt_flux_frozen = true, mlt_closure = adaptive (mlt_relax_time 1500,
 # mlt_closure_taper 0.01: the defaults) and mlt_ramp_start = mlt_ramp_time = auto (the
 # defaults).
 # Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 # (docs/vet_clean/BUILD.md; rays kept between steps in 5 bytes).
-# Memory: time/dt_retry_host = false keeps the dt_retry checkpoint on the GPU (faster).  If
-# it does not fit: dt_retry_host = true (same output).
-# The production launch runs this deck from the column docs/handover/fullset_1216 (branch
-# bsg-files-1009): ic_bsg209R.txt, md5 3e504de8b79983d28767c64022d31f2a.
+# Memory: the dt_retry checkpoint is kept on the GPU (the default).  If it does not fit:
+# time/dt_retry_host = true (same output, +1.4 % time).
+# The initial state of the production runs: inputs/stars/star3d_data/bsg209_ic.txt, md5
+# 4f6dd913e51671742c9ea252e2418159, continued below its lowest row for the attached cells
+# (docs/vet_clean/STARS.md, section 1); the tables: bsg_rosseland.txt and bsg_planck.txt
+# there.  star3d_sp.athinput is this star on 1/4 of the lateral cells.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
 
 <job>
 basename = bsg3d
 <mesh>
-nx1 = 320   # 64 x 0.234 + 128 x 0.15625 + 128 x 0.195 Rsun (edges 35, 55 Rsun; 44 MeshBlocks)
+nx1 = 272   # 16 attached + 48 x 0.3125 + 128 x 0.15625 + 80 x 0.3125 Rsun (edges 35, 55 Rsun:
+            # the 192 x 128^2 grid with one refined level of the Athena++ run; 161 MeshBlocks)
 x1min     = 1.391400e12          # 20 Rsun
 x1max     = 5.565600e12          # 80 Rsun
 ix1_bc    = user
@@ -37,19 +40,21 @@ x3max     = 1.0471975511965976    # pi/3
 ix3_bc    = periodic
 ox3_bc    = periodic
 use_spherical_polar = true
-layer_f = 2:1:2
-layer_rows = 1:2:2
-layer_x1 = 2.43495e12:3.82635e12
+layer_f = 4:2:1:2
+layer_rows = 1:3:8:5
+layer_x1 = 1.391400e12:2.43495e12:3.82635e12
+# 16 damping cells attached below x1min (star_damp_head), to 14.4 Rsun: 1.5 gravity waves of l = 16
+# at their local length, dr / H_p = 0.18 at the wall.  64^2 of them: at 128^2 they would halve dt
+x1_head_n = 16
+x1_head_d = 3.9e11
 layer_order = column
-layout_tile_x1 = 64
+layout_tile_x1 = 16
 layout_tile = 64
 <meshblock>
-nx1 = 64
+nx1 = 16
 nx2 = 64
 nx3 = 64
 <time>
-dt_retry_host = false   # dt_retry checkpoint in GPU memory
-nlim = -1
 tlim = 4.9248e6
 ndiag = 50
 <units>
@@ -57,10 +62,10 @@ mu = 0.615
 <hydro>
 eos                        = general
 gamma                      = 1.6666666666666667
-dfloor                     = 6.15245e-16   # his / 100: at his floor the held gas took 0.26 L/c of push
+dfloor                     = 6.15245e-16   # (a floor 100 x higher held gas that took 0.26 L/c of push)
 pfloor                     = 1.0e-12
 vceil                      = 3.0e8
-tfloor                     = 134104228155.32465
+tfloor                     = 135194506432.93387   # 1000 K, as the other stars
 wb_rmax                    = 4.231839e+12
 <rad_vet>
 floorcap_v                  = 3e7
@@ -68,23 +73,20 @@ floorcap_rho                = 1e-14
 c_light                     = 2.99792458e10
 arad                        = 2.2647217272e-47
 temp_unit_kelvin            = 7.3967502555e-09
-time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck; the old name hesdirk2 retired 11-27)
-implicit_flux_x1min         = 2.279110626602e13
-newton_conv_max             = 1e-8   # the largest change of a cell's energy, of its budget, that ends a step's passes (code: 1e-9)
-ray_trk_hold = 4   # old light held on stretches 4 c dt long (at most r/4): less memory at small dt
-solver_mg_levels            = 4
+implicit_flux_x1min         = 4.4000157392e13   # L / (4 pi r^2) at the wall, 1.0014e12 cm
+ray_lc_hold = 4   # old light held on stretches 4 c dt long (at most r/8): less memory at small dt
 <problem>
-star_ic_eint_from_t        = true   # eint from the column's T with the EOS, as the other stars
-star_gm                    = 2.6165572683e27
+star_gm                    = 2.5373679989e27   # below the wall (star_gm_column adds the rest: 2.61656e27 at x1min)
 star_ic_file         = IC_FILE   # the R or C column file (header)
-star_opac_table            = /scratch/jma/auditfm/in/fp/bsg/rosseland_mesakap_gs98_x0.70_z0.008.txt
-star_planck_table          = /scratch/jma/auditfm/in/fp/bsg/planck_ext2_gs98_x0.70_z0.008.txt
+star_opac_table            = TABLES/bsg/rosseland_mesakap_gs98_x0.70_z0.008.txt
+star_planck_table          = TABLES/bsg/planck_ext2_gs98_x0.70_z0.008.txt
 star_gm_column = true
-star_damp_n = 3.0e-5
+star_damp_head = true   # the damping layer: the attached cells
+star_damp_n = 3.3e-5   # N at the wall
 star_damp_gmax = 1   # (3 reflects waves more: amplitude 0.067 against 0.020)
 star_ic_equil = true
 star_ic_equil_last_march = true
-star_ic_equil_maxit = 8   # (3 rounds still changed rho by 10 % in the last one)
+star_ic_equil_maxit = 60   # (a ceiling: the rounds end when they balance to 1e-9 g or improve no more)
 <output1>
 file_type   = hst
 data_format = %24.16e
@@ -93,15 +95,13 @@ dcycle = 1
 file_type = bin
 variable  = hydro_w
 compress = true    # packed; read by bin_convert.py, athpack.py
-round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5
 dt = 4.32e4                      # 0.5 d
-# dt set on the command line
 <output3>
 file_type = bin
 variable  = vet
 compress = true    # packed; read by bin_convert.py, athpack.py
-round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
-# dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5
 dt = 4.32e4
 
 <output4>
@@ -110,20 +110,19 @@ dt = 1.0e4
 <output5>
 file_type = rst
 compress = true    # lossless packed file
-dt = 8.64e4
+dt = 1.6416e6   # a restart file about every 1 - 2 h of wall time
 <output6>
 file_type = bin
 variable  = vet_vet
 compress = true    # packed; read by bin_convert.py, athpack.py
-round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
-# dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5
 dt = 172800
 
 <output7>
 file_type = bin
 variable  = vet_face       # face fluxes fx1/fx1o/fx2/fx3: the thin-atmosphere check (TRUEREPRO.md sect. atm)
 compress = true    # packed; read by bin_convert.py, athpack.py
-round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5
 dt = 172800
 
 <output9>

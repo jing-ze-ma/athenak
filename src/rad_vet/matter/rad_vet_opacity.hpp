@@ -9,6 +9,8 @@
 //! \brief <rad_vet> opacity laws (device inline): opacities per unit mass, code units;
 //! the caller stores rho*kappa in RadiationVet::opac.
 
+#include <cmath>
+
 #include <math.h>
 #include "athena.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -18,8 +20,8 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \struct VetTabSpot
-//! \brief a state's place in the tables' grid: the box and the weights in it (VetTabFind);
-//! Of: a table there, bilinear in the logarithms
+//! \brief a state's place in the tables' grid: the box and the weights in it
+//! (VetTabFind); Of: a table there, bilinear in the logarithms
 
 struct VetTabSpot {
   int i, j;
@@ -213,8 +215,8 @@ void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos,
 }
 
 //! \struct VetKapLaw
-//! \brief ln of the transport opacity a gram of any state (ln rho, 4 ln T): the run's own law
-//! or table, for the states that a face's two cells do not have themselves (VetKirch)
+//! \brief ln of the transport opacity a gram of any state (ln rho, 4 ln T): the run's own
+//! law or table, for the states that a face's two cells do not have themselves (VetKirch)
 
 struct VetKapLaw {
   int otype = 0;
@@ -240,8 +242,8 @@ struct VetKapLaw {
       return M_LN10*VetTabFind(ot, l4t*(0.25/M_LN10) + xt, lr/M_LN10 + xd).Of(ot.kr) + lk;
     }
     Real op, oe, of, os;   // (as VetCellOpacities)
-    VetOpacities(otype, fmax(exp(lr), dfl), fmax(exp(0.25*l4t), tfl), kp, ke, kf, ks, rref,
-                 tref, aa, bb, op, oe, of, os);
+    VetOpacities(otype, fmax(exp(lr), dfl), fmax(exp(0.25*l4t), tfl), kp, ke, kf, ks,
+                 rref, tref, aa, bb, op, oe, of, os);
     return log(fmax(of + os, 1.0e-300));
   }
 };

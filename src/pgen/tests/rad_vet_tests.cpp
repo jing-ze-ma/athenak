@@ -60,8 +60,9 @@
 #include "globals.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rad_vet_closure.hpp"
+#include "rad_vet/closure/rad_vet_closure_local.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
-#include "rad_vet/closure/rays/sc_trk_walk.hpp"
+#include "rad_vet/closure/rays/lc_along.hpp"
 #include "pgen/pgen.hpp"
 #include "utils/repro_sum.hpp"
 
@@ -175,17 +176,17 @@ namespace {
 } // namespace
 
 namespace {
-// problem/trk_numbers: the time term of the tracks' walk (TrkCrossTime, TrkOldMix) for light
+// problem/lc_numbers: the time term of the lines' walk (LcCrossTime, LcOldMix) for light
 // and depths of every size, 0 and numbers below the floats' smallest full one too: how many
 // combinations give no number, on the device (its approximate reciprocals are its own)
-void TrkNumbers() {
+void LcNumbers() {
   const float x[16] = {0.0f, 6.0e-42f, 1.0e-39f, 1.17549435e-38f, 2.0e-38f, 1.0e-37f, 1.0e-36f,
                        1.0e-34f, 1.0e-28f, 1.0e-19f, 1.0e-9f, 1.0e-3f, 1.0f, 30.0f, 1.0e6f,
                        1.0e13f};
   Kokkos::Array<float, 16> v;
   for (int i = 0; i < 16; ++i) {v[i] = x[i];}
   int64_t bt = 0, bm = 0;
-  Kokkos::parallel_reduce("trk_numbers", Kokkos::RangePolicy<DevExeSpace>(0, 1 << 20),
+  Kokkos::parallel_reduce("lc_numbers", Kokkos::RangePolicy<DevExeSpace>(0, 1 << 20),
   KOKKOS_LAMBDA(const int t, int64_t &nt, int64_t &nm) {
     const float M0 = v[t & 15], o0 = v[(t >> 4) & 15], io = v[(t >> 8) & 15];
     const int id = (t >> 12) & 15, iq = (t >> 16) & 15;
@@ -194,13 +195,71 @@ void TrkNumbers() {
     const float p = (d < 0.01f) ? 1.0f - 0.5f*d : -Kokkos::expm1(-d)/d;
     const float h = (d < 0.01f) ? 0.5f - d/6 : (1.0f - p)/d;
     float dm, dx;
-    radvet::TrkCrossTime(d, ql, p, h, M0, o0, ql*(M0 - io), dm, dx);
+    radvet::LcCrossTime(d, ql, p, h, M0, o0, ql*(M0 - io), dm, dx);
     nt += !(Kokkos::isfinite(dm) && Kokkos::isfinite(dx));
     float y, q = ql;
-    radvet::TrkOldMix(M0, o0, -0.5f, 1.5f, 2.0f/3, y, q);
+    radvet::LcOldMix(M0, o0, -0.5f, 1.5f, 2.0f/3, d, y, q);
     nm += !(Kokkos::isfinite(y) && Kokkos::isfinite(q) && y >= 0);
   }, bt, bm);
-  std::cout << "TRKNUMBERS TrkCrossTime " << bt << " TrkOldMix " << bm << std::endl;
+  std::cout << "LCNUMBERS LcCrossTime " << bt << " LcOldMix " << bm << std::endl;
+}
+
+// problem/local_numbers: closure = m1 | fld on 2^18 lights f, face normals n and gas
+// velocities b < .9 c in all directions, |f| from 1e-12 to 1 - 1e-12.  The largest misses
+// of: m1's h+ + h- = f.n; k+ + k- = D.n; its D seen from the gas = m1's D of the f_0 seen
+// there (one frame's relation is every frame's); fld's H+(R) - H+(-R) = L(R)
+void LocalNumbers() {
+  Real eh = 0.0, ek = 0.0, eb = 0.0, el = 0.0;
+  Kokkos::parallel_reduce("local_numbers", Kokkos::RangePolicy<DevExeSpace>(0, 1 << 18),
+  KOKKOS_LAMBDA(const int t, Real &xh, Real &xk, Real &xb, Real &xl) {
+    // (evenly spread numbers: multiples of the roots of the primes)
+    auto un = [&](const Real r) {return r*(t + 1) - floor(r*(t + 1));};
+    auto dir = [&](const Real r, const Real q, Real v[3]) {
+      const Real mu = 2.0*un(r) - 1.0, ph = 2.0*M_PI*un(q), sn = sqrt(1.0 - mu*mu);
+      v[0] = sn*cos(ph);
+      v[1] = sn*sin(ph);
+      v[2] = mu;
+    };
+    auto at = [](const int i, const int j) {return (i == j) ? i : 2 + i + j;};
+    auto chi = [](const Real a) {
+      return (3.0 + 4.0*a*a)/(5.0 + 2.0*sqrt(4.0 - 3.0*a*a));
+    };
+    Real n[3], y[3], b[3], f[3], d[6], u[3], bb, hp, hm, kp[3], km[3], fo[3], dt[6], dm[6];
+    dir(1.4142135623730951, 1.7320508075688772, n);
+    dir(2.23606797749979, 2.6457513110645907, y);
+    dir(3.3166247903554, 3.605551275463989, b);
+    const Real v = un(4.123105625617661), fa = (t % 3 == 0) ? v :
+                   ((t % 3 == 1) ? pow(10.0, -12.0*v) : 1.0 - pow(10.0, -12.0*v));
+    const Real be = pow(10.0, -4.0 + 3.95*un(4.358898943540674));
+    Real fn = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      f[c] = fa*n[c];
+      b[c] *= be;
+      fn += f[c]*y[c];
+    }
+    radvet::PressureTensor(chi(fa), n, d);
+    radvet::M1Frame(f, u, bb);
+    const Real r[3] = {-y[0], -y[1], -y[2]};
+    radvet::M1Half(u, y, hp, kp);
+    radvet::M1Half(u, r, hm, km);
+    xh = fmax(xh, fabs(hp - hm - fn));
+    for (int c = 0; c < 3; ++c) {
+      const Real dn = d[at(c,0)]*y[0] + d[at(c,1)]*y[1] + d[at(c,2)]*y[2];
+      xk = fmax(xk, fabs(kp[c] - km[c] - dn));
+    }
+    radvet::BoostMoments(b, f, d, fo, dt);
+    const Real f0 = sqrt(fo[0]*fo[0] + fo[1]*fo[1] + fo[2]*fo[2]);
+    if (f0 > 1.0e-9 && f0 < 1.0) {
+      for (int c = 0; c < 3; ++c) fo[c] /= f0;
+      radvet::PressureTensor(chi(f0), fo, dm);
+      for (int c = 0; c < 6; ++c) xb = fmax(xb, fabs(dt[c] - dm[c]));
+    }
+    const Real q = pow(10.0, -6.0 + 12.0*v);
+    xl = fmax(xl, fabs(radvet::LimiterH(q) - radvet::LimiterH(-q) - radvet::LimiterL(q)));
+  }, Kokkos::Max<Real>(eh), Kokkos::Max<Real>(ek), Kokkos::Max<Real>(eb),
+     Kokkos::Max<Real>(el));
+  std::cout << "LOCALNUMBERS h " << eh << " k " << ek << " boost " << eb << " limiter "
+            << el << std::endl;
 }
 }  // namespace
 
@@ -254,7 +313,8 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
   }
 
   std::string test = pin->GetString("problem","vet_test");
-  if (pin->DoesParameterExist("problem", "trk_numbers")) {TrkNumbers();}
+  if (pin->DoesParameterExist("problem", "lc_numbers")) {LcNumbers();}
+  if (pin->DoesParameterExist("problem", "local_numbers")) {LocalNumbers();}
   // removed test modes and options stop the run when named
   for (const char *k : {"gas_hold", "gas_hold_v", "gas_hold_rho", "core_r", "clump_a",
                         "screen_r0", "clump_tmod_period", "flux_mod_period",
@@ -389,6 +449,16 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
         uhv(m,IEN,k,j,i) += 0.5*uhv(m,IDN,k,j,i)*gvx*gvx;
       });
     }
+    // gas_vy (read only when named): a uniform x2 velocity too (test moving_drag)
+    if (pin->DoesParameterExist("problem","gas_vy")) {
+      const Real gvy = pin->GetReal("problem","gas_vy");
+      auto uhv = pmbp->phydro->u0;
+      par_for("vet_thickpulse_vy", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
+      KOKKOS_LAMBDA(int m, int k, int j, int i) {
+        uhv(m,IM2,k,j,i) = uhv(m,IDN,k,j,i)*gvy;
+        uhv(m,IEN,k,j,i) += 0.5*uhv(m,IDN,k,j,i)*gvy*gvy;
+      });
+    }
     // gas_lat = a (read only when named): rho and v_1 times 1 + a sin(2 pi (x2 - x2min)
     // /L2) at the same pressure, uniform along x1 (test layer_face)
     if (pin->DoesParameterExist("problem","gas_lat")) {
@@ -506,8 +576,8 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     // T4b (QUOKKA AP paper Sect. 5.5).  Uniform medium moving at v, initialised at the
     // EXACT fixed point of the design sect. 1 source terms, so that a correct scheme
     // moves nothing at all: F0_i = 0 and E0 = arad T^4.  In 1-D, with f = F/(cE),
-    //   F0/c = 0  <=>  f = beta (1 + chi(f))            (f -> (4/3) beta as chi -> 1/3)
-    //   E0     = E [(1 + beta^2) - 2 beta f + beta^2 chi] = arad T^4
+    //   F0/c = 0  <=>  f (1 + beta^2) = beta (1 + chi(f))   (f -> (4/3) beta as chi -> 1/3)
+    //   E0     = gamma^2 E [1 - 2 beta f + beta^2 chi] = arad T^4
     // so E = arad T^4/[...] = arad T^4 (1 + (4/3) beta^2 + ...) and F = c E f.  Setting
     // E = arad T^4 instead (the naive reading of "F = (4/3) v E") leaves a REAL O(beta^2)
     // relaxation that has nothing to do with the scheme, which is why the fixed point is
@@ -515,6 +585,17 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real tg = pin->GetReal("problem","gas_temp");
     Real d0 = pin->GetReal("problem","gas_rho");
     Real vx = pin->GetOrAddReal("problem","pulse_v",0.0);
+    // (read only when named) pulse_n1, n2, n3: the direction of v, else x1
+    Real n1v = 1.0, n2v = 0.0, n3v = 0.0;
+    if (pin->DoesParameterExist("problem","pulse_n1")) {
+      n1v = pin->GetReal("problem","pulse_n1");
+      n2v = pin->GetReal("problem","pulse_n2");
+      n3v = pin->GetReal("problem","pulse_n3");
+      const Real nn = sqrt(n1v*n1v + n2v*n2v + n3v*n3v);
+      n1v /= nn;
+      n2v /= nn;
+      n3v /= nn;
+    }
     Real ar = pmbp->pradvet->arad;
     radvet::FluidRef flr = radvet::FluidRef::Get(pmbp);
     Real gm1 = flr.eos.gamma - 1.0;
@@ -526,9 +607,9 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real chi = 1.0/3.0;
     for (int it=0; it<50; ++it) {
       chi = radvet::VetChi(fabs(ff));
-      ff = bb*(1.0 + chi);
+      ff = bb*(1.0 + chi)/(1.0 + bb*bb);
     }
-    Real erad = ar*tg*tg*tg*tg/((1.0 + bb*bb) - 2.0*bb*ff + bb*bb*chi);
+    Real erad = ar*tg*tg*tg*tg*(1.0 - bb*bb)/(1.0 - 2.0*bb*ff + bb*bb*chi);
     Real frad = cl*erad*ff;
     if (global_variable::my_rank == 0) {
       std::cout << "  vet_test = advect_uniform: beta=" << bb << " f=" << ff
@@ -542,15 +623,15 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       const Real d1 = d0;
       uh(m,IDN,k,j,i) = d1;
-      uh(m,IM1,k,j,i) = d1*vx;
-      uh(m,IM2,k,j,i) = 0.0;
-      uh(m,IM3,k,j,i) = 0.0;
+      uh(m,IM1,k,j,i) = d1*vx*n1v;
+      uh(m,IM2,k,j,i) = d1*vx*n2v;
+      uh(m,IM3,k,j,i) = d1*vx*n3v;
       uh(m,IEN,k,j,i) = d1*tg/gm1 + 0.5*d1*vx*vx;
       if (mhdu) uh(m,IEN,k,j,i) += eb;
       u0(m,radvet::VET_E,k,j,i) = erad;
-      u0(m,radvet::VET_F1,k,j,i) = frad;
-      u0(m,radvet::VET_F2,k,j,i) = 0.0;
-      u0(m,radvet::VET_F3,k,j,i) = 0.0;
+      u0(m,radvet::VET_F1,k,j,i) = frad*n1v;
+      u0(m,radvet::VET_F2,k,j,i) = frad*n2v;
+      u0(m,radvet::VET_F3,k,j,i) = frad*n3v;
     });
   } else if (test.compare("marshak") == 0) {
     // T6.  Non-equilibrium Marshak wave: a cold, static, uniform slab of constant

@@ -26,7 +26,7 @@ Clone the repository, switch to the production branch, and fetch Kokkos (a git s
 ```bash
 git clone <repo-url> athenak
 cd athenak
-git checkout trk-clean-release
+git checkout athenak-vet-main
 git submodule update --init kokkos
 ```
 
@@ -54,7 +54,7 @@ Configure and compile with MPI and OpenMP (about 2 min per binary with 16 make j
 ```bash
 OPTS="-D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=mpicxx
   -D Athena_ENABLE_MPI=ON -D Athena_ENABLE_OPENMP=ON
-  -D CMAKE_CXX_FLAGS=-ffp-contract=off -D Athena_VET_VGD_NMAX=4096"
+  -D CMAKE_CXX_FLAGS=-ffp-contract=off"
 cmake -S . -B build_tests $OPTS
 cmake -S . -B build_star $OPTS -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 make -C build_tests -j 16 athena
@@ -73,7 +73,7 @@ ARCH=AMPERE80
 export NVCC_WRAPPER_DEFAULT_COMPILER=mpicxx
 OPTS="-D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=$PWD/kokkos/bin/nvcc_wrapper
   -D Kokkos_ENABLE_CUDA=On -D Kokkos_ARCH_$ARCH=On -D Kokkos_ENABLE_IMPL_CUDA_MALLOC_ASYNC=OFF
-  -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off -D Athena_VET_VGD_NMAX=512"
+  -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off"
 cmake -S . -B build_tests $OPTS
 cmake -S . -B build_star $OPTS -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 make -C build_tests -j 32 athena
@@ -97,7 +97,7 @@ ARCH=HOPPER90
 export NVCC_WRAPPER_DEFAULT_COMPILER=CC
 OPTS="-D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=$PWD/kokkos/bin/nvcc_wrapper
   -D Kokkos_ENABLE_CUDA=On -D Kokkos_ARCH_$ARCH=On -D Kokkos_ENABLE_IMPL_CUDA_MALLOC_ASYNC=OFF
-  -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off -D Athena_VET_VGD_NMAX=512"
+  -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off"
 cmake -S . -B build_tests $OPTS
 cmake -S . -B build_star $OPTS -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 make -C build_tests -j 32 athena
@@ -115,7 +115,7 @@ for MI300A, `AMD_GFX942` for MI300X, `AMD_GFX90A` for MI250):
 ARCH=AMD_GFX942_APU
 OPTS="-D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=$(which hipcc)
   -D Kokkos_ENABLE_HIP=On -D Kokkos_ARCH_$ARCH=On -D Kokkos_ENABLE_IMPL_HIP_MALLOC_ASYNC=OFF
-  -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off -D Athena_VET_VGD_NMAX=512"
+  -D Athena_ENABLE_MPI=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off"
 cmake -S . -B build_tests $OPTS
 cmake -S . -B build_star $OPTS -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 make -C build_tests -j 32 athena
@@ -144,7 +144,7 @@ PASS conservation_sp       6 s  dE 1e-15 dM 6.74e-16 dLz 1.47e-16 dLz_gr 8.28e-0
 1 passed, 0 failed, 14 s
 ```
 
-Then run the quick suite, 64 tests. By default the suite runs one test
+Then run the quick suite, 69 tests. By default the suite runs one test
 per 4 cores of the machine; on a shared login node cap it with `--jobs` (12 jobs x 4
 threads = 48 cores):
 
@@ -156,7 +156,7 @@ Tests that need something you did not give print a `SKIP` line; the last line is
 failed`. Each line reads `PASS|KNOWN|PART|FAIL  test  wall-time  measured
 values`; `KNOWN` meets its limits but for a known one, `PART` left a part of the test out (its
 values read `SKIPPED`, `SKIPPED limits:` names what was not judged); a `FAIL` line names the failed criterion after `<-` and keeps the run directory in
-`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (239 tests) runs without
+`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (249 tests) runs without
 `--quick`; its star tests need `--star-exe build_star/src/athena` and are skipped
 otherwise. What each test checks:
 [tests/vet_clean/README.md](../../tests/vet_clean/README.md).
@@ -225,9 +225,9 @@ launch lines: [STARS.md](STARS.md). The four production decks: [RUN.md](RUN.md),
 
 <sup>1</sup> Block 3c is taken from the build scripts used for production on GH200; it was
 not re-run for this release. Sections 2, 3a, 4, 5 and 6 and the CPU start-up check of
-STARS.md were run as written from a fresh clone on a CPU cluster (GCC 13, Open MPI 4.1). Block 3b was built as written on A100 (CUDA 12.6,
-GCC 13). Block 3d was built on MI300A (ROCm 7.2), and the GPU quick suite of section 4
-(its 8 tests before `wedge_sym` and `floor_pay` were added) passed there on one MI300A.
+STARS.md were run as written from a fresh clone of an earlier version on a CPU cluster (GCC 13, Open MPI 4.1). Block 3b
+was built as written on A100 (CUDA 12.6, GCC 13). Block 3d was built on MI300A (ROCm 7.2), and the GPU quick suite of
+section 4 of that version passed there on one MI300A.
 
 <sup>2</sup> With ROCm 7.2, more than 2 ranks per MI300A on a cubed-sphere mesh hang unless
 `GPU_MAX_HW_QUEUES=2` is set; the code stops with a FATAL message that says so.

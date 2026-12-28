@@ -223,9 +223,10 @@ void MeshBoundaryValuesFC::BuildCubedSphereSeamTables() {
       // either way with the last bit of pos -- which depends on the block's own
       // coordinates. That picked different 3-point stencils in different layouts (1x1 vs
       // 4x4: 4e-4 in x2f(ks-2,js) / x3f(ks,js-2) at 12 cube vertices). cs_seam::SeamRound
-      // (cs_seam_round.hpp) breaks the tie the same way in every layout; any pos not
-      // within 1e-9 of a tie is unchanged.
-      int bs = cs_seam::SeamRound(pos) - 1;
+      // (cs_seam_round.hpp) breaks the tie towards the middle of the panel edge: the same
+      // in every layout and mirrored at its two ends; any pos not within 1e-9 of a tie is
+      // unchanged.
+      int bs = cs_seam::SeamRound(pos, ang < 0.0) - 1;
       bs = (bs < blo) ? blo : ((bs > bhi) ? bhi : bs);
       const Real u = pos - static_cast<Real>(bs + 1);
       stnc_(m,kd,sidx,kk,jj,0) = static_cast<Real>(bs);
@@ -256,7 +257,7 @@ void MeshBoundaryValuesFC::BuildCubedSphereSeamTables() {
             bhx += ngx_;
           }
         }
-        int bx = cs_seam::SeamRound(pos) - 1;   // tie-safe, as bs
+        int bx = cs_seam::SeamRound(pos, ang < 0.0) - 1;   // tie-safe, as bs
         bx = (bx < blx) ? blx : ((bx > bhx) ? bhx : bx);
         const Real ux = pos - static_cast<Real>(bx + 1);
         stnx_(m,kd,sidx,kk,jj,0) = static_cast<Real>(bx);
@@ -884,16 +885,17 @@ struct FCSeamPack {
   }
   KOKKOS_FORCEINLINE_FUNCTION
   int fc3_cwin(const Fc3Geo &g, const Real xabs) const {   // first of 3 along cells
-    // xabs: the GLOBAL along face coordinate; off = as0 - ga0 turns global into local
-    // rounded with the tie-safe seam helpers (, cs_seam_round.hpp)
-    int c0 = cs_seam::SeamFloor(xabs - 0.5) - 1 + g.off;
+    // xabs: the GLOBAL along face coordinate; off = as0 - ga0 turns global into local.
+    // The cell that holds xabs and its two neighbours
+    int c0 = static_cast<int>(floor(xabs)) - 1 + g.off;
     c0 = (c0 < g.clo) ? g.clo : ((c0 > g.chi) ? g.chi : c0);
     c0 = (c0 < g.alo) ? g.alo : ((c0 > g.ahi - 2) ? g.ahi - 2 : c0);
     return c0;
   }
   KOKKOS_FORCEINLINE_FUNCTION
   int fc3_fwin(const Fc3Geo &g, const Real xabs) const {   // first of 4 along faces
-    int w = cs_seam::SeamRound(xabs) - 2 + g.off;
+    // two faces on either side of xabs (exactly on a face: its value, whichever pair)
+    int w = static_cast<int>(floor(xabs + cs_seam::kSeamTie)) - 1 + g.off;
     w = (w < g.flo) ? g.flo : ((w > g.fhi) ? g.fhi : w);
     w = (w < g.alo) ? g.alo : ((w > g.ahi - 2) ? g.ahi - 2 : w);
     return w;
@@ -909,18 +911,25 @@ struct FCSeamPack {
   KOKKOS_FORCEINLINE_FUNCTION
   void fc3_PtN(const Fc3Geo &g, const Real u, const Real xabs, const Real Aa,
                const Real sc, Acc &acc) const {
-    const int c0 = fc3_cwin(g, xabs);
-    Real wq[3], wl[4];
-    cs_fc3::QuadDensW(xabs - 0.5 - static_cast<Real>(c0 - g.off + 1), wq);
+    // xabs on the face between two cells (the middle of a panel edge): the mean of both
+    // cells' stencils, so that neither direction along the edge is preferred
+    const int ca = fc3_cwin(g, xabs - cs_seam::kSeamTie);
+    const int cb0 = fc3_cwin(g, xabs + cs_seam::kSeamTie);
+    const int nst = (ca == cb0) ? 1 : 2;
+    Real wl[4];
     cs_fc3::Lag4W(u, wl);
-    Real tf[4];
-    for (int l=0; l<4; ++l) tf[l] = tan(fc3_aface(g, c0 + l));
-    for (int mc=0; mc<4; ++mc) {
-      const int col = g.nseam + g.dir*mc;
-      const Real C = tan(0.25*M_PI - static_cast<Real>(mc)*g.dn);
-      const Real f = sc*wl[mc]/(cs_fc3::ArcDens(C, Aa)*g.da);
-      for (int l=0; l<3; ++l) acc(g, 1, c0 + l, col,
-                                  f*wq[l]*cs_fc3::Arc(C, tf[l], tf[l+1]));
+    for (int st=0; st<nst; ++st) {
+      const int c0 = (st == 0) ? ca : cb0;
+      Real wq[3], tf[4];
+      cs_fc3::QuadDensW(xabs - 0.5 - static_cast<Real>(c0 - g.off + 1), wq);
+      for (int l=0; l<4; ++l) tf[l] = tan(fc3_aface(g, c0 + l));
+      for (int mc=0; mc<4; ++mc) {
+        const int col = g.nseam + g.dir*mc;
+        const Real C = tan(0.25*M_PI - static_cast<Real>(mc)*g.dn);
+        const Real f = sc*wl[mc]/(cs_fc3::ArcDens(C, Aa)*g.da*static_cast<Real>(nst));
+        for (int l=0; l<3; ++l) acc(g, 1, c0 + l, col,
+                                    f*wq[l]*cs_fc3::Arc(C, tf[l], tf[l+1]));
+      }
     }
   }
   // along-staggered component (along faces w..w+3, normal cells 0..2) at (u, xabs,

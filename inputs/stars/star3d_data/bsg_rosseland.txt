@@ -3,7 +3,7 @@
 # JOIN: MESA kappa (gs98 OPAL above log T 3.88, lowT_fa05_gs98 below 3.80, cos blend) at EVERY grid T (join log T 8.0-8.05 > table top 8.0)
 # wherever MESA log R = log rho - 3 log T + 18 is in [-8, 1]; ext2 base kept for log R > 1 and for log R < -8, blended linearly over
 # log R -8..-7.5 (0.5 dex); MESA clamps log T < 2.7 to its edge. Base: rosseland_ext2_x0.7_z0.008_5b8e2fdfefea.txt (md5 7a259357b7a2f5e60dd277dbcbf1937a) = tools/ic_star ext2 X0.7 Z0.008 GS98 (TOPS hi+lo, Ferguson05 log-Z, low-rho ext.).
-# Same recipe as rosseland_mesakap_gs98_x0.70_z0.02 (acc3d_1017/mk/build_mk.py). vs L. Ma profile kappa: ratio 0.986-1.002, median 0.995. Planck: planck_ext2_gs98_x0.70_z0.008. Built by build_mk_bsg.py. Read with he_opac_table.
+# Same recipe as rosseland_mesakap_gs98_x0.70_z0.02 (acc3d_1017/mk/build_mk.py). Planck: planck_ext2_gs98_x0.70_z0.008. Built by build_mk_bsg.py. Read with he_opac_table.
 # grid: nT nD lTmin dlT lDmin dlD
 # 217 421 2.6 0.025 -21 0.05
 # then nT*nD rows, T slowest: log10 kappa [cm^2/g]

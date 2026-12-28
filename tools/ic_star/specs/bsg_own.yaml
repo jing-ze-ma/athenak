@@ -1,0 +1,20 @@
+# The blue supergiant of inputs/stars/star3d_data (bsg_ic.txt, bsg_profile.txt): mode global.
+# Inputs are only M, L, R_ph, the composition (it enters through the opacity table), the mixing
+# length and our opacity table; no stellar evolution model.  tools/ic_star/star3d_files.py
+# writes the two data files from the column.
+name: bsg_own
+mode: global
+star: {L: 5.58888e38, R_ph_rsun: 53.0, M: 20.0}      # L = 1.46e5 x 3.828e33 erg/s
+composition: {X: 0.7, Y: 0.292, Z: 0.008, mixture: GS98, a_metal: 16.0}
+opacity:
+  rosseland: ../../inputs/stars/star3d_data/bsg_rosseland.txt
+  planck: ../../inputs/stars/star3d_data/bsg_planck.txt
+eos: {ideal_mu: 0.62}                # the gas of tests/vet_clean/decks/star_small.athinput
+mlt: {alpha: 0.0}                   # a start at rest: light carries all of L, also in the
+                                    # iron layer, which is unstable: the run makes its convection
+r_in: {rule: explicit, r_rsun: 20.0, bottom_rsun: 16.5}
+r_top: {x1max_cm: 5.5656e12, col_top_fac: 1.04}
+grid: {atm_rad: 1}                  # the light holds up the atmosphere too
+background: {rho_floor: 1.0e-20}
+taper: {enable: false}
+seam: {enable: false}

@@ -145,7 +145,7 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
     } else if (use_rkg_sts) {
       if (nd && curv) rkg_dt_safety = pin->GetOrAddReal("mhd", "rkg_dt_safety", 0.8);
       recipe::Log(std::string("<mhd>/rkg_dt_safety = ") + ((nd && curv) ? "0.8 (default "
-                  "with STS on cs/sp)" : (nd ? "0 = off (cs/sp only)"
+                  "with STS on cs/sp)" : (nd ? "0 = off (default on Cartesian)"
                   : "0 = off (old default: restart input)")));
     }
     rkg_dt_fe = (rkg_dt_safety > 0.0);
@@ -155,16 +155,10 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    if (rkg_dt_fe && !(pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar)) {
+    if (rkg_lean && pp->pmesh->multilevel) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mhd>/rkg_dt_safety: cubed sphere or "
-                << "spherical polar only" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    if (rkg_lean && (pp->pmesh->multilevel || !pp->pmesh->use_cubed_sphere)) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mhd>/rkg_lean needs a uniform (not multilevel) "
-                << "cubed-sphere mesh" << std::endl;
+                << std::endl << "<mhd>/rkg_lean needs a mesh without refinement"
+                << std::endl;
       std::exit(EXIT_FAILURE);
     }
     cs_resist_x1_centred = pin->GetOrAddBoolean("mhd", "cs_resist_x1_centred", true);
@@ -821,8 +815,6 @@ void Resistivity::AddFluxGeneralResist(const DvceFaceFld4D<Real> &b,
   const bool str_r1_ = cs_;   // x1v is the centroid on every radial grid, as on sp
   auto &ccell = pmy_pack->pcoord->cos_cell;
   auto &scell = pmy_pack->pcoord->sin_cell;
-  auto &cfxi = pmy_pack->pcoord->cos_face_xi;
-  auto &sfxi = pmy_pack->pcoord->sin_face_xi;
 
   //------------------------------
   // energy fluxes in x1-direction
@@ -912,24 +904,15 @@ void Resistivity::AddFluxGeneralResist(const DvceFaceFld4D<Real> &b,
       fr2 = 1.0 - fl2;
     }
 
-    // E2 = \eta (J X B)_{2} = \eta (J3*B1 - J1*B3)
-    Real fx2;
-    if (cs_) {
-      // the eight x2 edges around this face average to its centre
-      const Real e2a = 0.125*(e2(m,k,j-1,i) + e2(m,k,j-1,i+1) + e2(m,k,j,i)
-                            + e2(m,k,j,i+1) + e2(m,k+1,j-1,i) + e2(m,k+1,j-1,i+1)
-                            + e2(m,k+1,j,i) + e2(m,k+1,j,i+1));
-      const Real c = cfxi(m,k,j), sn = sfxi(m,k,j);
-      const Real eo3 = (e3a - c*e2a)/sn;
-      const Real b1 = fr2*bc(m,IBX,k,j,i) + fl2*bc(m,IBX,k,j-1,i);
-      const Real b2 = fr2*bc(m,IBY,k,j,i) + fl2*bc(m,IBY,k,j-1,i);
-      const Real b3 = fr2*bc(m,IBZ,k,j,i) + fl2*bc(m,IBZ,k,j-1,i);
-      // (ExB).nhat_xi = s (ExB)_2 - c (ExB)_3 in the orthonormal frame
-      fx2 = sn*(eo3*b1 - e1a*b3) - c*(e1a*b2 - e2a*b1);
-    } else {
-      fx2 = -(fr2*bc(m,IBZ,k,j,i) + fl2*bc(m,IBZ,k,j-1,i))*e1a
-        + (fr2*bc(m,IBX,k,j,i) + fl2*bc(m,IBX,k,j-1,i))*e3a;
-    }
+    // flx2 = (E X B)_{2} = \eta (J3*B1 - J1*B3).  Cubed sphere: (E x B).nhat_xi =
+    // E.e_eta B.rhat - E.rhat B.e_eta with each cell's own B.e_eta (its angle, not the
+    // face's), as the eta face below has B.e_xi
+    auto bt = [&](const int jj) {
+      return cs_ ? ccell(m,k,jj)*bc(m,IBY,k,jj,i) + scell(m,k,jj)*bc(m,IBZ,k,jj,i)
+                 : bc(m,IBZ,k,jj,i);
+    };
+    const Real fx2 = -(fr2*bt(j) + fl2*bt(j-1))*e1a
+                     + (fr2*bc(m,IBX,k,j,i) + fl2*bc(m,IBX,k,j-1,i))*e3a;
     if (use_sts) {
       flx2(m,IEN,k,j,i) = fx2;
     } else {

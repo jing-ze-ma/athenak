@@ -24,8 +24,8 @@ namespace star {
 
 void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &col) {
   MeshBlockPack *pmbp = pm->pmb_pack;
-  // problem/star_bc_names = 2 (recorded): today's names.  A restart file without it holds
-  // the old ones (its outflow was the removed rho ~ r^-2 wind ghosts)
+  // problem/star_bc_names = 2 (recorded): the names used here.  A restart file without it
+  // holds older ones, with another meaning of outflow (rho ~ r^-2 ghosts)
   if (restart && !pin->DoesParameterExist("problem","star_bc_names")) {
     StarFatal("this restart file has the old boundary names (no problem/star_bc_names): "
               "name star_bc_outer and star_bc_names = 2 to continue", __FILE__, __LINE__);
@@ -250,7 +250,6 @@ void StarBC(Mesh *pm) {
         Real gam = arad/ga;
         gam = (gam < 0.0) ? 0.0 : ((gam > gmax) ? gmax : gam);
         const Real dres = gam*ga - ar0;
-        const Real dltdphi = 0.0;
         const Real v1e = uh(m,IM1,k,j,ia)/da;
         const Real v1 = (v1e > 0.0) ? v1e : 0.0;
         const Real v2 = uh(m,IM2,k,j,ia)/da;
@@ -261,7 +260,7 @@ void StarBC(Mesh *pm) {
           const Real dphi = (pwc(m,k,j,ig) - pwc(m,k,j,ia))
                             - dres*SQR(ra)*(1.0/ra - 1.0/rg);
           Real dg = da, eg = ea, tg = ta;
-          WBAdvance(eos, 1, da, ea, dphi, dg, eg, tg, ta, dltdphi, ta, ta);
+          WBAdvance(eos, 1, da, ea, dphi, dg, eg, tg, ta, 0.0, ta, ta);
           if (!(Kokkos::isfinite(dg) && (dg > 0.0) && Kokkos::isfinite(eg)
                 && (eg > 0.0))) {
             dg = da;

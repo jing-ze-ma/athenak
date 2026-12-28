@@ -109,7 +109,8 @@ void StFace(const SA &x, const int m, const int k, const int j, const int i,
   const int kf = k + SD*ek, jf = j + SD*ej, iff = i + SD*ei;
   const Real wd = (SD ? x.h : -x.h)*DivW(x, D, m, k, j, i, SD);
   if (D == 0 && EndFace(x, D, m, kf, jf, iff) != 0) {   // (both weights inside)
-    // (SD = 1: al the cell's, ar the one below's; SD = 0: ar the cell's, al the one above's)
+    // (SD = 1: al the cell's, ar the one below's; SD = 0: ar the cell's, al the one
+    // above's)
     c[0] += wd*x.fc[D](m,CLF_QL + 1 - SD,kf,jf,iff);
     c[StSlot(0, 0, 1 - 2*SD)] += wd*x.fc[D](m,CLF_QL + SD,kf,jf,iff);
     return;

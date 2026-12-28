@@ -33,8 +33,7 @@ global, the MLT++ gate and the branch scan add several coarse columns; skip the 
 
 1. MESA profile: format `mesa` (profile*.data: logP, opacity, luminosity, mass), or `cgs6`
    (r T rho m kappa F_r; P is rebuilt from MESA's own HSE). `r_max_rsun` drops non-envelope
-   rows at the top (L. Ma's BSG file: its last row at 52.49 Rsun follows a 4.2 Rsun gap, at
-   T 63 kK and rho 2.6e-11).
+   rows at the top (a last row far above the others, for instance).
 2. Structure: T = T_MESA(P), PCHIP in ln P, i.e. MESA's nabla(P) = dlnT/dlnP.
 3. HSE re-integrated OUTWARD from the column bottom r_bot with OUR EOS: rho solves
    P - aT^4/3 = P_gas,code(rho, T). Gravity is the code's: G m(r) = G m_MESA(r_bot) +
@@ -168,7 +167,7 @@ star_utils.f90 e999399f.
 The hg145 and BSG gates failed in the atmosphere for the same reason, a seam at the
 photosphere:
 - the code's startup (star_ic_rad = sph1d + re_atm + star_ic_rad_hse) put tau 2/3 at a different
-  radius than the column (hg145: 112.6 vs 113.9 Rsun; BSG: 51.5 vs 53.03 Rsun);
+  radius than the column (hg145: 112.6 vs 113.9 Rsun);
 - the frozen F_MLT (~0.5 F for the He giant) ended abruptly there.
 
 The standard now removes it:
@@ -201,9 +200,8 @@ The standard now removes it:
      smallest |dlnT| is used (reported).
 4. **Results**:
    - **BSG:**
-     - seam fixed point in 2 passes, R_ph 51.57 Rsun;
+     - seam fixed point in 2 passes;
      - the run's startup reproduces it to 0.12-0.14 cell;
-     - two-sided fit dlnT -5e-3, dln rho +3.8e-2 at R_ph 0.970 x 53.03;
      - gate (a) still fails: the oscillation survives without the seam, so it is likely
        physical/closure.
    - **AG Car A** if regenerated: +0.64 % R_ph.

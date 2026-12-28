@@ -147,7 +147,7 @@ def column_mesa(st, c, mesa, ms, log=print):
     elif s.t_events[1].size and c.get('top_fit', 'two_sided') == 'two_sided':
         return two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log)
     elif s.t_events[1].size:
-        # the MESA profile ends below tau_j (e.g. L. Ma's BSG file, top row T 63 kK):
+        # the MESA profile ends below tau_j:
         # continue OUTWARD with the mode-'global' interior equations (local MLT++ with OUR
         # kappa, dP_tot/dr = -rho G m/r^2) to the tau_j temperature
         r_e = s.t_events[1][0]
@@ -390,7 +390,7 @@ def hopf_out(st, rj, rhoj, tauj, GM, rtol):
 
 
 def two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log):
-    """10-16: the MESA profile is truncated below tau_j (L. Ma's BSG file).  Two-sided fit
+    """10-16: the MESA profile is truncated below tau_j.  Two-sided fit
     instead of a density jump:
       outward: MESA T(P) + our HSE (G m(r)) from the column bottom to the profile top r_e;
       inward:  the mode-global surface column (Hopf + iso atmosphere, local MLT of the

@@ -1,5 +1,5 @@
 # E, then F_r, of order_time_cells at t = 0.5625 in the first phi row, every second theta row (8 x 64 cells each):
-# the full store of the old light (trk_pt2, 404cc66a8, a value at every crossing), lines 16 12, dt 1/1024
+# the full store of the old light (lc_pt2, 404cc66a8, a value at every crossing), lines 16 12, dt 1/1024
 1.0194608e-01 1.0016932e-01 9.8253511e-02 9.4114406e-02 9.9214840e-02 1.0739155e-01 1.1336888e-01 1.1794954e-01
 1.2261954e-01 1.2823878e-01 1.3556983e-01 1.4555116e-01 1.5933494e-01 1.7831930e-01 2.0402112e-01 2.3778875e-01
 2.7912267e-01 3.0940306e-01 2.9206163e-01 2.6901339e-01 2.7087887e-01 3.6788040e-01 4.8266767e-01 6.1006011e-01

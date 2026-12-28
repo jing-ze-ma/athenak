@@ -28,7 +28,7 @@ nx2 = 32
 
 <time>
 nlim = -1
-tlim = 0.1
+tlim = 0.025
 
 <hydro>
 eos = ideal

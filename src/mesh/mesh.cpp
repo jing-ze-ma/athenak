@@ -1004,6 +1004,7 @@ Mesh::Mesh(ParameterInput *pin) :
 
   // Read # of cells in MeshBlock from input parameters, error check
   mb_indcs.nx1 = pin->GetOrAddInteger("meshblock", "nx1", mesh_indcs.nx1);
+  TeamPencil() = mb_indcs.nx1 + 2*mesh_indcs.ng;
   if (multi_d) {
     mb_indcs.nx2 = pin->GetOrAddInteger("meshblock", "nx2", mesh_indcs.nx2);
   } else {

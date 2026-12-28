@@ -32,15 +32,15 @@ from the defaults (the start of the log lists both).
 | deck | star | mesh (r x theta x phi) | MeshBlocks | inner boundary |
 |---|---|---|---|---|
 | `t9l62.athinput` | T = 9 kK, log L/Lsun = 6.2 envelope | 535 x 256 x 512 | 8 of 535 x 128 x 128 | 23 attached cells |
-| `bsg.athinput` | 20 Msun blue supergiant, 20-80 Rsun | 320 cells along r in three layers of 128^2, 256^2, 128^2 | 44 of 64^3 | damping inside the grid |
+| `bsg.athinput` | 20 Msun blue supergiant, 20-80 Rsun | 256 cells along r in three layers of 128^2, 256^2, 128^2, and 16 attached below (64^2) | 161 of 16 x 64^2 | damping in the attached cells |
 | `m35mms.athinput` | 35 Msun, middle of the main sequence | 380 x 256 x 256 | 4 of 380 x 128 x 128 | 44 attached cells |
 | `m35zams.athinput` | 35 Msun, zero-age main sequence | 424 x 128 x 128 | 4 of 424 x 64 x 64 | 40 attached cells |
 
 The layers, the attached cells, the damping and the start are explained in
 [SCHEME.md](SCHEME.md), sections 3 and 4. All four take their light from shared straight
-lines ([TRACKS.md](TRACKS.md)), start with
-`star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds,
-hold old light on stretches of 4 c dt (`ray_trk_hold = 4`) and keep their state on the GPU
+lines ([LC.md](LC.md)), start with `star_ic_balance_pin = anchor`,
+`star_ic_aref_share = true` and `star_ic_equil` rounds until the column balances,
+hold old light on stretches of 4 c dt (`ray_lc_hold = 4`) and keep their state on the GPU
 (`time/dt_retry_host = false`; t9l62 keeps the checkpoint of a retried step in the host's
 memory). The launch
 build has `-D Athena_VET_RAY_FLOAT=ON`. All four write packed restart files. t9l62 also writes its snapshots packed and, except density and
@@ -57,7 +57,7 @@ The decks need:
 1. a binary built with `-D PROBLEM=star_vet` (see [BUILD.md](BUILD.md));
 2. the opacity tables and initial-condition profiles named by the `star_opac_table`,
    `star_planck_table` and `star_ic_file` keys: replace `IC_FILE` and the table paths by your
-   copies. The files are not in the repository; each deck's header names its initial-state file
+   copies. Those of `prod/bsg` are in `inputs/stars/star3d_data/`, the others are not in the repository; each deck's header names its initial-state file
    and the md5 sum.
 
 Typical launch, one MPI rank per GPU:
@@ -67,8 +67,8 @@ srun -N 2 -n 8 --gpus-per-node=4 env KOKKOS_MAP_DEVICE_ID_BY=mpi_rank OMP_NUM_TH
   ./athena -i t9l62.athinput -d run_t9l62 time/tlim=...
 ```
 
-In t9l62 and the m35 decks one MeshBlock spans the whole radius; bsg has five MeshBlocks along r
-and names `layout_tile_x1 = 64`. To use more GPUs, make the lateral
+In t9l62 and the m35 decks one MeshBlock spans the whole radius; bsg has 17 MeshBlocks along r
+and names `layout_tile_x1 = 16`. To use more GPUs, make the lateral
 MeshBlock smaller and set `<mesh>/layout_tile` to the new lateral MeshBlock size. A run
 with tiles of N x N cells gives the same answer, bit for bit, for every layout of whole-tile
 MeshBlocks. Different N give answers that differ at the solver tolerance.
@@ -163,10 +163,10 @@ floors there rather than the radiation keys.
 
 ## 6. GPU memory
 
-The lines' tables, their light in flight and the whole mesh's source are most of the memory ([TRACKS.md](TRACKS.md)). If
+The lines' tables, their light in flight and the whole mesh's source are most of the memory ([LC.md](LC.md)). If
 a star does not fit, in this order (1 changes no bit of the result):
 
 1. `time/dt_retry_host = true`: the checkpoint for a retried step in the host's memory;
-2. fewer parts of the old light where the deck names some: `ray_trk_past = 0` ([STARS.md](STARS.md), section 6);
+2. fewer parts of the old light where the deck names some: `ray_lc_past = 0` ([STARS.md](STARS.md), section 6);
 3. more GPUs with smaller lateral MeshBlocks (`layout_tile` with them: a round-off change);
 4. a build with `-D Athena_VET_RAY_FLOAT=ON`, chosen at the start of the run.

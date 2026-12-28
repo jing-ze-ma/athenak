@@ -84,7 +84,7 @@ void DualEnergy::Read(ParameterInput *pin, const std::string &block, const EOS_D
   if (worst && report <= 0) Fatal("<" + blk + ">/floor_audit_worst needs floor_audit");
   if (Named(pin, blk, "dual_energy_eta")) eta = pin->GetReal(blk, "dual_energy_eta");
   any = on || pay || retest || (report > 0) || eos.ekin_heat;
-  led = any && blk == "hydro" && (eos.ekin_heat || eos.vceil > 0.0);
+  led = any && (eos.ekin_heat || eos.vceil > 0.0);
   if (!any) return;
   if (!eos.IsGeneral()) {
     Fatal("<" + blk + ">/dual_energy, floor_pay, fofc_retest, floor_audit need eos = "
@@ -152,6 +152,85 @@ void DualEnergy::Pre(MeshBlockPack *pp, const DvceArray5D<Real> &u0) {
     pre_(m,3,k,j,i) = u0(m,IM2,k,j,i);
     pre_(m,4,k,j,i) = u0(m,IM3,k,j,i);
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void DualEnergy::Retest
+//! \brief <blk>/fofc_retest (and dual_energy): RE-TEST every flagged trial cell of FOFC
+//! with the metric-correct internal energy (0.5 m_i v^i on the cubed sphere; the
+//! ConsToPrim test before used the orthonormal m^2/2rho there) and, under dual_energy,
+//! the dual selection of Post; a cell no floor and no ceiling would touch is unflagged.
+//! Density-floor and non-finite trial cells stay flagged.
+
+void DualEnergy::Retest(MeshBlockPack *pp, const DvceArray5D<Real> &utest_,
+                        const DvceArray5D<Real> &bcc, DvceArray4D<bool> &fofc,
+                        const DvceArray4D<Real> &wtemp, const EOS_Data &eos,
+                        const int il, const int iu, const int jl, const int ju,
+                        const int kl, const int ku) {
+  if (!(retest || on)) return;
+  auto eos_ = eos;
+  auto fofcr_ = fofc;
+  const bool cs_ = pp->pmesh->use_cubed_sphere;
+  const int nmb = pp->nmb_thispack;
+  const bool fld_ = bcc.extent_int(0) > 0;   // (MHD: the field's energy is not the gas's)
+  auto wtempr_ = wtemp;
+  auto pstr_ = pst;
+  const bool sel_ = on && valid;
+  const Real eta_ = eta;
+  const int iden_ = iden, ivol_ = ivol;
+  const Real vceil_ = eos_.vceil;
+  auto coscr_ = cs_ ? pp->pcoord->cos_cell : DvceArray3D<Real>("dr_c",1,1,1);
+  const int ni   = (iu - il + 1);
+  const int nji  = (ju - jl + 1)*ni;
+  const int nkji = (ku - kl + 1)*nji;
+  Real nret_ = 0.0, nunf_ = 0.0;
+  Kokkos::parallel_reduce("FOFC-retest",
+  Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkji),
+  KOKKOS_LAMBDA(const int &idx, Real &sr, Real &su) {
+    const int m = idx/nkji;
+    const int k = (idx - m*nkji)/nji + kl;
+    const int j = (idx - m*nkji - (k - kl)*nji)/ni + jl;
+    const int i = (idx - m*nkji - (k - kl)*nji - (j - jl)*ni) + il;
+    if (!fofcr_(m,k,j,i)) return;
+    sr += 1.0;
+    const Real d = utest_(m,IDN,k,j,i);
+    const Real m1 = utest_(m,IM1,k,j,i), m2 = utest_(m,IM2,k,j,i);
+    const Real m3 = utest_(m,IM3,k,j,i), et = utest_(m,IEN,k,j,i);
+    if (!Kokkos::isfinite(d) || !Kokkos::isfinite(m1) || !Kokkos::isfinite(m2) ||
+        !Kokkos::isfinite(m3) || !Kokkos::isfinite(et)) return;
+    if (!(d >= eos_.dfloor) || !(d > 0.0)) return;
+    Real ekin;
+    if (cs_) {
+      const Real c = coscr_(m,k,j), det = 1.0 - c*c;
+      ekin = 0.5*(m1*m1/d + m2*(m2 - c*m3)/(d*det) + m3*(m3 - c*m2)/(d*det));
+    } else {
+      ekin = 0.5*(m1*m1 + m2*m2 + m3*m3)/d;
+    }
+    if (vceil_ > 0.0 && 2.0*ekin/d > vceil_*vceil_) return;
+    const Real econs = et - ekin - (fld_ ? 0.5*(SQR(bcc(m,IBX,k,j,i)) +
+                       SQR(bcc(m,IBY,k,j,i)) + SQR(bcc(m,IBZ,k,j,i))) : 0.0);
+    Real esel = econs;
+    if (sel_ && (!(econs > 0.0) || econs < eta_*et)) {
+      const Real se = utest_(m,iden_,k,j,i), sv = utest_(m,ivol_,k,j,i);
+      if (se > 0.0 && sv > 0.0) {
+        const Real ed = se*exp(pstr_(m,k,j,i)*(sv - 1.0)/se);
+        if (ed > 0.0 && Kokkos::isfinite(ed)) esel = ed;
+      }
+    }
+    if (!(esel > 0.0)) return;
+    Real t, p, g1;
+    bool tcl = false;
+    eos_.TemperaturePressureGamma1(d, esel, wtempr_(m,k,j,i), t, p, g1, tcl);
+    if (!(p >= eos_.pfloor) || !(t >= eos_.tfloor)) return;
+    if (eos_.efloor_as_tfloor && tcl) return;
+    Real etry = esel;
+    if (eos_.ApplyEntropyFloor(d, 1.0/d, etry)) return;
+    fofcr_(m,k,j,i) = false;
+    su += 1.0;
+  }, Kokkos::Sum<Real>(nret_), Kokkos::Sum<Real>(nunf_));
+  pp->pmesh->ecounter.nfofc -= static_cast<int>(nunf_);
+  hc[DC_RETEST] += nret_;
+  hc[DC_UNFLAG] += nunf_;
 }
 
 //----------------------------------------------------------------------------------------

@@ -1,0 +1,88 @@
+%% The module at a glance: which file does what and who calls whom
+%% edges: calls
+flowchart TD
+  classDef geo fill:#e6f2e4,stroke:#4b7a45
+  drv["Time step, retries, outputs<br/>Driver::Execute, driver/driver.cpp"]
+  subgraph steps["A step and a solve"]
+    imex["Stages of a step, restore, backward Euler<br/>Time2Stage, BackwardEuler, solve/rad_vet_imex.cpp"]
+    task["One solve as named steps<br/>StageSolve, rad_vet_tasks.cpp"]
+    steady["Steady start<br/>SteadyStart, solve/rad_vet_steady.cpp"]
+  end
+  subgraph matter["matter/"]
+    opac["Opacities of the gas<br/>Opacity, matter/rad_vet_opacity.cpp"]
+    gas["Gas after the solve, floors<br/>GasUpdate, matter/rad_vet_gas.cpp"]
+    adv["Face velocity, pdV work<br/>FaceSlip, StageWork, matter/rad_vet_advect.cpp"]
+  end
+  subgraph closure["closure/"]
+    clo["Closure of a stage, line in time, fill<br/>StageClosure, closure/rad_vet_closure.cpp"]
+    td["Light at t^n, the accepted step<br/>HrTdAccept, HrTdKeep, closure/rad_vet_closure_td.cpp"]
+    trace["One build of the rays: cells and faces<br/>TraceRays, RayBuild, closure/rad_vet_closure_trace.cpp"]
+    cut["Ray cut: below it the diffusion limit<br/>RayCut, closure/rad_vet_closure_rays.cpp"]
+  end
+  subgraph rays["closure/rays/"]
+    comp["Source, walk, checks<br/>RayCompute, rays/ray_build.cpp"]
+    source["Extinction and source of every cell<br/>VetRaySource, VetRayInit, rays/ray_source.cpp"]
+    pass["One pass along all lines, sums on faces<br/>LcPass, rays/lc_pass.cpp"]
+    setup["Line set, tables on the device<br/>LcSetup, rays/lc_setup.cpp"]:::geo
+    sets["Line sets on a sphere<br/>Build, Segments, rays/lc_geo.hpp"]:::geo
+    march["Meshes on the host, a line's way through them<br/>March, rays/lc_march.hpp"]:::geo
+    box["Lines of a Cartesian box<br/>BoxLines, March, rays/lc_box.hpp"]:::geo
+    lag["Old light: the lag of every line<br/>LcLag, rays/lc_lag.cpp"]
+    walk["The walk along the lines, one code<br/>LcWalk, LcWalkAs, rays/lc_walk.hpp"]
+    kinds["The walk made for a sphere (lc_cs.cpp: cube, lc_cart.cpp: box)<br/>LcWalkAs, rays/lc_sp.cpp"]:::geo
+    ranks["Sums over the ranks<br/>LcReduce, rays/lc_ranks.cpp"]
+    tclo["Cell moments and D<br/>LcClosure, rays/lc_closure.cpp"]
+  end
+  subgraph solve["solve/"]
+    coef["Face coefficients<br/>FaceCoefficients, solve/rad_vet_facecoef.cpp"]
+    passes["Passes: rows, E, gas, stop test<br/>FirstPass, PassSolve, solve/rad_vet_passes.cpp"]
+    rhs["Old vector, right-hand side<br/>OldVector, RightHandSide, solve/rad_vet_rhs.cpp"]
+    pre["Operator's rows, multigrid<br/>PreconditionerSetup, Precondition, solve/rad_vet_precond.cpp"]
+    kry["BiCGStab<br/>SolveBiCGStab, solve/rad_vet_solver.cpp"]
+    newt["Gas temperature and velocity<br/>NewtonUpdate, VelocityUpdate, solve/rad_vet_newton.cpp"]
+    flux["Cell fluxes, face energy flux, books<br/>HrCellFlux, HrFaceF, HrBooks, solve/rad_vet_flux.cpp"]
+    upd["Write-back<br/>UpdateState, WriteBack, solve/rad_vet_update.cpp"]
+    verd["Accepted or not<br/>VerdictSolve, VerdictState, solve/rad_vet_verdict.cpp"]
+  end
+  halo["Ghost zones<br/>GhostFill, grid/rad_vet_bvals.cpp"]:::geo
+  drv --> imex
+  drv --> steady
+  imex -->|task list| task
+  steady -->|task list| task
+  task -->|1 before the solve| opac
+  task -->|9 after the solve| gas
+  task -->|2| clo
+  task -->|4| coef
+  task -->|5| passes
+  task -->|3 old vector| rhs
+  task -->|7| upd
+  task -->|6, 8| verd
+  clo --> trace
+  td --> trace
+  trace --> comp
+  trace --> tclo
+  comp --> source
+  source --> cut
+  comp --> pass
+  pass --> lag
+  pass --> ranks
+  pass --> setup
+  setup --> sets
+  walk -->|made for each mesh| kinds
+  sets --> march
+  setup --> box
+  pass --> walk
+  passes --> rhs
+  passes --> pre
+  passes --> kry
+  kry --> pre
+  passes --> newt
+  newt --> flux
+  upd --> flux
+  rhs --> adv
+  passes --> halo
+  newt ~~~ opac
+  kry ~~~ gas
+  verd ~~~ upd
+  coef ~~~ rhs
+  trace ~~~ cut

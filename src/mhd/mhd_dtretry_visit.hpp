@@ -41,6 +41,7 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.view("coarse_b0.x3f", coarse_b0.x3f);
   v.view("wder", wder);
   v.view("wtemp", wtemp);
+  v.view("dfl_fv", dfl_fv);
   v.value("MHDBoundaryFunc", MHDBoundaryFunc);
   v.view("u1", u1);
   v.view("b1.x1f", b1.x1f);
@@ -112,6 +113,7 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.value("c2p_freeze_derived", c2p_freeze_derived);
   v.value("c2p_eint_rst", c2p_eint_rst);
   v.view("eint_rst", eint_rst);
+  v.view("w0v_rst", w0v_rst);
   v.value("c2p_track", c2p_track);
   v.value("rkg_skip_u", rkg_skip_u);
   v.value("c2p_split", c2p_split);
@@ -132,6 +134,7 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.value("use_wb_x1", use_wb_x1);
   v.value("wall_closed_ix1", wall_closed_ix1);
   v.value("use_dfl", use_dfl);
+  v.value("dfl_wall", dfl_wall);
   v.value("dfl_n", dfl_n);
   v.value("dfl_dp", dfl_dp);
   v.value("wall_wb_onesided", wall_wb_onesided);

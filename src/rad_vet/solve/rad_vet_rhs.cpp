@@ -4,21 +4,13 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_rhs.cpp
-//! \brief the right-hand side of the E solve: exchange, work, face sources; the old
-//! vector of a stage and the lagged donor form of the off-diagonal stress flux
-//! (OldVector, FaceDonor).
+//! \brief the old vector of a stage (OldVector), the lagged donor form of the
+//! off-diagonal stress flux (FaceDonor), and the right-hand side of a pass
+//! (RightHandSide): its cells and its faces' sources.
 //!
-//!  called from: rad_vet_tasks.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_seam.cpp, rad_vet_init.cpp,
-//!    rad_vet_ledger.cpp, rad_vet_reference.cpp
-
-//!  The faces' kernels compile beside this file (nvcc takes one thread a file):
-//!  rad_vet_rhs_p1.cpp, _p2.cpp set VET_RHS_PART and include it.  Part 0 only declares
-//!  their launchers, so one missing from a part's list is a link error.
-
-#ifndef VET_RHS_PART
-#define VET_RHS_PART 0
-#endif
+//!  called from: rad_vet_passes.cpp, rad_vet_tasks.cpp (OldVector)
+//!  calls into: rad_vet_newton.cpp, rad_vet_bvals.cpp, rad_vet_init.cpp (DevArgs),
+//!  rad_vet_reference.cpp and others
 
 #include <cmath>
 #include <cstdio>
@@ -43,537 +35,6 @@
 #endif
 
 namespace radvet {
-
-#if VET_RHS_PART == 0
-// cln_rhs's CUDA blocks of 256 per SM (build override as ATHENA_LB_* in
-// rad_vet_args.hpp; a cap changes only register allocation and occupancy: bitwise)
-#ifndef ATHENA_LB_RHS
-#define ATHENA_LB_RHS 3
-#endif
-
-// 4-D par_for (same index flattening) at MB blocks of 256 per SM
-template <int MB, typename F>
-static void ParForLb(const char *name, const int nmb1, const int ks, const int ke,
-                     const int js, const int je, const int is, const int ie,
-                     const F &f) {
-  const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
-#if defined(KOKKOS_ENABLE_HIP)
-  constexpr int mb = 2;   // HIP: cln_rhs at 2 waves per SIMD (faster despite spills)
-#else
-  constexpr int mb = SolveLbMb(MB);
-#endif
-  Kokkos::parallel_for(name, Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256,
-                       mb>>(DevExeSpace(), 0, (nmb1 + 1)*nkji),
-  KOKKOS_LAMBDA(const int idx) {
-    const int m = idx/nkji, k = (idx - m*nkji)/nji, j = (idx - m*nkji - k*nji)/ni;
-    f(m, ks + k, js + j, is + idx - m*nkji - k*nji - j*ni);
-  });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RhsCells
-//! \brief RightHandSide's kernel over the cells: B, the exchange's share r, the gas row's
-//! parts and, bud, the budget's scales.  px: xh in device memory, CaseArgs where it is
-//! that case (one case a kernel: the general one, 211 KB, waited for its own code)
-
-template <bool bud, typename SA>
-void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
-  const Real arad_ = arad;
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  auto eos = fl.eos;
-  auto op = opac;
-  // wb_arad: the reference work rides the row (force_reference_work = split)
-  const int fref = FrefKind();
-  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC) && !xh.vzero;
-  auto fr = cln_fref;
-  auto aref = arad_ref;
-  // backward-Euler step, FrefWaccOn: E pays exactly the reference work the gas got in the
-  // hydro stages, its share of fref_wacc (FrefWaccShare)
-  const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();
-  auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
-  const Real fra = FrefWaccShare();
-  // explicit energy source esrc: h esrc joins the old E (the slope of E carries it)
-  const bool eso = esrc_on;
-  auto es = esrc;
-  // ray_fvc: the rays' emission beyond the cell's own S, sum_d w_d chi_d (sbar_d - S_c,d)
-  // (the pieces' linear S; fvc_dsb, latest pass), as a factor on the implicit emission:
-  // kP a T^4 (1 + r), r = fvc_dsb/(kP a T_o^4) at the old vector's T (OldVector, fvc_er).
-  // Exact at T = T_o; the gas pays it through the implicit exchange (an explicit h c
-  // fvc_dsb paid by the gas drove thin hot gas negative: geo_clump star_off |v|/c FATAL).
-  // With the memory sum_d w_d X^n_d (OldVector) and the booked face sums a converged row
-  // gives E = J of the rays (the rest is sigma (J - J_old))
-  const bool fvo = fvc_er.extent_int(0) > 0;
-  auto fer = fvc_er;
-  // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
-  const bool eqr = icr_fmeas && xh.vzero && xh.feedback;
-  const auto *peos = SolveDev(eos, 2);
-  const bool xte = xh.feedback;   // CLW_XA, CLW_XW
-  const bool gpic = cln_gpic;   // (a stalled solve: Picard gas row)
-  // sdirk2's stage 2: the chord, CLW_RR holds the last pass's T
-  const bool gsc = t2_solve == VET_T2S_STAGE2;
-  const bool pdv = cln_pdv && !xh.vzero;   // (CLW_EI changed after T: PdvStage)
-  const Real eps_ = std::numeric_limits<Real>::epsilon();
-  const Real ekfl = 1.0e-300;   // (wq's /E_k: a subnormal E_k gave Inf, then NaN)
-  ParForLb<ATHENA_LB_RHS>("cln_rhs", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SA &x = *px;   // in device memory: no per-thread copy
-    const auto &eos = *peos;
-    const Real t = x.w(m,CLW_T,k,j,i);
-    const Real hcke = x.h*x.c*op(m,VET_OP_E,k,j,i);
-    Real rr = 0.0, work = 0.0, gm = 1.0, sb = 0.0, dop = 0.0, ek = 0.0, gres = 0.0;
-    Real eg = 0.0, wq = 0.0, hf = 0.0, xch = 0.0;
-    bool gr = false, xok = false;
-    if (x.feedback) {
-      Real b2 = 0.0, ba = 0.0, by = 0.0, fs[3];
-      // (the cell F rows' F, which the gas takes; their a E the cell's, bp below)
-      for (int d = 0; d < 3; ++d) fs[d] = 2.0*x.fcell(m,d,k,j,i);
-      for (int n = 0; n < 3; ++n) {
-        const Real bt = x.w(m,CLW_BT+n,k,j,i);
-        by += bt*0.5*fs[n]/x.c;   // (all three: a 2-D flow may turn)
-        b2 += SQR(bt);
-        ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
-      }
-      // the comoving E the gas exchanges with, E (1 - beta^2/2 + beta.a/c) - 2 beta.y >=
-      // 0 for |y| <= E/(2 |beta|), any realisable flux: past it only counted; the gas eint
-      // takes the same sb (CLW_EP): energy exact
-      ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
-      gm = 1.0 - 0.5*b2;
-      if (2.0*by > (gm + ba)*ek) ClampCount(x.ccnt, VET_CC_Y);
-      // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E
-      dop = 0.5*b2 + ba;
-      const Real bp = ba*x.w(m,CLW_EK,k,j,i);
-      sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
-      x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
-      gr = pdv || sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb, EI
-    }
-    // (ray_fvc: kP a T^4 (gm + r), r = the rays' extra emission over kP a T_o^4, fvc_er)
-    const Real hckp = x.h*x.c*op(m,VET_OP_P,k,j,i)*
-                      (fvo ? fmax(gm + fer(m,k-ks,j-js,i-is), 0.0) : gm);
-    x.w(m,CLW_GM,k,j,i) = gm;
-    x.w(m,CLW_EP,k,j,i) = -sb;
-    if (x.feedback) {
-      const Real d = uh(m,IDN,k,j,i);
-      Real p, chi_rho, chi_t, cv;
-      eos.ThermoAt(d, t, eg, p, chi_rho, chi_t, cv);
-      // the kick's heat dm.dm/(2 rho) (its work less the kinetic gain (p + dm/2).dm/rho):
-      // the gas row's eint target, as the write-back's, so the root's T is the final T
-      for (int n = 0; n < 3; ++n) hf += 0.5*SQR(x.w(m,CLW_DM+n,k,j,i))/d;
-      const Real eih = x.w(m,CLW_EI,k,j,i) + hf;
-      // exchange slopes: the tangent at the iterate's T (Newton, quadratic) where the
-      // exchange in B, EO + (1 - r) hc kP a T^4 - r (e(T) - eint), is >= 0; else the
-      // secant through T_o (the old vector's gas T) and T, exact at T, so the solution is
-      // the same and the exchange in B is EO + (1 - r) hc kP a T_o^4 >= 0 by construction
-      // (the tangent overshoots the root of the concave E -> e map when radiation heats
-      // cold gas, giving E < 0).
-      Real s = 4.0*hckp*arad_*t*t*t, cg = d*cv;
-      // a carried deficit eint < 0 takes the chord's T_o at 0
-      const Real ei = fmax(eih, 0.0), eo = x.w(m,CLW_EO,k,j,i);
-      const bool sec = eg > ei && eo*(cg + s) + cg*hckp*arad_*SQR(SQR(t)) < s*(eg - ei);
-      const Real to = sec ? eos.Temperature(d, ei, t) : t;
-      if (sec && t - to > 1.0e-6*t) {
-        cg = (eg - ei)/(t - to);
-        s = hckp*arad_*(t + to)*(t*t + to*to);
-      }
-      // stage 2: elsewhere the chord through the last pass's T (the tangent at
-      // a c_v jump, e.g. H ionisation, cycles across the jump); the root is unchanged
-      const Real tp = x.w(m,CLW_RR,k,j,i);
-      // The chord only where it exceeds the tangent d cv by more than the round-off
-      // of e(T) - e(T_p) (Newton where e(T) is smooth; bitwise tangent for an ideal gas)
-      if (gsc && !sec && tp > 0.0 && tp != t) {
-        Real ep, pp, crp, ctp, cvp;
-        eos.ThermoAt(d, tp, ep, pp, crp, ctp, cvp);
-        const Real dx = (eg - ep - cg*(t - tp))*(t - tp);
-        if (dx > 16.0*eps_*(fabs(eg) + fabs(ep) + fabs(cg*(t - tp)))*fabs(t - tp)) {
-          cg = (eg - ep)/(t - tp);
-          s = hckp*arad_*(t + tp)*(t*t + tp*tp);
-        }
-      }
-      rr = (s > 0.0) ? s/(cg + s) : 0.0;   // no exchange where T = 0
-      // 1 - r = cg/(cg + s) without cancellation
-      x.w(m,CLW_RY,k,j,i) = (s > 0.0) ? cg/(cg + s) : 1.0;
-      // a stalled solve's remaining passes drop the gas Newton
-      // slope (Picard on the bracketed root T of the gas row)
-      if (gpic) {
-        rr = 0.0;
-        x.w(m,CLW_RY,k,j,i) = 1.0;
-      }
-      // the gas row's residual at the iterate with these sb, share r: a change of sb
-      // between passes enters E with 1 - r (taken whole it contracts only ~0.5 per pass
-      // in radiation-dominated opaque gas)
-      if (gr) gres = rr*(eih + hcke*ek - sb - eg -
-                         hckp*arad_*SQR(SQR(t)));
-      // the Doppler part hcke dop E of sb is taken in the Newton step as the
-      // exchange (r -> r + dop (1 - r), sb kept at E_k), not lagged: where hcke dop >> 1
-      // the lagged term diverges
-      const Real dc = fmin(fmax(dop, 0.0), 1.0);
-      // the exchange part of B, hckp a T^4 - r hcke E + gres, as (1 - r) hckp a T^4 +
-      // r (EI - e(T) - sb) - dc (1 - r) hcke E (r before the Doppler share; at the gas
-      // row's root T the residual gres is 0): the same in exact arithmetic, without the
-      // two ~ hcke E terms that cancel in opaque gas (h c kappa >> 1: their round-off,
-      // eps h c kappa E, was 1e-7 of E in a star's interior)
-      {
-        const Real ry0 = x.w(m,CLW_RY,k,j,i);
-        xch = ry0*hckp*arad_*SQR(SQR(t)) + rr*(eih - sb - eg) - dc*ry0*hcke*ek;
-        xok = true;
-      }
-      rr += dc*(1.0 - rr);
-      x.w(m,CLW_RY,k,j,i) *= 1.0 - dc;
-      // work of the radiation force on the gas at the stage velocity, (v_old + dm/rho).dm
-      // (the stage value an SDIRK2 slope needs; the midpoint form left the step first
-      // order in T); with wb_arad also the reference force's work
-      // h rho arad_ref.v at the iterate's velocity
-      Real pg[3], rf[3] = {0.0, 0.0, 0.0};
-      FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
-      if (wsp) RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
-      Real wb = 0.0;   // (the kick's own part dm.dm/rho)
-      for (int n = 0; n < 3; ++n) {
-        const Real dm = x.w(m,CLW_DM+n,k,j,i);
-        work += (pg[n] + dm)*dm/d;
-        wb += dm*dm/d;
-        if (wsp && !wpa) work += x.h*rf[n]*(pg[n] + dm)/d;
-      }
-      if (wpa) work += fra*wc(m,k,j,i);
-      // a drain W > 0 goes on the diagonal as q X with its Newton slope: the kick moves
-      // with E (dm ~ E), W = a X + b X^2, so q = (W + b E_k^2)/E_k and B takes b E_k^2 >=
-      // 0 (same fixed point, b >= 0, X > 0; the write-back books q X); a source stays in
-      // B
-      if (work > 0.0 && ek > ekfl) {
-        wq = (work + wb)/ek;
-        work = -wb;
-      }
-    }
-    x.w(m,CLW_RR,k,j,i) = gsc ? t : rr;
-    // eqr: the exchange via the gas row of the root T, hckp a T^4 - r hcke E =
-    // EI - e(T) - sb + (1 - r) hcke E, avoiding the cancellation of two ~ hcke E terms
-    // (round-off at h -> infinity exceeds E in opaque cells)
-    const Real sdv = !faces ? 0.0 : SourceDivergence(x, m, k, j, i);
-    const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
-    x.w(m,CLW_B,k,j,i) = eqr ?
-        x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
-        + x.w(m,CLW_RY,k,j,i)*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - sdv + hes :
-        (xok ? x.w(m,CLW_EO,k,j,i) + xch - work - sdv + sb + hes :
-               x.w(m,CLW_EO,k,j,i) + hckp*arad_*SQR(SQR(t))
-               - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes);
-    x.w(m,CLW_PD,k,j,i) = wq;
-    // the row's exchange as linearised (B less its rest) and its work
-    if (xte) {
-      x.w(m,CLW_XA,k,j,i) = eqr ? 0.0 : x.w(m,CLW_B,k,j,i) - (x.w(m,CLW_EO,k,j,i) - work
-          - sdv + hes);
-      x.w(m,CLW_XW,k,j,i) = work;
-    }
-    x.w(m,CLW_X,k,j,i) = x.w(m,CLW_EK,k,j,i);
-    if (!bud) {return;}   // the budget: the gross terms of the E and gas rows
-    const Real xc = hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) + hckp*arad_*SQR(SQR(t)) +
-                    fabs(work) + fabs(sb);
-    // (the face flux scale: FaceCoefficients)
-    const Real fl = (eso ? fabs(es(m,k,j,i)) : 0.0) + x.w(m,CLW_FB,k,j,i);
-    const Real eo = fabs(x.w(m,CLW_EO,k,j,i));
-    x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
-    x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
-  });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RightHandSide
-//! \brief B = E_old + h c kP a T^4 - r h c kE E_k - W - h div F_source + h esrc, the
-//! exchange linearised about the iterate (r = s/(d cv + s), s = 4 h c kP a T^3), and the
-//! initial guess X = E_k.  W: the work of the iterate's radiation force on the gas (with
-//! wb_arad also the reference work h d arad_ref.v); esrc: the explicit energy source.
-//! With gas coupling, the beta terms of Ma et al. (2025, eq. 56): emission takes
-//! G = 1 - beta^2/2 (CLW_GM) and B adds the lagged hc kE [(beta^2/2 - beta.a/c) E_k +
-//! 2 beta.y_k] (y_k = F/c of the iterate; the gas eint takes its opposite, CLW_EP), with
-//! beta = v/c (CLW_BT) and hc kP a T^4 (CLW_RE) for the face fluxes (eq. 57).
-//! faces = false: the cells' gas rows only (PassRows' first T), B without its faces
-
-void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool faces) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  SolveArgs x = MakeArgs();
-  const Real arad_ = arad;
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  auto eos = fl.eos;
-  auto op = opac;
-  const bool bud = cln_bon;
-
-  if (x.feedback && !cln_bkeep) {
-    const bool rx = x.cub;
-    CLEAN_HIPX(const SolveArgs *pxb = DevArgs(x, 0);)
-    SolveFor<0, 3>("cln_beta", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      CLEAN_HIPX(const SolveArgs &x = *pxb;)   // in device memory: no per-thread copy
-      Real p[3];
-      FaceFrameGasMomentum(x, uh, m, k, j, i, p);
-      for (int n = 0; n < 3; ++n) {
-        x.w(m,CLW_BT+n,k,j,i) = (p[n] + x.w(m,CLW_DM+n,k,j,i))/(uh(m,IDN,k,j,i)*x.c);
-        x.w(m,CLW_BC+n,k,j,i) = x.w(m,CLW_BT+n,k,j,i);   // (FaceCross)
-      }
-      if (x.cub) {   // (FaceCross: the cell's own lever, CsTorque)
-        Real qf[3][3];
-        const Real rc = CsFrame(x, m, k, j, i, qf);
-        const Real vp = x.c*(qf[2][0]*x.w(m,CLW_BT,k,j,i) +
-                             qf[2][1]*x.w(m,CLW_BT+1,k,j,i))/rc;
-        x.w(m,CLW_VP,k,j,i) = vp;
-        x.w(m,CLW_VP+1,k,j,i) = x.x1v(m,i)*qf[0][0]*vp;
-        x.w(m,CLW_VP+2,k,j,i) = x.x1v(m,i)*qf[0][1]*vp;
-      }
-      x.w(m,CLW_RE,k,j,i) = x.h*x.c*op(m,VET_OP_P,k,j,i)*arad_*
-                            SQR(SQR(x.w(m,CLW_T,k,j,i)));
-      // r of the exchange, for the face beta terms (FaceWeights, FaceSource)
-      const Real d = uh(m,IDN,k,j,i), t = x.w(m,CLW_T,k,j,i);
-      Real b2 = 0.0, e, pg, chi_rho, chi_t, cv;
-      for (int n = 0; n < 3; ++n) b2 += SQR(x.w(m,CLW_BT+n,k,j,i));
-      eos.ThermoAt(d, t, e, pg, chi_rho, chi_t, cv);
-      const Real s = 4.0*x.h*x.c*op(m,VET_OP_P,k,j,i)*(1.0 - 0.5*b2)*arad_*t*t*t;
-      x.w(m,CLW_GX,k,j,i) = (s > 0.0) ? s/(d*cv + s) : 0.0;
-    });
-    // E_k's ghosts are those of its last change; BT, RE, GX in one exchange before the
-    // lateral sums
-    GhostDefer(cln_w, CLW_BT, 4, 1);   // (depth 1: read by the faces' cells)
-    GhostFill(cln_w, CLW_GX, 1, 0, 1);
-    {   // (FaceCross: a layer ghost is the coarse cell's own beta, unsloped)
-      const bool lc = cln_layc;
-      cln_layc = true;
-      static_assert(CLW_VP == CLW_BC + 3, "beta and the lever: one exchange");
-      GhostFill(cln_w, CLW_BC, rx ? 6 : 3, 0, 1);
-      cln_layc = lc;
-    }
-    if (lat) CsLateralStress(CLW_EK);
-    if (cln_pdv && !x.vzero) PdvStage(beta);   // (implicit pdv: CLW_EI of T, beta)
-  }
-  if (beta) return;
-  if (faces) RhsFaces();
-  const SolveArgs *px = DevArgs(x, 0);
-  WithCase(x, [&](auto c) {
-    if (bud) {
-      RhsCells<true>(c.As(px), x, faces);
-    } else {
-      RhsCells<false>(c.As(px), x, faces);
-    }
-  });
-  if (faces) LayerSlopeRHS();   // (every pass: not only the budget passes)
-  MlatMean(CLW_B);
-  if (x.feedback) {   // (the gas rows of a group: one)
-    MlatMean(CLW_EP);
-    MlatMean(CLW_GM);
-    MlatMean(CLW_JV + 1);
-  }
-  if (!bud) return;
-  MlatMean(CLW_SE);
-  if (x.feedback) MlatMean(CLW_SG);
-  // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
-  auto w = cln_w;
-  // newton_acc: the E row's scale is its right side B itself (T eliminated), at least the
-  // round-off of the gross terms over the accuracy asked for
-  const bool net = (cln_acc > 0.0);
-  const Real ro = net ? 16.0*std::numeric_limits<Real>::epsilon()/cln_acc : 0.0;
-  Real smax[2] = {0.0, 0.0};
-  // flat range reduction
-  const int n1 = ie - is + 1, n2 = je - js + 1, nji = n2*n1, nkji = (ke - ks + 1)*nji;
-  Kokkos::parallel_reduce("cln_smax", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &se, Real &sg) {
-    const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
-    const int i = is + idx%n1;
-    se = fmax(se, net ? fabs(w(m,CLW_EK,k,j,i)) : w(m,CLW_SE,k,j,i));
-    sg = fmax(sg, w(m,CLW_SG,k,j,i));
-  }, Kokkos::Max<Real>(smax[0]), Kokkos::Max<Real>(smax[1]));
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, smax, 2, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
-#endif
-  const Real fse = 1.0e-12*smax[0];
-  const Real fsg = fmax(1.0e-12*smax[1], 1.0e-300);
-  SolveFor("cln_sfloor", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real s = net ? fmax(w(m,CLW_B,k,j,i), ro*w(m,CLW_SE,k,j,i)) : w(m,CLW_SE,k,j,i);
-    w(m,CLW_SE,k,j,i) = fmax(s, fmax(fse, 1.0e-300));
-    w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
-  });
-}
-
-#endif  // VET_RHS_PART == 0
-
-#if VET_RHS_PART > 0
-//----------------------------------------------------------------------------------------
-//! \fn void RhsFaceBody
-//! \brief RhsFaces' work on face (k,j,i) normal to n: args x, source args xr
-
-template <int n, typename SA, typename SR>
-KOKKOS_FORCEINLINE_FUNCTION
-void RhsFaceBody(const SA &x, const SR &xr, const int m, const int k, const int j,
-                 const int i) {
-  const bool xsp = (x.xq >= 0);   // (the donor split)
-  Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
-  // (the face's w- and variant-free terms, once for xr's and x's evaluations)
-  FacePre pre;
-  FacePreFill(x, n, m, k, j, i, pre);
-  if (xsp) FaceWeights(xr, n, m, k, j, i, al, ar, u, &pre);
-  if (xsp) XSplit(x, xr, n, m, k, j, i, u, &pre);
-  // (the operator's face weights, FaceWeights of x = those of xr plus the donor
-  // q XSplit just set; CLF_QL + 2, their cross factor, is not read then: CLF_SR)
-  if (xsp) {
-    const bool bf = IsBoundaryFace(x, n, m, k, j, i);
-    x.fc[n](m,CLF_QL,k,j,i) = bf ? al : al + x.fc[n](m,x.xq,k,j,i);
-    x.fc[n](m,CLF_QL+1,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
-  }
-  x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
-                                       xsp ? u : nullptr, &pre);
-}
-#endif  // VET_RHS_PART > 0
-
-//----------------------------------------------------------------------------------------
-//! \fn void RhsFacesDir, RhsFacesEnd
-//! \brief RhsFaces' kernels for faces normal to n, n a template argument: one face body
-//! per kernel (a run-time switch over the three directions left two of the bodies as
-//! device calls with their spill frames).  RhsFacesDir: the faces inside the MeshBlocks,
-//! on args with inr; RhsFacesEnd: the blocks' two end planes, which may be physical
-//! boundaries.  In one kernel (400 KB) half of the stalls waited for instructions
-
-struct RhsFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
-
-template <int n, typename SA, typename SR>
-void RhsFacesDir(const SA *px, const SR *pxr, const RhsFaceGrid &g);
-template <int n, typename SA, typename SR>
-void RhsFacesEnd(const SA *px, const SR *pxr, const RhsFaceGrid &g);
-
-#if VET_RHS_PART > 0
-template <int n, typename SA, typename SR>
-void RhsFacesDir(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
-  static_assert(SA::inr && SR::inr, "inner faces' args");
-  SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", g.nmb1, g.ks+(n == 2), g.ke, g.js+(n == 1),
-                               g.je, g.is+(n == 0), g.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    RhsFaceBody<n>(*px, *pxr, m, k, j, i);   // (args in device memory)
-  });
-}
-
-template <int n, typename SA, typename SR>
-void RhsFacesEnd(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
-  const int lo = (n == 0) ? g.is : ((n == 1) ? g.js : g.ks);
-  const int hi = (n == 0) ? g.ie + 1 : ((n == 1) ? g.je + 1 : g.ke + 1);
-  SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsafe", g.nmb1, (n == 2) ? 0 : g.ks,
-                               (n == 2) ? 1 : g.ke, (n == 1) ? 0 : g.js,
-                               (n == 1) ? 1 : g.je, (n == 0) ? 0 : g.is,
-                               (n == 0) ? 1 : g.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const int s = (n == 0) ? i : ((n == 1) ? j : k), f = s ? hi : lo;
-    RhsFaceBody<n>(*px, *pxr, m, (n == 2) ? f : k, (n == 1) ? f : j,
-                   (n == 0) ? f : i);
-  });
-}
-// (WithCase's three cases)
-#define VET_RHS_FACES(n, C) \
-  template void RhsFacesDir<n>(decltype(C::As<0, true>(nullptr)), \
-                               decltype(C::As<2, true>(nullptr)), const RhsFaceGrid &); \
-  template void RhsFacesEnd<n>(decltype(C::As(nullptr)), decltype(C::As<2>(nullptr)), \
-                               const RhsFaceGrid &)
-#if VET_RHS_PART == 1
-VET_RHS_FACES(0, AnyCase);
-VET_RHS_FACES(1, AnyCase);
-VET_RHS_FACES(2, AnyCase);
-#else
-VET_RHS_FACES(0, StarCase<false>);
-VET_RHS_FACES(1, StarCase<false>);
-VET_RHS_FACES(2, StarCase<false>);
-VET_RHS_FACES(0, StarCase<true>);
-VET_RHS_FACES(1, StarCase<true>);
-VET_RHS_FACES(2, StarCase<true>);
-#endif
-#undef VET_RHS_FACES
-#endif  // VET_RHS_PART > 0
-
-#if VET_RHS_PART == 0
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RhsFaces
-//! \brief the right-hand side's face sources (CLF_SR). (F^H of the iterate, once made here
-//! too, has no reader: the gas takes the cell F rows, and the write-back sets CLF_N)
-
-void RadiationVet::RhsFaces() {
-  hostpump::Poke(30.0);   // (the launches of RhsFacesDir)
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
-  SolveArgs x = MakeArgs();
-  const SolveArgs *px = DevArgs(x, 0);
-  SolveArgs xr = x;   // the face sources with the central cross flux
-  xr.xq = -1;
-  const SolveArgs *pxr = DevArgs(xr, 3);
-  // each face's source once, for its two cells (CLF_SR)
-  const int nf = x.nf;
-  // one launch per direction, its face code for a compile-time direction (RhsFacesDir)
-  const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
-  // (the pass's operator face weights too, where the donor split is on: cln_fwq)
-  cln_fwq = (x.xq >= 0);
-  WithCase(x, [&](auto c) {   // (its two args differ in CaseArgs' constants only: px)
-    const auto *q = c.template As<0, true>(px);
-    const auto *qr = c.template As<2, true>(px, pxr);
-    RhsFacesDir<0>(q, qr, g);
-    if (nf > 1) RhsFacesDir<1>(q, qr, g);
-    if (nf > 2) RhsFacesDir<2>(q, qr, g);
-    const auto *e = c.As(px);
-    const auto *er = c.template As<2>(px, pxr);
-    RhsFacesEnd<0>(e, er, g);
-    if (nf > 1) RhsFacesEnd<1>(e, er, g);
-    if (nf > 2) RhsFacesEnd<2>(e, er, g);
-  });
-  LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::LayerSlopeRHS
-//! \brief layered mesh: the right-hand side takes the coarse cells' limited slope.
-//! The Krylov operator's ghosts across an interface are piecewise constant (a linear
-//! M-matrix); the pass's E (CLW_EK) with the minmod slope of the coarse cells moves
-//! each fine sub-face's flux by c (E sloped - E constant) of its ghost, the coarse row
-//! the mean of its sub-faces' (as LayerOperatorMatch); no-op otherwise
-
-void RadiationVet::LayerSlopeRHS() {
-  Mesh *pm = pmy_pack->pmesh;
-  if (!pm->layered) return;
-  auto &id = pm->mb_indcs;
-  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
-  const int nmb = pmy_pack->nmb_thispack;
-  const int n3 = id.nx3 + 2*id.ng*pm->three_d, n2 = id.nx2 + 2*id.ng;
-  const int n1 = id.nx1 + 2*id.ng;
-  cln_lay = ScratchView<DvceArray5D<Real>>("cln_lay", nmb, 2, n3, n2, n1 + 1);
-  cln_lays = ScratchView<DvceArray5D<Real>>("cln_lays", nmb, 2, n3, n2, n1);
-  auto w = cln_w;
-  auto es = cln_lays;
-  par_for("cln_laysc", DevExeSpace(), 0, nmb - 1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    es(m,0,k,j,i) = w(m,CLW_EK,k,j,i);
-    es(m,1,k,j,i) = w(m,CLW_EK,k,j,i);
-  });
-  // (one exchange: component 0 sloped ghosts, 1 constant ghosts)
-  pm->play->FillCC(cln_lays, nullptr, -1, nullptr, 0, 2, true, -1, true, 1);
-  SolveArgs x = MakeArgs();
-  const SolveArgs *px = DevArgs(x, 0);
-  auto lay = cln_lay;
-  auto rl = pm->play->Roles();
-  Kokkos::deep_copy(DevExeSpace(), lay, 0.0);
-  par_for("cln_laysf", DevExeSpace(), 0, nmb - 1, 0, 1, ks, ke, js, je,
-  KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
-    if (rl(2*m + s, 0) != 1) return;
-    const int f = s ? ie + 1 : is, g = s ? ie + 1 : is - 1;   // the face, its ghost cell
-    Real al, ar;
-    FaceWeights(*px, 0, m, k, j, f, al, ar);
-    lay(m,0,k,j,f) = (s ? ar : al)*(es(m,0,k,j,g) - es(m,1,k,j,g));
-  });
-  pm->play->FixFlux(cln_lay, 0, 1);   // the coarse faces: their sub-faces' mean
-  const Real h = x.h;
-  par_for("cln_laysb", DevExeSpace(), 0, nmb - 1, 0, 1, ks, ke, js, je,
-  KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
-    if (rl(2*m + s, 0) == 0) return;
-    const int i = s ? ie : is, f = s ? ie + 1 : is;
-    w(m,CLW_B,k,j,i) -= (s ? h : -h)*DivW(*px, 0, m, k, j, i, s)*lay(m,0,k,j,f);
-  });
-}
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::OldVector
@@ -711,15 +172,32 @@ void RadiationVet::OldVector() {
 //! \fn void DonorDir
 //! \brief FaceDonor's kernel for the faces normal to n (n a template argument, as
 //! RhsFacesDir): C(E_k) into CLF_XC, its last change into CLF_XC + 1.  The donor split
-//! itself (slots xq) is XSplit's, of every face a pass reads, before it is read
+//! itself (slots xq) is XSplit's, of every face a pass reads, before it is read.  xop: the
+//! rows take C itself (CrossOperator): C whole, its factor into CLF_XC + 1
 
 template <int n, typename SA>
-static void DonorDir(const SA *px, const RhsFaceGrid &g, const bool first, const bool made) {
+static void DonorDir(const SA *px, const FaceGrid &g, const bool first,
+                     const bool made, const bool xop) {
   SolveFor("cln_xdonor", g.nmb1, g.ks, g.ke+(n == 2), g.js, g.je+(n == 1), g.is,
            g.ie+(n == 0),
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;
     const auto &f = x.fc[n];
+    if (xop) {
+      Real cg = 0.0, cn = 0.0;
+      if (!IsBoundaryFace(x, n, m, k, j, i)) {
+        cg = CrossFactor(x, n, m, k, j, i);
+        cn = CrossFlux(x, CLW_EK, n, m, k, j, i, cg);
+      }
+      // past free streaming the flux is c E_donor, and C's slope is not in the rows: the
+      // light on the far side of a shadow's axis made C change sides, 5 c E_donor one
+      // way, 4 the other, in every pass for ever.  A C that has turned over (its factor,
+      // <= 0, stored > 0) goes in there as t C(X), the same flux at X = E_k (XSplit)
+      if (cn*f(m,CLF_XC,k,j,i) < 0.0) cg = -cg;
+      f(m,CLF_XC,k,j,i) = cn;
+      f(m,CLF_XC+1,k,j,i) = cg;
+      return;
+    }
     const Real cn = FaceCross(x, CLW_EK, n, m, k, j, i);
     const Real cp = f(m,CLF_XC,k,j,i), d = cn - cp, dp = f(m,CLF_XC+1,k,j,i);
     // l < 0 where C turns back: step d/(1 - l), the fixed point of a mode C -> l C;
@@ -743,10 +221,12 @@ static void DonorDir(const SA *px, const RhsFaceGrid &g, const bool first, const
 //! at free streaming.  The gas momentum keeps the central stress.
 //! Lagged C alternates pass to pass where nothing else holds E (optically thin), so a
 //! face whose change turns back, d = l x the last (l < 0), takes d/(1 - l), the fixed
-//! point of that mode.  first: a solve's first iterate, no history.  made: the pass has made
-//! the closure or the opacities anew; C's change is then theirs, no mode of the passes, and
-//! goes in whole.  (Over a last change at the digits it gave an l of -1e4 wherever the two
-//! signs differed: half of the faces kept the old C in the solve's last passes)
+//! point of that mode.  first: a solve's first iterate, no history.  made: the pass has
+//! made the closure or the opacities anew; C's change is then theirs, no mode of the
+//! passes, and goes in whole.  (Over a last change at the digits it gave an l of -1e4
+//! wherever the two signs differed: half of the faces kept the old C in the solve's last
+//! passes).  In clear gas beside a shadow's edge no such step is enough: PassSettled's
+//! cln_xop
 
 void RadiationVet::FaceDonor(const bool first, const bool lat, const bool made) {
   if (!pmy_pack->pmesh->multi_d) return;
@@ -760,17 +240,482 @@ void RadiationVet::FaceDonor(const bool first, const bool lat, const bool made) 
   if (lat) CsLateralStress(CLW_EK);
   SolveArgs x = MakeArgs();   // x.xq = -1: the central cross flux
   const SolveArgs *px = DevArgs(x, 0);
-  const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
+  const FaceGrid g{nmb1, ks, ke, js, je, is, ie};
+  const bool xop = cln_xop;
   SolveArgs xs = x;
   xs.xq = cln_xqs;
   WithCase(xs, [&](auto c) {
     const auto *p = c.template As<2>(px);
-    DonorDir<0>(p, g, first, made);
-    if (x.nf > 1) DonorDir<1>(p, g, first, made);
-    if (x.nf > 2) DonorDir<2>(p, g, first, made);
+    DonorDir<0>(p, g, first, made, xop);
+    if (x.nf > 1) DonorDir<1>(p, g, first, made, xop);
+    if (x.nf > 2) DonorDir<2>(p, g, first, made, xop);
   });
   cln_xd_on = true;
 }
-#endif  // VET_RHS_PART == 0
+
+//----------------------------------------------------------------------------------------
+//! \fn void CrossFaces
+//! \brief CrossOperator's kernel for the faces normal to n: CrossRest of vector e into v
+
+template <int n, typename SA>
+static void CrossFaces(const SA *px, const FaceGrid &g, const int e,
+                       const DvceArray5D<Real> &v) {
+  auto v_ = v;
+  SolveFor("cln_crossf", g.nmb1, g.ks, g.ke+(n == 2), g.js, g.je+(n == 1), g.is,
+           g.ie+(n == 0),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    v_(m,n,k,j,i) = CrossRest(*px, e, n, m, k, j, i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CrossOperator
+//! \brief w(dst) += h div CrossRest(w(e)), over w(div) where div >= 0; e's ghosts are
+//! filled.  C is linear in E.  Its donor form alone finds the C of the solution
+//! by substitution: 15 to 20 passes in clear gas beside a shadow's edge, and where that
+//! did not contract the solve failed.  With cln_xop (PassSettled) a pass solves
+//! (A + D) X = B, D this operator, D E_k = 0: the same fluxes at the fixed point, and a
+//! change that is Newton's in C.  The preconditioner stays A's, an M-matrix
+
+void RadiationVet::CrossOperator(const int e, const int dst, const int div) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const FaceGrid g{pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie};
+  cln_ysl = -1;   // (a slot of the Krylov vectors: another E at each call)
+  CsLateralStress(e);
+  cln_ysl = -1;
+  SolveArgs x = MakeArgs();
+  x.xq = -1;
+  const SolveArgs *px = DevArgs(x, 4);
+  // (WriteBack's scratch, which nothing holds in a linear solve)
+  auto v = ScratchView<DvceArray5D<Real>>("cln_xf", g.nmb1 + 1, 3, cln_w.s.extent_int(2),
+                                          cln_w.s.extent_int(3), cln_w.s.extent_int(4));
+  SolveArgs xs = x;
+  xs.xq = cln_xqs;
+  WithCase(xs, [&](auto c) {
+    const auto *p = c.template As<2>(px);
+    CrossFaces<0>(p, g, e, v);
+    if (x.nf > 1) CrossFaces<1>(p, g, e, v);
+    if (x.nf > 2) CrossFaces<2>(p, g, e, v);
+  });
+  // (a coarser cell's face at a layer's edge: its sub-faces' mean, LayerOperatorMatch)
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(v, 0, 1);
+  SolveFor("cln_crossd", g.nmb1, g.ks, g.ke, g.js, g.je, g.is, g.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    Real d = 0.0;
+    for (int n = 0; n < x.nf; ++n) {
+      d += DivF(x, n, m, k, j, i, v(m,n,k,j,i), v(m,n,k+(n == 2),j+(n == 1),i+(n == 0)));
+    }
+    x.w(m,dst,k,j,i) += x.h*d/((div >= 0) ? x.w(m,div,k,j,i) : 1.0);
+  });
+}
+
+
+// cln_rhs's CUDA blocks of 256 per SM (build override as ATHENA_LB_* in
+// rad_vet_args.hpp; a cap changes only register allocation and occupancy: bitwise)
+#ifndef ATHENA_LB_RHS
+#define ATHENA_LB_RHS 3
+#endif
+
+// 4-D par_for (same index flattening) at MB blocks of 256 per SM
+template <int MB, typename F>
+static void ParForLb(const char *name, const int nmb1, const int ks, const int ke,
+                     const int js, const int je, const int is, const int ie,
+                     const F &f) {
+  const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
+#if defined(KOKKOS_ENABLE_HIP)
+  constexpr int mb = 2;   // HIP: cln_rhs at 2 waves per SIMD (faster despite spills)
+#else
+  constexpr int mb = SolveLbMb(MB);
+#endif
+  Kokkos::parallel_for(name, Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256,
+                       mb>>(DevExeSpace(), 0, (nmb1 + 1)*nkji),
+  KOKKOS_LAMBDA(const int idx) {
+    const int m = idx/nkji, k = (idx - m*nkji)/nji, j = (idx - m*nkji - k*nji)/ni;
+    f(m, ks + k, js + j, is + idx - m*nkji - k*nji - j*ni);
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RhsCells
+//! \brief RightHandSide's kernel over the cells: B, the exchange's share r, the gas row's
+//! parts and, bud, the budget's scales.  px: xh in device memory, CaseArgs where it is
+//! that case (one case a kernel: the general one is too large to run fast)
+
+template <bool bud, typename SA>
+void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
+  const Real arad_ = arad;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  auto op = opac;
+  // wb_arad: the reference work rides the row (force_reference_work = split)
+  const int fref = FrefKind();
+  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC) && !xh.vzero;
+  auto fr = cln_fref;
+  auto aref = arad_ref;
+  // backward-Euler step, FrefWaccOn: E pays exactly the reference work the gas got in the
+  // hydro stages, its share of fref_wacc (FrefWaccShare)
+  const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();
+  auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
+  const Real fra = FrefWaccShare();
+  // explicit energy source esrc: h esrc joins the old E (the slope of E carries it)
+  const bool eso = esrc_on;
+  auto es = esrc;
+  // ray_fvc: the rays' emission beyond the cell's own S, sum_d w_d chi_d (sbar_d - S_c,d)
+  // (the pieces' linear S; fvc_dsb, latest pass), as a factor on the implicit emission:
+  // kP a T^4 (1 + r), r = fvc_dsb/(kP a T_o^4) at the old vector's T (OldVector, fvc_er).
+  // Exact at T = T_o; the gas pays it through the implicit exchange (an explicit h c
+  // fvc_dsb would drive the energy of thin hot gas below 0).
+  // With the memory sum_d w_d X^n_d (OldVector) and the booked face sums a converged row
+  // gives E = J of the rays (the rest is sigma (J - J_old))
+  const bool fvo = fvc_er.extent_int(0) > 0;
+  auto fer = fvc_er;
+  // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
+  const bool stw = StageWorkOn();   // (CLW_EI changed after T: StageWork)
+  const bool eqr = icr_fmeas && xh.vzero && xh.feedback;
+  const bool hld = GasHeld();   // (icr_hold: cells whose gas keeps its T)
+  auto hd = icr_hold;
+  const auto *peos = SolveDev(eos, 2);
+  const bool xte = xh.feedback;   // CLW_XA, CLW_XW
+  const bool gpic = cln_gpic;   // (a stalled solve: Picard gas row)
+  // sdirk2's stage 2: the chord, CLW_RR holds the last pass's T
+  const bool gsc = t2_solve == VET_T2S_STAGE2;
+  const Real eps_ = std::numeric_limits<Real>::epsilon();
+  const Real ekfl = 1.0e-300;   // (wq's /E_k: a subnormal E_k gave Inf, then NaN)
+  ParForLb<ATHENA_LB_RHS>("cln_rhs", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;   // in device memory: no per-thread copy
+    const auto &eos = *peos;
+    const Real t = x.w(m,CLW_T,k,j,i);
+    const Real hcke = x.h*x.c*op(m,VET_OP_E,k,j,i);
+    Real rr = 0.0, work = 0.0, gm = 1.0, sb = 0.0, dop = 0.0, ek = 0.0, gres = 0.0;
+    Real eg = 0.0, wq = 0.0, hf = 0.0, xch = 0.0;
+    bool gr = false, xok = false;
+    if (x.feedback) {
+      Real b2 = 0.0, ba = 0.0, by = 0.0, fs[3];
+      // (the cell F rows' F, which the gas takes; their a E the cell's, bp below)
+      for (int d = 0; d < 3; ++d) fs[d] = 2.0*x.fcell(m,d,k,j,i);
+      for (int n = 0; n < 3; ++n) {
+        const Real bt = x.w(m,CLW_BT+n,k,j,i);
+        by += bt*0.5*fs[n]/x.c;   // (all three: a 2-D flow may turn)
+        b2 += SQR(bt);
+        ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
+      }
+      // the comoving E the gas exchanges with (ComovingE), >= 0 for |y| <= E/(2 |beta|),
+      // any realisable flux: past it only counted; the gas eint takes the same sb
+      // (CLW_EP): energy exact
+      ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
+      Real f2, ex;
+      ComovingE(b2, ba, gm, dop, f2, ex);
+      if (2.0*by > ex*ek) ClampCount(x.ccnt, VET_CC_Y);
+      // sb = hcke [dop E + 2 gamma beta.F'/c] with F' = F - a E
+      const Real bp = ba*x.w(m,CLW_EK,k,j,i);
+      sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + f2*(by - bp));
+      x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
+      gr = stw || sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb, EI
+    }
+    // (ray_fvc: kP a T^4 (gm + r), r = the rays' extra emission over kP a T_o^4, fvc_er)
+    const Real hckp = x.h*x.c*op(m,VET_OP_P,k,j,i)*
+                      (fvo ? fmax(gm + fer(m,k-ks,j-js,i-is), 0.0) : gm);
+    x.w(m,CLW_GM,k,j,i) = gm;
+    x.w(m,CLW_EP,k,j,i) = -sb;
+    if (x.feedback) {
+      const Real d = uh(m,IDN,k,j,i);
+      Real p, chi_rho, chi_t, cv;
+      eos.ThermoAt(d, t, eg, p, chi_rho, chi_t, cv);
+      // the kick's heat dm.dm/(2 rho) (its work less the kinetic gain (p + dm/2).dm/rho):
+      // the gas row's eint target, as the write-back's, so the root's T is the final T
+      for (int n = 0; n < 3; ++n) hf += 0.5*SQR(x.w(m,CLW_DM+n,k,j,i))/d;
+      const Real eih = x.w(m,CLW_EI,k,j,i) + hf;
+      // exchange slopes: the tangent at the iterate's T (Newton, quadratic) where the
+      // exchange in B, EO + (1 - r) hc kP a T^4 - r (e(T) - eint), is >= 0; else the
+      // secant through T_o (the old vector's gas T) and T, exact at T, so the solution is
+      // the same and the exchange in B is EO + (1 - r) hc kP a T_o^4 >= 0 by construction
+      // (the tangent overshoots the root of the concave E -> e map when radiation heats
+      // cold gas, giving E < 0).
+      Real s = 4.0*hckp*arad_*t*t*t, cg = d*cv;
+      // a carried deficit eint < 0 takes the chord's T_o at 0
+      const Real ei = fmax(eih, 0.0), eo = x.w(m,CLW_EO,k,j,i);
+      const bool sec = eg > ei && eo*(cg + s) + cg*hckp*arad_*SQR(SQR(t)) < s*(eg - ei);
+      const Real to = sec ? eos.Temperature(d, ei, t) : t;
+      if (sec && t - to > 1.0e-6*t) {
+        cg = (eg - ei)/(t - to);
+        s = hckp*arad_*(t + to)*(t*t + to*to);
+      }
+      // stage 2: elsewhere the chord through the last pass's T (the tangent at
+      // a c_v jump, e.g. H ionisation, cycles across the jump); the root is unchanged
+      const Real tp = x.w(m,CLW_RR,k,j,i);
+      // The chord only where it exceeds the tangent d cv by more than the round-off
+      // of e(T) - e(T_p) (Newton where e(T) is smooth; bitwise tangent for an ideal gas)
+      if (gsc && !sec && tp > 0.0 && tp != t) {
+        Real ep, pp, crp, ctp, cvp;
+        eos.ThermoAt(d, tp, ep, pp, crp, ctp, cvp);
+        const Real dx = (eg - ep - cg*(t - tp))*(t - tp);
+        if (dx > 16.0*eps_*(fabs(eg) + fabs(ep) + fabs(cg*(t - tp)))*fabs(t - tp)) {
+          cg = (eg - ep)/(t - tp);
+          s = hckp*arad_*(t + tp)*(t*t + tp*tp);
+        }
+      }
+      rr = (s > 0.0) ? s/(cg + s) : 0.0;   // no exchange where T = 0
+      // 1 - r = cg/(cg + s) without cancellation
+      x.w(m,CLW_RY,k,j,i) = (s > 0.0) ? cg/(cg + s) : 1.0;
+      // a stalled solve's remaining passes drop the gas Newton
+      // slope (Picard on the bracketed root T of the gas row); held gas has none
+      if (gpic || (hld && hd(m,k,j,i) > 0.0)) {
+        rr = 0.0;
+        x.w(m,CLW_RY,k,j,i) = 1.0;
+      }
+      // the gas row's residual at the iterate with these sb, share r: a change of sb
+      // between passes enters E with 1 - r (taken whole it contracts only ~0.5 per pass
+      // in radiation-dominated opaque gas)
+      if (gr) gres = rr*(eih + hcke*ek - sb - eg -
+                         hckp*arad_*SQR(SQR(t)));
+      // the Doppler part hcke dop E of sb is taken in the Newton step as the
+      // exchange (r -> r + dop (1 - r), sb kept at E_k), not lagged: where hcke dop >> 1
+      // the lagged term diverges
+      const Real dc = fmin(fmax(dop, 0.0), 1.0);
+      // the exchange part of B, hckp a T^4 - r hcke E + gres, as (1 - r) hckp a T^4 +
+      // r (EI - e(T) - sb) - dc (1 - r) hcke E (r before the Doppler share; at the gas
+      // row's root T the residual gres is 0): the same in exact arithmetic, without the
+      // two ~ hcke E terms that cancel in opaque gas (h c kappa >> 1: their round-off,
+      // eps h c kappa E, was 1e-7 of E in a star's interior)
+      {
+        const Real ry0 = x.w(m,CLW_RY,k,j,i);
+        xch = ry0*hckp*arad_*SQR(SQR(t)) + rr*(eih - sb - eg) - dc*ry0*hcke*ek;
+        xok = true;
+      }
+      rr += dc*(1.0 - rr);
+      x.w(m,CLW_RY,k,j,i) *= 1.0 - dc;
+      // work of the radiation force on the gas at the stage velocity, (v_old + dm/rho).dm
+      // (the stage value an SDIRK2 slope needs; the midpoint form left the step first
+      // order in T); with wb_arad also the reference force's work
+      // h rho arad_ref.v at the iterate's velocity
+      Real pg[3], rf[3] = {0.0, 0.0, 0.0};
+      FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
+      if (wsp) RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
+      Real wb = 0.0;   // (the kick's own part dm.dm/rho)
+      for (int n = 0; n < 3; ++n) {
+        const Real dm = x.w(m,CLW_DM+n,k,j,i);
+        work += (pg[n] + dm)*dm/d;
+        wb += dm*dm/d;
+        if (wsp && !wpa) work += x.h*rf[n]*(pg[n] + dm)/d;
+      }
+      if (wpa) work += fra*wc(m,k,j,i);
+      // a drain W > 0 goes on the diagonal as q X with its Newton slope: the kick moves
+      // with E (dm ~ E), W = a X + b X^2, so q = (W + b E_k^2)/E_k and B takes b E_k^2 >=
+      // 0 (same fixed point, b >= 0, X > 0; the write-back books q X); a source stays in
+      // B
+      if (work > 0.0 && ek > ekfl) {
+        wq = (work + wb)/ek;
+        work = -wb;
+      }
+    }
+    x.w(m,CLW_RR,k,j,i) = gsc ? t : rr;
+    // eqr: the exchange via the gas row of the root T, hckp a T^4 - r hcke E =
+    // EI - e(T) - sb + (1 - r) hcke E, avoiding the cancellation of two ~ hcke E terms
+    // (round-off at h -> infinity exceeds E in opaque cells)
+    const Real sdv = !faces ? 0.0 : SourceDivergence(x, m, k, j, i);
+    const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
+    // (held gas: its emission and absorption at its T, no gas row)
+    x.w(m,CLW_B,k,j,i) = (eqr && !(hld && hd(m,k,j,i) > 0.0)) ?
+        x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
+        + x.w(m,CLW_RY,k,j,i)*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - sdv + hes :
+        (xok ? x.w(m,CLW_EO,k,j,i) + xch - work - sdv + sb + hes :
+               x.w(m,CLW_EO,k,j,i) + hckp*arad_*SQR(SQR(t))
+               - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes);
+    x.w(m,CLW_PD,k,j,i) = wq;
+    // the row's exchange as linearised (B less its rest) and its work
+    if (xte) {
+      x.w(m,CLW_XA,k,j,i) = eqr ? 0.0 : x.w(m,CLW_B,k,j,i) - (x.w(m,CLW_EO,k,j,i) - work
+          - sdv + hes);
+      x.w(m,CLW_XW,k,j,i) = work;
+    }
+    x.w(m,CLW_X,k,j,i) = x.w(m,CLW_EK,k,j,i);
+    if (!bud) {return;}   // the budget: the gross terms of the E and gas rows
+    const Real xc = hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) + hckp*arad_*SQR(SQR(t)) +
+                    fabs(work) + fabs(sb);
+    // (the face flux scale: FaceCoefficients)
+    const Real fl = (eso ? fabs(es(m,k,j,i)) : 0.0) + x.w(m,CLW_FB,k,j,i);
+    const Real eo = fabs(x.w(m,CLW_EO,k,j,i));
+    x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
+    x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RightHandSide
+//! \brief B = E_old + h c kP a T^4 - r h c kE E_k - W - h div F_source + h esrc, the
+//! exchange linearised about the iterate (r = s/(d cv + s), s = 4 h c kP a T^3), and the
+//! initial guess X = E_k.  W: the work of the iterate's radiation force on the gas (with
+//! wb_arad also the reference work h d arad_ref.v); esrc: the explicit energy source.
+//! With gas coupling, the beta terms of Ma et al. (2025, eq. 56) in their exact form
+//! (ComovingE): emission takes G = 1/gamma (CLW_GM) and B adds hc kE [dop E_k + 2 gamma
+//! beta.(y_k - a E_k/c)] (y_k = F/c of the iterate; the gas eint takes its opposite,
+//! CLW_EP), with beta = v/c (CLW_BT) and the emission with these terms (CLW_RE) for the
+//! face fluxes (eq. 57).
+//! faces = false: the cells' gas rows only (PassRows' first T), B without its faces
+
+void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool faces) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, ie = indcs.ie;
+  int js = indcs.js, je = indcs.je;
+  int ks = indcs.ks, ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+  SolveArgs x = MakeArgs();
+  const Real arad_ = arad;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  auto op = opac;
+  const bool bud = cln_bon;
+
+  if (x.feedback && !cln_bkeep) {
+    const bool rx = x.cub;
+    CLEAN_HIPX(const SolveArgs *pxb = DevArgs(x, 0);)
+    SolveFor<0, 3>("cln_beta", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      CLEAN_HIPX(const SolveArgs &x = *pxb;)   // in device memory: no per-thread copy
+      Real p[3];
+      FaceFrameGasMomentum(x, uh, m, k, j, i, p);
+      for (int n = 0; n < 3; ++n) {
+        x.w(m,CLW_BT+n,k,j,i) = (p[n] + x.w(m,CLW_DM+n,k,j,i))/(uh(m,IDN,k,j,i)*x.c);
+        x.w(m,CLW_BC+n,k,j,i) = x.w(m,CLW_BT+n,k,j,i);   // (FaceCross)
+      }
+      if (x.cub) {   // (FaceCross: the cell's own lever, CsTorque)
+        Real qf[3][3];
+        const Real rc = CsFrame(x, m, k, j, i, qf);
+        const Real vp = x.c*(qf[2][0]*x.w(m,CLW_BT,k,j,i) +
+                             qf[2][1]*x.w(m,CLW_BT+1,k,j,i))/rc;
+        x.w(m,CLW_VP,k,j,i) = vp;
+        x.w(m,CLW_VP+1,k,j,i) = x.x1v(m,i)*qf[0][0]*vp;
+        x.w(m,CLW_VP+2,k,j,i) = x.x1v(m,i)*qf[0][1]*vp;
+      }
+      const Real d = uh(m,IDN,k,j,i), t = x.w(m,CLW_T,k,j,i);
+      Real b2 = 0.0, ba = 0.0, by = 0.0, gm, dop, f2, ex, e, pg, chi_rho, chi_t, cv;
+      for (int n = 0; n < 3; ++n) {
+        const Real bt = x.w(m,CLW_BT+n,k,j,i);
+        b2 += SQR(bt);
+        ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
+        by += bt*x.fcell(m,n,k,j,i)/x.c;
+      }
+      ComovingE(b2, ba, gm, dop, f2, ex);
+      // (hc kP a T^4 and the exchange's beta terms: RE - hc kE E is the E row's exchange,
+      // whose momentum HrBeta and the faces' beta term carry)
+      const Real ek = x.w(m,CLW_EK,k,j,i);
+      x.w(m,CLW_RE,k,j,i) = x.h*x.c*(op(m,VET_OP_P,k,j,i)*arad_*gm*SQR(SQR(t)) +
+                                     op(m,VET_OP_E,k,j,i)*(dop*ek + f2*(by - ba*ek)));
+      // r of the exchange, for the face beta terms (FaceWeights, FaceSource)
+      eos.ThermoAt(d, t, e, pg, chi_rho, chi_t, cv);
+      const Real s = 4.0*x.h*x.c*op(m,VET_OP_P,k,j,i)*gm*arad_*t*t*t;
+      x.w(m,CLW_GX,k,j,i) = (s > 0.0) ? s/(d*cv + s) : 0.0;
+    });
+    // E_k's ghosts are those of its last change; BT, RE, GX in one exchange before the
+    // lateral sums
+    GhostDefer(cln_w, CLW_BT, 4, 1);   // (depth 1: read by the faces' cells)
+    GhostFill(cln_w, CLW_GX, 1, 0, 1);
+    {   // (FaceCross: a layer ghost is the coarse cell's own beta, unsloped)
+      const bool lc = cln_layc;
+      cln_layc = true;
+      static_assert(CLW_VP == CLW_BC + 3, "beta and the lever: one exchange");
+      GhostFill(cln_w, CLW_BC, rx ? 6 : 3, 0, 1);
+      cln_layc = lc;
+    }
+    if (StageWorkOn()) StageWork(beta);
+    if (lat) CsLateralStress(CLW_EK);
+  }
+  if (beta) return;
+  if (faces) RhsFaces();
+  const SolveArgs *px = DevArgs(x, 0);
+  WithCase(x, [&](auto c) {
+    if (bud) {
+      RhsCells<true>(c.As(px), x, faces);
+    } else {
+      RhsCells<false>(c.As(px), x, faces);
+    }
+  });
+  if (faces) LayerSlopeRHS();   // (every pass: not only the budget passes)
+  MlatMean(CLW_B);
+  if (x.feedback) {   // (the gas rows of a group: one)
+    MlatMean(CLW_EP);
+    MlatMean(CLW_GM);
+    MlatMean(CLW_JV + 1);
+  }
+  if (!bud) return;
+  MlatMean(CLW_SE);
+  if (x.feedback) MlatMean(CLW_SG);
+  // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
+  auto w = cln_w;
+  // newton_acc: the E row's scale is its right side B itself (T eliminated), at least the
+  // round-off of the gross terms over the accuracy asked for
+  const bool net = (cln_acc > 0.0);
+  const Real ro = net ? 16.0*std::numeric_limits<Real>::epsilon()/cln_acc : 0.0;
+  Real smax[2] = {0.0, 0.0};
+  // flat range reduction
+  const int n1 = ie - is + 1, n2 = je - js + 1, nji = n2*n1, nkji = (ke - ks + 1)*nji;
+  Kokkos::parallel_reduce("cln_smax", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
+  KOKKOS_LAMBDA(const int idx, Real &se, Real &sg) {
+    const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+    const int i = is + idx%n1;
+    se = fmax(se, net ? fabs(w(m,CLW_EK,k,j,i)) : w(m,CLW_SE,k,j,i));
+    sg = fmax(sg, w(m,CLW_SG,k,j,i));
+  }, Kokkos::Max<Real>(smax[0]), Kokkos::Max<Real>(smax[1]));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, smax, 2, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  const Real fse = 1.0e-12*smax[0];
+  const Real fsg = fmax(1.0e-12*smax[1], 1.0e-300);
+  SolveFor("cln_sfloor", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real s = net ? fmax(w(m,CLW_B,k,j,i), ro*w(m,CLW_SE,k,j,i)) : w(m,CLW_SE,k,j,i);
+    w(m,CLW_SE,k,j,i) = fmax(s, fmax(fse, 1.0e-300));
+    w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
+  });
+}
+
+// the face kernels, compiled in rad_vet_rhs_faces_any.cpp, _star.cpp: not here again
+template <int n, typename SA, typename SR>
+void RhsFacesDir(const SA *px, const SR *pxr, const FaceGrid &g);
+
+template <int n, typename SA, typename SR>
+void RhsFacesEnd(const SA *px, const SR *pxr, const FaceGrid &g);
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RhsFaces
+//! \brief the right-hand side's face sources (CLF_SR)
+
+void RadiationVet::RhsFaces() {
+  hostpump::Poke(30.0);   // (the launches of RhsFacesDir)
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  SolveArgs xr = x;   // the face sources with the central cross flux
+  xr.xq = -1;
+  const SolveArgs *pxr = DevArgs(xr, 3);
+  // each face's source once, for its two cells (CLF_SR)
+  const int nf = x.nf;
+  // one launch per direction, its face code for a compile-time direction (RhsFacesDir)
+  const FaceGrid g{nmb1, ks, ke, js, je, is, ie};
+  // (the pass's operator face weights too, where the donor split is on: cln_fwq)
+  cln_fwq = (x.xq >= 0);
+  WithCase(x, [&](auto c) {   // (its two args differ in CaseArgs' constants only: px)
+    const auto *q = c.template As<0, true>(px);
+    const auto *qr = c.template As<2, true>(px, pxr);
+    RhsFacesDir<0>(q, qr, g);
+    if (nf > 1) RhsFacesDir<1>(q, qr, g);
+    if (nf > 2) RhsFacesDir<2>(q, qr, g);
+    const auto *e = c.As(px);
+    const auto *er = c.template As<2>(px, pxr);
+    RhsFacesEnd<0>(e, er, g);
+    if (nf > 1) RhsFacesEnd<1>(e, er, g);
+    if (nf > 2) RhsFacesEnd<2>(e, er, g);
+  });
+  LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
+}
 
 }  // namespace radvet

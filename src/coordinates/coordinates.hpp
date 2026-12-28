@@ -130,10 +130,10 @@ class Coordinates {
                                     const DvceArray4D<Real> &wtemp,
                                     const int il, const int iu, const int jl,
                                     const int ju, const int kl, const int ku);
-  // cell-centred field part of GnomonicEquiangleRaiseVelMHD only (<mhd>/rkg_lean)
-  void GnomonicCellCenteredB(const DvceFaceFld4D<Real> &b0, DvceArray5D<Real> &bcc0,
-                             const int il, const int iu, const int jl, const int ju,
-                             const int kl, const int ku);
+  // ConsToPrim's cell-centred field alone, every mesh (<mhd>/rkg_lean)
+  void CellCenteredB(const DvceFaceFld4D<Real> &b0, DvceArray5D<Real> &bcc0,
+                     const int il, const int iu, const int jl, const int ju,
+                     const int kl, const int ku);
   // metric part of the two routines above with the EOS cache frozen, for the first
   // conversion of a restarted run under a general EOS (gnomonic_raisevel_frozen.cpp)
   void GnomonicEquiangleRaiseVelFrozen(DvceArray5D<Real> &u0, DvceArray5D<Real> &w0,

@@ -22,9 +22,14 @@
 //!   passes: [closure, opacity] -> right-hand side, operator -> E -> gas T -> face F, gas
 //!     momentum, drag -> settled?
 //!   counts, verdict -> write-back -> verdict -> ray moments of the new state
-//! Closure (rad_vet_closure*.cpp): predicted E, T -> rays (rays/sc_*) or extrapolation ->
-//!   cell closure and face sums -> fill, ghosts
+//! Closure (rad_vet_closure*.cpp): predicted E, T -> rays (rays/ray_build.cpp,
+//!   rays/lc_*) or its line in time -> cell closure and face sums -> fill, ghosts
 //! Charts and file list: docs/vet_clean/WORKFLOW.md
+//!
+//!  called from: driver/driver.cpp, mhd/mhd_tasks.cpp, hydro/hydro_tasks.cpp,
+//!  rad_vet_gas.cpp and others
+//!  calls into: rad_vet_passes.cpp, rad_vet_facecoef.cpp, rad_vet_closure.cpp,
+//!  rad_vet_flux.cpp (HrBooks) and others
 
 #include <map>
 #include <memory>
@@ -74,42 +79,43 @@ void RadiationVet::AssembleRadVetTasks(std::map<std::string,
 //! closure -> old vector -> passes { rows, E, gas T, F and momentum } -> new state
 
 TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
-  SolveBegin();                     // arrays, direction sets, first faces   (_init)
-  BindWorkVecs();                   // work vectors over the rays' memory    (_init)
-  HrBooks(0);           // energy and momentum books             (_flux)
-  cln_ysl = -1;         // (CsLateralStress: no sums of this solve's E yet)
+  SolveBegin();             // arrays, direction sets, first faces (rad_vet_init.cpp)
+  BindWorkVecs();           // work vectors over the rays' memory (rad_vet_memory.cpp)
+  HrBooks(0);               // energy and momentum books (rad_vet_flux.cpp)
+  cln_ysl = -1;             // (CsLateralStress: no sums of this solve's E yet)
 
   // 1. what the stage starts from
-  StageClosure();                 // D, h+-, face sums from the rays       (_closure)
-  OldVector();                      // E_old and gas + stage increments      (_oldvector)
+  StageClosure();           // D, h+-, face sums from the rays (rad_vet_closure.cpp)
+  OldVector();              // E_old and gas + stage increments (rad_vet_rhs.cpp)
   const bool opu = PassCoefs();   // FirstPass: both, with its opacities and velocity
   if (!opu) KirchFaces();   // (held gas: the solver's depth as the lines')
-  if (!opu) FaceCoefficients();     // chi_f, theta, blend weight            (_solver)
-  GhostFill(cln_w, CLW_EO, 1);   // donors' E_old
-  if (!opu) FaceBracket();        // gate q                        (_newton)
+  if (!opu) FaceCoefficients();   // chi_f, theta, thin share w (rad_vet_facecoef.cpp)
+  GhostFill(cln_w, CLW_EO, 1);    // donors' E_old
+  if (!opu) FaceBracket();  // gate q (rad_vet_facecoef.cpp)
 
   // 2. passes: Newton on the gas coupling, Picard on the lagged slopes and the closure
-  SolvePass p = PassSetup();        // what is iterated, tolerances          (_newton)
-  FirstPass();                      // first iterate, donors                 (_newton)
+  //    (rad_vet_passes.cpp)
+  SolvePass p = PassSetup();      // what is iterated, tolerances
+  FirstPass();                    // first iterate, donors
   for (p.n = 0; p.n < p.nmax; ++p.n) {
-    PassClosure(p);                 // closure, opacity, donors of E_k       (_newton)
-    PassRows(p);                    // right-hand side, operator (_rhs, _solver)
-    if (!PassSolve(p)) break;       // E: BiCGStab, multigrid                (_solver)
-    PassUpdate(p);                  // gas T; face F, momentum      (_newton, _flux)
-    if (PassSettled(p)) break;      // stop test                             (_newton)
+    PassClosure(p);               // closure, opacity, donors of E_k
+    PassRows(p);                  // right-hand side, operator (.._rhs, .._precond.cpp)
+    if (!PassSolve(p)) break;     // E: BiCGStab, multigrid (rad_vet_solver.cpp)
+    PassUpdate(p);                // gas T; F, momentum (rad_vet_newton.cpp, .._flux.cpp)
+    if (PassSettled(p)) break;    // stop test
   }
-  SolveEnd(p);                      // counts: realizability, E < 0          (_newton)
-  VerdictSolve(p);                  // unconverged: dt_retry, FATAL          (_newton)
+  SolveEnd(p);                    // counts: realizability, E < 0
+  VerdictSolve(p);                // unconverged: dt_retry, FATAL (rad_vet_verdict.cpp)
 
   // 3. the new state: face fluxes, E, cell fluxes, gas, stage slopes, L_z books
-  UpdateState(p);                   // WriteBack                             (_update)
-  VerdictState(p);                  // gas eint: t2_fail, dt_retry           (_update)
+  UpdateState(p);                 // WriteBack (rad_vet_update.cpp)
+  VerdictState(p);                // gas eint: t2_fail, dt_retry (rad_vet_verdict.cpp)
   if (!t2_fail && !dtr_fail) HrBooks(1);   // not a discarded try
   cln_xd_on = false;                // the donor q is of this solve's passes only
 
   // 4. ray moments of the new state, for the next closure (the extrapolation)
   // (time-dependent rays: HrTdAccept after the dt_retry check; here the steady start)
-  if (!t2_fail && (cln_insteady || t2_solve == VET_T2S_STAGE1)) {
+  if (!t2_fail && !cln_loc && (cln_insteady || t2_solve == VET_T2S_STAGE1)) {
     ClosureAfterSolve();   // stage 1: the set of ClosureIterate's sweep
   }
   if (!t2_fail && t2_solve == VET_T2S_STAGE2) vgd_tds2ok = true;

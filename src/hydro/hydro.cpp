@@ -455,6 +455,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     if (use_wellbalance_dynamic) {
       // 5 stencil states x 3 channels (d, e, p) of the local hydrostatic background
       Kokkos::realloc(wbq0, nmb, 15, ncells3, ncells2, ncells1);
+      peos->eos_data.wb_face_dev = (indcs.ng > 2);
       Kokkos::realloc(wbg_cnt, 2);
     }
   }

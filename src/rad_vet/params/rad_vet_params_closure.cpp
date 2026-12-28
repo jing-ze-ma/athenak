@@ -6,7 +6,8 @@
 //! \file rad_vet_params_closure.cpp
 //! \brief keys of the closure: rays, boundary emission.
 //!
-//!  called from: rad_vet.cpp, rays/sc_cart_setup.cpp
+//!  called from: rays/lc_walk.hpp (VetBcEmit), rays/ray_setup_cart.cpp (VetBcEmit),
+//!  rad_vet.cpp (ReadClosureKeys)
 
 #include <math.h>
 
@@ -42,7 +43,7 @@ bool RadiationVet::VetBcEmit() const {
 
 void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // closure
-  vet_sc = false;
+  vet_cart = false;
   vet_ncall = 0.0;
   vray_ready = false;
   // C, the only scheme (CheckKeys accepts its keys only at these values): the moments
@@ -50,9 +51,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
   vgd_tds2 = true;
+  ReadLocalClosure(pin);   // (closure = m1 | fld: no rays)
+  if (cln_loc) return;
   // rays_td_init = static (default, equilibrium starts: stars, prod): I^0 the first
   // build's steady sweep; local (time-evolving tests: switched-on sources, pulses):
-  // I^0_d = the cell's E, isotropic. A restart file with I^n starts from it (TrkTdInit).
+  // I^0_d = the cell's E, isotropic. A restart file with I^n starts from it (LcTdInit).
   // The older name hrflux_rays_td_init is read as it (NOTE); not both
   {
     const bool nw = pin->DoesParameterExist("rad_vet","rays_td_init");
@@ -67,7 +70,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       const std::string ti = pin->GetString("rad_vet", k);
       vgd_tdloc = (ti == "local");
       if (!vgd_tdloc && ti != "static") {
-        std::cout << "### FATAL ERROR <rad_vet>/" << k << " = '" << ti << "': name static "
+        std::cout << "### FATAL ERROR <rad_vet>/" << k << " = '" << ti
+                  << "': name static "
                   << "or local" << std::endl;
         std::exit(EXIT_FAILURE);
       }
@@ -78,69 +82,71 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
   }
   if (!sph_geom) {
-    vet_sc = true;   // a Cartesian mesh (rays/sc_cart_setup.cpp)
+    vet_cart = true;   // a Cartesian mesh (rays/ray_setup_cart.cpp)
   } else {
-    // spherical polar, cubed sphere (rays/sc_source.cpp)
+    // spherical polar, cubed sphere (rays/ray_source.cpp)
     vgd_on = VetCurvedRays(pin);
   }
   {
-    // the lines (rays/sc_trk.cpp): ray_trk_nc, _npsi, _nta the line set, ray_trk_store GB
-    // of light per batch, ray_trk_leaves the runs of lines added as a tree (0: a rank each)
-    if (pin->DoesParameterExist("rad_vet","ray_trk_ang")) {
-      trk_ang = pin->GetReal("rad_vet","ray_trk_ang");
+    // the lines (rays/lc_setup.cpp): ray_lc_nc, _npsi, _nta the line set, ray_lc_store
+    // GB of light per batch, ray_lc_leaves the runs of lines added as a tree (0: a rank
+    // each)
+    if (pin->DoesParameterExist("rad_vet","ray_lc_ang")) {
+      lc_ang = pin->GetReal("rad_vet","ray_lc_ang");
     }
     {
-      // ray_trk_ang: the angle (radians) between the lines a cell sees near its horizon;
-      // the tangent lines follow from it and the mesh (TrkSetup), with ray_trk_nta azimuths
-      // a family where that is named.  _nc, _npsi: the lines from the base
-      const char *nm[3] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nta"};
-      int *to[3] = {&trk_set[0], &trk_set[1], &trk_nta};
+      // ray_lc_ang: the angle (radians) between the lines a cell sees near its horizon;
+      // the tangent lines follow from it and the mesh (LcSetup), with ray_lc_nta
+      // azimuths a family where that is named.  _nc, _npsi: the lines from the base
+      const char *nm[3] = {"ray_lc_nc", "ray_lc_npsi", "ray_lc_nta"};
+      int *to[3] = {&lc_set[0], &lc_set[1], &lc_nta};
       for (int a = 0; a < 3; ++a) {
         if (pin->DoesParameterExist("rad_vet",nm[a])) {
           *to[a] = pin->GetInteger("rad_vet",nm[a]);
-          if (a < 2) {trk_ncn = true;}
+          if (a < 2) {lc_ncn = true;}
         }
       }
-      if (!(trk_ang > 0.0) || trk_nta < 0) {
+      if (!(lc_ang > 0.0) || lc_nta < 0) {
         std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                  << "<rad_vet>/ray_trk_ang > 0, ray_trk_nta >= 0" << std::endl;
+                  << "<rad_vet>/ray_lc_ang > 0, ray_lc_nta >= 0" << std::endl;
         std::exit(EXIT_FAILURE);
       }
-      if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
-        trk_old = pin->GetInteger("rad_vet","ray_trk_old");
-        if (trk_old != 0 && trk_old != 3) {
+      if (pin->DoesParameterExist("rad_vet","ray_lc_old")) {
+        lc_old = pin->GetInteger("rad_vet","ray_lc_old");
+        if (lc_old != 0 && lc_old != 3) {
           std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                    << "<rad_vet>/ray_trk_old = 3 or 0" << std::endl;
+                    << "<rad_vet>/ray_lc_old = 3 or 0" << std::endl;
           std::exit(EXIT_FAILURE);
         }
       }
-      trk_hold = pin->GetOrAddReal("rad_vet", "ray_trk_hold", trk_hold);
-      trk_holdr = pin->GetOrAddReal("rad_vet", "ray_trk_hold_r", trk_holdr);
-      if (pin->DoesParameterExist("rad_vet", "ray_trk_past")) {
-        trk_past = pin->GetInteger("rad_vet", "ray_trk_past");
-        if (trk_past < 0 || trk_past > 8) {
+      lc_hold = pin->GetOrAddReal("rad_vet", "ray_lc_hold", lc_hold);
+      lc_holdr = pin->GetOrAddReal("rad_vet", "ray_lc_hold_r", lc_holdr);
+      if (pin->DoesParameterExist("rad_vet", "ray_lc_past")) {
+        lc_past = pin->GetInteger("rad_vet", "ray_lc_past");
+        if (lc_past < 0 || lc_past > 8) {
           std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                    << "<rad_vet>/ray_trk_past not in 0 .. 8" << std::endl;
+                    << "<rad_vet>/ray_lc_past not in 0 .. 8" << std::endl;
           std::exit(EXIT_FAILURE);
         }
       }
       // (into the restart file's deck: a named number is kept on other ranks)
-      trk_leaves = pin->GetOrAddInteger("rad_vet","ray_trk_leaves",trk_leaves);
-      if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
-        trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
+      lc_leaves = pin->GetOrAddInteger("rad_vet","ray_lc_leaves",lc_leaves);
+      if (pin->DoesParameterExist("rad_vet","ray_lc_shell")) {
+        lc_shell = pin->GetBoolean("rad_vet","ray_lc_shell");
       }
       if (vgd_slab != 1) {
-        pin_trk_ = pin;
-        if (pin->DoesParameterExist("rad_vet", "ray_trk_rim_now")) {   // (at_12_15: shells)
-          std::string s = pin->GetString("rad_vet", "ray_trk_rim_now");
+        pin_lc_ = pin;
+        // (at_12_15: shells)
+        if (pin->DoesParameterExist("rad_vet", "ray_lc_rim_now")) {
+          std::string s = pin->GetString("rad_vet", "ray_lc_rim_now");
           for (size_t a = s.find('_'); a != std::string::npos; a = s.find('_', a + 1)) {
-            trk_rim.push_back(std::stoi(s.substr(a + 1)));
+            lc_rim.push_back(std::stoi(s.substr(a + 1)));
           }
-          trk_rimk = true;
+          lc_rimk = true;
         }
       }
-      if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
-        trk_store = pin->GetReal("rad_vet","ray_trk_store");
+      if (pin->DoesParameterExist("rad_vet","ray_lc_store")) {
+        lc_store = pin->GetReal("rad_vet","ray_lc_store");
       }
     }
   }

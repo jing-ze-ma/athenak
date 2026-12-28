@@ -20,6 +20,8 @@
 #include "globals.hpp"
 #if defined(KOKKOS_ENABLE_CUDA)
 #include <cuda_runtime.h>
+#elif defined(KOKKOS_ENABLE_HIP)
+#include <hip/hip_runtime.h>
 #endif
 
 //----------------------------------------------------------------------------------------
@@ -45,11 +47,28 @@ inline bool LaunchRefused(const std::string &where) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void DeviceIdle
+//! \brief waits for the kernels under way; before every hard stop.  Under the MPS server
+//! a process that ends with kernels under way can end the others on its GPU with an
+//! illegal memory access (NVIDIA: "may leave the MPS server in an undefined state").  The
+//! error of a device that has failed is not looked at.
+
+inline void DeviceIdle() {
+  if (!Kokkos::is_initialized()) {return;}   // (no kernel yet)
+#if defined(KOKKOS_ENABLE_CUDA)
+  (void) cudaDeviceSynchronize();
+#elif defined(KOKKOS_ENABLE_HIP)
+  (void) hipDeviceSynchronize();
+#endif
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void LaunchCheck
 //! \brief stops all ranks if a kernel of this one was refused
 
 inline void LaunchCheck(const std::string &where) {
   if (!LaunchRefused(where)) {return;}
+  DeviceIdle();
 #if MPI_PARALLEL_ENABLED
   MPI_Abort(MPI_COMM_WORLD, 1);
 #endif

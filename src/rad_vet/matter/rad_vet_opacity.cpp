@@ -5,6 +5,10 @@
 //========================================================================================
 //! \file rad_vet_opacity.cpp
 //! \brief the opacity task: rho kappa of the stage's gas (and |B|^2/2 under MHD).
+//!
+//!  called from: rad_vet_imex.cpp (EmagBuild), pgen/box_convection.cpp
+//!  (SetOpacityTables), pgen/ry_per_accretor.cpp (SetOpacityTables), pgen/star_vet.cpp
+//!  (SetOpacityTables) and others
 
 #include <cstdlib>
 #include <iostream>

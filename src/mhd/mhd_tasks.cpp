@@ -12,6 +12,7 @@
 #include <utility>
 #include <iostream>
 
+#include "utils/host_pump.hpp"
 #include "athena.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
@@ -25,6 +26,7 @@
 #include "hydro/rk_update_shared.hpp"
 #include "diffusion/viscosity.hpp"
 #include "diffusion/resistivity.hpp"
+#include "rad_vet/rad_vet.hpp"
 #include "diffusion/conduction.hpp"
 #include "srcterms/srcterms.hpp"
 #include "bvals/bvals.hpp"
@@ -224,6 +226,7 @@ TaskStatus MHD::CopyCons(Driver *pdrive, int stage) {
 //! of conserved variables
 
 TaskStatus MHD::Fluxes(Driver *pdrive, int stage) {
+  if (pmy_pack->pradvet != nullptr) pmy_pack->pradvet->MemArenaHydro();
   // the next ConToPrim follows an update; a change of this stage's state
   // reaches the end of the step with the weight prod_{s > stage} gam0[s] (the 2S
   // register update u0 = gam0 u0 + gam1 u1 + ...; u1 is the step-start state)
@@ -233,6 +236,7 @@ TaskStatus MHD::Fluxes(Driver *pdrive, int stage) {
     for (int s = stage + 1; s <= pdrive->nexp_stages; ++s) dual.wst *= pdrive->gam0[s-1];
   }
   if (use_wellbalance_static_reconst_perturb) {
+    if (stage == 1) {hostpump::early.Finish();}   // (w0's checkpoint)
     RemoveWbVar(w0wb,w0);
   }
   // select which calculate_flux function to call based on rsolver_method
@@ -891,6 +895,12 @@ TaskStatus MHD::ConToPrim(Driver *pdrive, int stage) {
                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), eint_rst);
     Kokkos::deep_copy(Kokkos::subview(u0, std::make_pair(0,nmbe), static_cast<int>(IEN),
                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), ekeep);
+    // and w0's density and velocities of the straight run's last inversion
+    if (w0v_rst.extent_int(0) == nmbe) {
+      Kokkos::deep_copy(Kokkos::subview(w0, std::make_pair(0,nmbe), std::make_pair(0,4),
+                        Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), w0v_rst);
+    }
+    w0v_rst = DvceArray5D<Real>();
     eint_rst = DvceArray4D<Real>();
     c2p_eint_rst = false;
   }

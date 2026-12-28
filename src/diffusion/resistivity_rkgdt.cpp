@@ -55,6 +55,8 @@ Real Resistivity::LambdaBoundMax() {
   auto x2f_ = pmy_pack->pcoord->xx2f;
   auto x3f_ = pmy_pack->pcoord->xx3f;
   const bool sp = pmy_pack->pmesh->use_spherical_polar;
+  const bool cart = !cs && !sp;   // (uniform widths of the MeshBlock)
+  auto &mbsize = pmy_pack->pmb->mb_size;
   auto eta_ = eta_b;
   // eta_O + eta_A per cell (eta_A = min(ad_coef |B|^2, max_eta_ad)): the ambipolar
   // operator is the Ohmic one with J projected perpendicular to B, so its spectrum is
@@ -93,6 +95,13 @@ Real Resistivity::LambdaBoundMax() {
           if (!diag) er = fmax(er, e);
         }
       }
+    }
+    if (cart) {
+      const Real lam = er*4.0/SQR(mbsize.d_view(m).dx1) +
+                       eh*((multi_d ? 4.0/SQR(mbsize.d_view(m).dx2) : 0.0) +
+                           (three_d ? 4.0/SQR(mbsize.d_view(m).dx3) : 0.0));
+      lm = fmax(lm, lam);
+      return;
     }
     const Real dcm = x1v_(m,i) - x1v_(m,i-1);
     const Real dcp = x1v_(m,i+1) - x1v_(m,i);

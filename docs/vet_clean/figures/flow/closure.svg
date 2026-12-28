@@ -1,214 +1,195 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="1000" height="880"
- viewBox="0.00 0.00 1109.10 975.57" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(10.8 964.77)">
-<polygon fill="white" stroke="transparent" points="-10.8,10.8 -10.8,-964.77 1098.3,-964.77 1098.3,10.8 -10.8,10.8"/>
+<svg width="940" height="1134"
+ viewBox="0.00 0.00 704.60 850.89" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(10.8 840.09)">
+<polygon fill="white" stroke="transparent" points="-10.8,10.8 -10.8,-840.09 693.8,-840.09 693.8,10.8 -10.8,10.8"/>
 <g id="node1" class="node">
-<polygon fill="#fdf3df" stroke="#8a6a1f" points="764.81,-919.33 764.81,-939.62 679.98,-953.96 560.02,-953.96 475.19,-939.62 475.19,-919.33 560.02,-904.99 679.98,-904.99 764.81,-919.33"/>
-<text text-anchor="start" x="581" y="-931.88" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Which solve?</text>
-<text text-anchor="start" x="535.5" y="-921.48" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">StageClosure, rad_vet_closure.cpp</text>
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="497.13,-783.77 497.13,-810.52 444.33,-829.44 369.67,-829.44 316.87,-810.52 316.87,-783.77 369.67,-764.85 444.33,-764.85 497.13,-783.77"/>
+<text text-anchor="start" x="368" y="-804.55" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Which solve?</text>
+<text text-anchor="start" x="373" y="-794.15" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">StageClosure,</text>
+<text text-anchor="start" x="358" y="-784.15" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure.cpp</text>
 </g>
 <g id="node2" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="390,-820.98 0,-820.98 0,-784.98 390,-784.98 390,-820.98"/>
-<text text-anchor="start" x="10" y="-805.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">No stored moments (first step): static sweep of the start state</text>
-<text text-anchor="start" x="112" y="-794.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">BuildClosure, rad_vet_closure.cpp</text>
-</g>
-<g id="edge1" class="edge">
-<path fill="none" stroke="#4a6674" d="M518.64,-911.83C491.89,-906.62 463.19,-900.29 437,-892.98 367.81,-873.69 290.29,-843.62 242.06,-823.86"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="242.85,-821.54 235.45,-821.14 240.99,-826.07 242.85,-821.54"/>
-<text text-anchor="middle" x="497" y="-884.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no stored moments </text>
-</g>
-<g id="node3" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="637,-868.98 413,-868.98 413,-832.98 637,-832.98 637,-868.98"/>
-<text text-anchor="start" x="423" y="-853.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 2: moments of the last step</text>
-<text text-anchor="start" x="439" y="-842.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap, rad_vet_closure.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="186,-729 0,-729 0,-675 186,-675 186,-729"/>
+<text text-anchor="start" x="10" y="-715.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">No stored moments: steady</text>
+<text text-anchor="start" x="28" y="-703.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">light of the start state</text>
+<text text-anchor="start" x="60.5" y="-693" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">BuildClosure,</text>
+<text text-anchor="start" x="44" y="-683" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure.cpp</text>
 </g>
 <g id="edge3" class="edge">
-<path fill="none" stroke="#4a6674" d="M590.72,-904.9C578.35,-894.94 564.04,-883.42 551.94,-873.67"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="553.18,-871.53 546.19,-869.05 550.11,-875.34 553.18,-871.53"/>
-<text text-anchor="middle" x="602.5" y="-884.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 2 </text>
+<path fill="none" stroke="#4a6674" d="M338.48,-775.82C294.27,-762.71 236.17,-745.47 187.59,-731.06"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="188.21,-728.69 180.8,-729.05 186.82,-733.39 188.21,-728.69"/>
+<text text-anchor="middle" x="289.5" y="-744.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;first step </text>
 </g>
-<g id="node5" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="906,-724.98 702,-724.98 702,-688.98 906,-688.98 906,-724.98"/>
-<text text-anchor="start" x="712" y="-709.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 1: line in time, no sweep</text>
-<text text-anchor="start" x="718" y="-698.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap, rad_vet_closure.cpp</text>
-</g>
-<g id="edge6" class="edge">
-<path fill="none" stroke="#4a6674" d="M670.1,-904.83C717.08,-879.57 784.39,-834.66 814,-772.98 820.13,-760.22 817.97,-744.56 814.12,-731.82"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="816.4,-730.92 811.85,-725.07 811.76,-732.49 816.4,-730.92"/>
-<text text-anchor="middle" x="795.5" y="-848.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 1 </text>
-</g>
-<g id="node6" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="1087.5,-628.98 804.5,-628.98 804.5,-592.98 1087.5,-592.98 1087.5,-628.98"/>
-<text text-anchor="start" x="814.5" y="-613.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Backward Euler: stored moments, no sweep</text>
-<text text-anchor="start" x="860" y="-602.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap, rad_vet_closure.cpp</text>
-</g>
-<g id="edge8" class="edge">
-<path fill="none" stroke="#4a6674" d="M760.94,-918.6C842.83,-908.84 930,-889.61 930,-851.98 930,-851.98 930,-851.98 930,-705.98 930,-682.02 935.12,-655.09 939.56,-636.22"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="942.01,-636.54 941.29,-629.16 937.25,-635.38 942.01,-636.54"/>
-<text text-anchor="middle" x="978" y="-800.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;backward Euler </text>
-</g>
-<g id="node8" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="446,-676.98 272,-676.98 272,-640.98 446,-640.98 446,-676.98"/>
-<text text-anchor="start" x="312.5" y="-661.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Sweep the rays</text>
-<text text-anchor="start" x="282" y="-650.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">TraceRays, rad_vet_closure.cpp</text>
-</g>
-<g id="edge2" class="edge">
-<path fill="none" stroke="#4a6674" d="M181.39,-784.7C179.17,-781.02 177.2,-777.02 176,-772.98 171.42,-757.65 167.15,-750.31 176,-736.98 196.2,-706.57 231.02,-688.14 264.9,-676.98"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="265.72,-679.29 271.66,-674.85 264.25,-674.62 265.72,-679.29"/>
-</g>
-<g id="node4" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="532,-772.98 186,-772.98 186,-736.98 532,-736.98 532,-772.98"/>
-<text text-anchor="start" x="196" y="-757.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Second pass: rays&#39; BDF2 step from I^n and I^n&#45;1</text>
-<text text-anchor="start" x="272.5" y="-746.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureIterate, rad_vet_closure.cpp</text>
-</g>
-<g id="edge4" class="edge">
-<path fill="none" stroke="#4a6674" d="M494.94,-832.96C466.94,-817.11 425.14,-793.44 395.3,-776.54"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="396.42,-774.36 389.12,-773.04 394,-778.62 396.42,-774.36"/>
+<g id="node3" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="376,-729 206,-729 206,-675 376,-675 376,-729"/>
+<text text-anchor="start" x="216" y="-715.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 2: moments of the</text>
+<text text-anchor="start" x="265.5" y="-703.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">last step</text>
+<text text-anchor="start" x="255" y="-693" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap,</text>
+<text text-anchor="start" x="242" y="-683" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure.cpp</text>
 </g>
 <g id="edge5" class="edge">
-<path fill="none" stroke="#4a6674" d="M359,-736.74C359,-722.03 359,-700.72 359,-684.28"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="361.45,-684.12 359,-677.12 356.55,-684.12 361.45,-684.12"/>
+<path fill="none" stroke="#4a6674" d="M368.37,-765.13C355.8,-755.03 341.85,-743.83 329.3,-733.76"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="330.64,-731.69 323.65,-729.21 327.57,-735.51 330.64,-731.69"/>
+<text text-anchor="middle" x="378.5" y="-744.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 2 </text>
 </g>
-<g id="node17" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="729,-108 525,-108 525,-72 729,-72 729,-108"/>
-<text text-anchor="start" x="535" y="-92.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Cells without rays, ghost zones</text>
-<text text-anchor="start" x="549.5" y="-82" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureFill, rad_vet_closure.cpp</text>
+<g id="node5" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="558,-729 396,-729 396,-675 558,-675 558,-729"/>
+<text text-anchor="start" x="406" y="-715.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 1: line in time, no</text>
+<text text-anchor="start" x="463" y="-703.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">walk</text>
+<text text-anchor="start" x="441" y="-693" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap,</text>
+<text text-anchor="start" x="428" y="-683" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure.cpp</text>
 </g>
-<g id="edge7" class="edge">
-<path fill="none" stroke="#4a6674" d="M799.29,-688.81C794.57,-670.07 788,-639.13 788,-611.98 788,-611.98 788,-611.98 788,-161 788,-131.51 765.01,-114.32 736.4,-104.33"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="736.83,-101.9 729.42,-102.07 735.32,-106.56 736.83,-101.9"/>
+<g id="edge8" class="edge">
+<path fill="none" stroke="#4a6674" d="M430.5,-764.87C437.81,-755.15 445.86,-744.43 453.19,-734.68"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="455.16,-736.14 457.41,-729.07 451.24,-733.2 455.16,-736.14"/>
+<text text-anchor="middle" x="474.5" y="-744.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 1 </text>
 </g>
-<g id="edge9" class="edge">
-<path fill="none" stroke="#4a6674" d="M922.74,-592.8C906.61,-578.73 888,-557.25 888,-532.98 888,-532.98 888,-532.98 888,-161 888,-127.72 807.83,-109.83 736.36,-100.49"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="736.28,-98.01 729.03,-99.56 735.67,-102.87 736.28,-98.01"/>
-</g>
-<g id="node7" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="804,-772.98 552,-772.98 552,-736.98 804,-736.98 804,-772.98"/>
-<text text-anchor="start" x="562" y="-757.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Backward&#45;Euler step accepted: from I^n</text>
-<text text-anchor="start" x="590.5" y="-746.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">HrTdAccept, rad_vet_closure_td.cpp</text>
+<g id="node6" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="666,-650 508,-650 508,-596 666,-596 666,-650"/>
+<text text-anchor="start" x="518" y="-636.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Backward Euler: stored</text>
+<text text-anchor="start" x="531.5" y="-624.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">moments, no walk</text>
+<text text-anchor="start" x="551" y="-614" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap,</text>
+<text text-anchor="start" x="538" y="-604" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure.cpp</text>
 </g>
 <g id="edge10" class="edge">
-<path fill="none" stroke="#4a6674" d="M620.23,-736.96C564.85,-720.64 481.38,-696.05 423.77,-679.07"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="424.28,-676.67 416.88,-677.04 422.9,-681.37 424.28,-676.67"/>
+<path fill="none" stroke="#4a6674" d="M486.91,-779.91C516.53,-769.98 547.79,-754.13 568,-729 584.13,-708.94 588.35,-679.72 588.83,-657.19"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="591.28,-657.15 588.87,-650.14 586.38,-657.12 591.28,-657.15"/>
+<text text-anchor="middle" x="635" y="-699.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;backward Euler </text>
 </g>
-<g id="node9" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="472,-580.98 246,-580.98 246,-544.98 472,-544.98 472,-580.98"/>
-<text text-anchor="start" x="256" y="-565.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Extinction and source of every cell</text>
-<text text-anchor="start" x="291.5" y="-554.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ScSource, rays/sc_build.cpp</text>
+<g id="node7" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="148,-650 4,-650 4,-596 148,-596 148,-650"/>
+<text text-anchor="start" x="14" y="-636.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Backward&#45;Euler step</text>
+<text text-anchor="start" x="17.5" y="-624.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">accepted: from I^n</text>
+<text text-anchor="start" x="46" y="-614" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">HrTdAccept,</text>
+<text text-anchor="start" x="19.5" y="-604" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure_td.cpp</text>
 </g>
-<g id="edge11" class="edge">
-<path fill="none" stroke="#4a6674" d="M359,-640.74C359,-626.03 359,-604.72 359,-588.28"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="361.45,-588.12 359,-581.12 356.55,-588.12 361.45,-588.12"/>
+<g id="node8" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="253,-571 105,-571 105,-529 253,-529 253,-571"/>
+<text text-anchor="start" x="116" y="-557.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">One build of the rays</text>
+<text text-anchor="start" x="152.5" y="-547" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">TraceRays,</text>
+<text text-anchor="start" x="115" y="-537" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure_trace.cpp</text>
 </g>
-<g id="node10" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="536,-519.98 182,-519.98 182,-483.98 536,-483.98 536,-519.98"/>
-<text text-anchor="start" x="192" y="-504.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Ray cut (3&#45;D curved meshes): first shell of each x1 level</text>
-<text text-anchor="start" x="276" y="-493.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">RayCut, rad_vet_closure_rays.cpp</text>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#4a6674" d="M135.33,-674.81C143.95,-667.72 152.16,-659.37 158,-650 171.55,-628.26 176.48,-599.17 178.21,-578.15"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="180.66,-578.23 178.7,-571.08 175.77,-577.89 180.66,-578.23"/>
 </g>
-<g id="edge12" class="edge">
-<path fill="none" stroke="#4a6674" d="M359,-544.92C359,-539.46 359,-533.31 359,-527.44"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="361.45,-527.21 359,-520.21 356.55,-527.21 361.45,-527.21"/>
+<g id="node4" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="374,-650 210,-650 210,-596 374,-596 374,-650"/>
+<text text-anchor="start" x="220" y="-636.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Second pass: BDF2 step</text>
+<text text-anchor="start" x="245" y="-624.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">from I^n, I^n&#45;1</text>
+<text text-anchor="start" x="255.5" y="-614" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureIterate,</text>
+<text text-anchor="start" x="243" y="-604" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure.cpp</text>
 </g>
-<g id="node11" class="node">
-<polygon fill="#fdf3df" stroke="#8a6a1f" points="567.89,-424.35 567.89,-444.63 445.53,-458.98 272.47,-458.98 150.11,-444.63 150.11,-424.35 272.47,-410.01 445.53,-410.01 567.89,-424.35"/>
-<text text-anchor="start" x="232.5" y="-436.89" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Mesh? (x1 levels in turn, each from its cut)</text>
-<text text-anchor="start" x="277" y="-426.49" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ScSweep, rays/sc_sph_sweep.cpp</text>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#4a6674" d="M291.34,-674.93C291.41,-669.29 291.49,-663.24 291.57,-657.36"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="294.02,-657.07 291.66,-650.04 289.12,-657.01 294.02,-657.07"/>
 </g>
-<g id="edge13" class="edge">
-<path fill="none" stroke="#4a6674" d="M359,-483.78C359,-478.33 359,-472.13 359,-466.04"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="361.45,-465.99 359,-458.99 356.55,-465.99 361.45,-465.99"/>
-</g>
-<g id="node12" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="427.5,-374 98.5,-374 98.5,-338 427.5,-338 427.5,-374"/>
-<text text-anchor="start" x="108.5" y="-358.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Shell by shell (spherical polar; Cartesian: x1 plays r)</text>
-<text text-anchor="start" x="181" y="-348" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ScSweep, rays/sc_sph_sweep.cpp</text>
-</g>
-<g id="edge14" class="edge">
-<path fill="none" stroke="#4a6674" d="M329.41,-409.92C316.91,-399.96 302.45,-388.44 290.22,-378.69"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="291.42,-376.51 284.41,-374.06 288.36,-380.34 291.42,-376.51"/>
-<text text-anchor="middle" x="390.5" y="-389.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;spherical polar, Cartesian </text>
-</g>
-<g id="node13" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="636.5,-374 447.5,-374 447.5,-338 636.5,-338 636.5,-374"/>
-<text text-anchor="start" x="459" y="-358.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Cubed sphere, shell by shell</text>
-<text text-anchor="start" x="457.5" y="-348" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ScCsSweep, rays/sc_cs_sweep.cpp</text>
-</g>
-<g id="edge16" class="edge">
-<path fill="none" stroke="#4a6674" d="M441.59,-409.94C451.96,-406.29 462.32,-402.29 472,-398 484.82,-392.32 498.26,-384.86 509.89,-377.86"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="511.46,-379.77 516.15,-374.03 508.9,-375.59 511.46,-379.77"/>
-<text text-anchor="middle" x="537" y="-389.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;cubed sphere </text>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#4a6674" d="M250.56,-595.97C239.61,-589.08 227.85,-581.69 217.08,-574.93"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="218.1,-572.68 210.87,-571.03 215.5,-576.82 218.1,-572.68"/>
 </g>
 <g id="node14" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="464,-313 182,-313 182,-277 464,-277 464,-313"/>
-<text text-anchor="start" x="192" y="-297.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Ray state: I^0 or I^n+1</text>
-<text text-anchor="start" x="240" y="-287" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">HrTdKeep, rad_vet_closure_td.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="564.5,-134 389.5,-134 389.5,-90 564.5,-90 564.5,-134"/>
+<text text-anchor="start" x="404" y="-120.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Cells without rays, ghost</text>
+<text text-anchor="start" x="459.5" y="-108.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">zones</text>
+<text text-anchor="start" x="399.5" y="-98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureFill, rad_vet_closure.cpp</text>
+</g>
+<g id="edge9" class="edge">
+<path fill="none" stroke="#4a6674" d="M477,-674.98C477,-660.06 477,-640.98 477,-624 477,-624 477,-624 477,-191 477,-174.63 477,-156.32 477,-141.55"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="479.45,-141.19 477,-134.19 474.55,-141.19 479.45,-141.19"/>
+</g>
+<g id="edge11" class="edge">
+<path fill="none" stroke="#4a6674" d="M567.62,-595.75C559.98,-582.92 553,-566.85 553,-551 553,-551 553,-551 553,-191 553,-169.43 537.9,-151.59 521.16,-138.44"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="522.52,-136.4 515.45,-134.17 519.58,-140.32 522.52,-136.4"/>
+</g>
+<g id="edge12" class="edge">
+<path fill="none" stroke="#4a6674" d="M113.77,-595.97C123.66,-589.15 134.28,-581.83 144.01,-575.12"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="145.58,-577.02 149.95,-571.03 142.79,-572.98 145.58,-577.02"/>
+</g>
+<g id="node9" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="270.5,-504 105.5,-504 105.5,-450 270.5,-450 270.5,-504"/>
+<text text-anchor="start" x="115.5" y="-490.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Extinction and source of</text>
+<text text-anchor="start" x="159" y="-478.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">every cell</text>
+<text text-anchor="start" x="152.5" y="-468" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">VetRaySource,</text>
+<text text-anchor="start" x="139" y="-458" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rays/ray_source.cpp</text>
+</g>
+<g id="edge13" class="edge">
+<path fill="none" stroke="#4a6674" d="M181.55,-528.84C182.26,-523.3 183.04,-517.15 183.81,-511.08"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="186.25,-511.31 184.7,-504.05 181.39,-510.69 186.25,-511.31"/>
+</g>
+<g id="node10" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="284,-425 98,-425 98,-381 284,-381 284,-425"/>
+<text text-anchor="start" x="118.5" y="-411.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Ray cut: the lowest shell</text>
+<text text-anchor="start" x="149.5" y="-399.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">that is walked</text>
+<text text-anchor="start" x="108" y="-389" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">RayCut, rad_vet_closure_rays.cpp</text>
+</g>
+<g id="edge14" class="edge">
+<path fill="none" stroke="#4a6674" d="M189.1,-449.6C189.34,-443.95 189.58,-437.97 189.82,-432.26"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="192.27,-432.31 190.12,-425.22 187.38,-432.11 192.27,-432.31"/>
+</g>
+<g id="node11" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="272,-356 110,-356 110,-300 272,-300 272,-356"/>
+<text text-anchor="start" x="129" y="-342.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Light along the lines,</text>
+<text text-anchor="start" x="120" y="-330.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">summed in cells and on</text>
+<text text-anchor="start" x="137.5" y="-318.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">faces (next chart)</text>
+<text text-anchor="start" x="131.5" y="-308" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcPass, rays/lc_pass.cpp</text>
 </g>
 <g id="edge15" class="edge">
-<path fill="none" stroke="#4a6674" d="M280.35,-337.93C286.52,-331.87 293.56,-324.95 300.11,-318.51"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="302.2,-319.89 305.48,-313.23 298.77,-316.39 302.2,-319.89"/>
+<path fill="none" stroke="#4a6674" d="M191,-380.89C191,-375.32 191,-369.16 191,-363.1"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="193.45,-363.06 191,-356.06 188.55,-363.06 193.45,-363.06"/>
+</g>
+<g id="node12" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="284,-275 98,-275 98,-239 284,-239 284,-275"/>
+<text text-anchor="start" x="121" y="-259.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Its light is I^0 or I^n+1</text>
+<text text-anchor="start" x="108" y="-249" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">HrTdKeep, rad_vet_closure_td.cpp</text>
+</g>
+<g id="edge16" class="edge">
+<path fill="none" stroke="#4a6674" d="M191,-299.73C191,-294.03 191,-288.06 191,-282.47"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="193.45,-282.15 191,-275.15 188.55,-282.15 193.45,-282.15"/>
+</g>
+<g id="node13" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="274.5,-214 107.5,-214 107.5,-170 274.5,-170 274.5,-214"/>
+<text text-anchor="start" x="121.5" y="-200.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Moments of a cell: J, D,</text>
+<text text-anchor="start" x="171" y="-188.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">H+, H&#45;</text>
+<text text-anchor="start" x="117.5" y="-178" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">LcClosure, rays/lc_closure.cpp</text>
 </g>
 <g id="edge17" class="edge">
-<path fill="none" stroke="#4a6674" d="M478.66,-337.93C451.87,-330.72 420.58,-322.29 393.1,-314.89"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="393.6,-312.48 386.2,-313.03 392.32,-317.21 393.6,-312.48"/>
-</g>
-<g id="node15" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="434.5,-252 211.5,-252 211.5,-216 434.5,-216 434.5,-252"/>
-<text text-anchor="start" x="235.5" y="-236.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Closure of a cell from its rays</text>
-<text text-anchor="start" x="221.5" y="-226" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureFromSc, rad_vet_closure_rays.cpp</text>
+<path fill="none" stroke="#4a6674" d="M191,-238.78C191,-233.46 191,-227.44 191,-221.56"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="193.45,-221.24 191,-214.24 188.55,-221.24 193.45,-221.24"/>
 </g>
 <g id="edge18" class="edge">
-<path fill="none" stroke="#4a6674" d="M323,-276.93C323,-271.48 323,-265.33 323,-259.45"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="325.45,-259.23 323,-252.23 320.55,-259.23 325.45,-259.23"/>
+<path fill="none" stroke="#4a6674" d="M268.02,-169.99C306.65,-159.46 353.51,-146.68 393.06,-135.89"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="393.73,-138.25 399.84,-134.04 392.45,-133.52 393.73,-138.25"/>
+<text text-anchor="middle" x="393" y="-149.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;for this solve </text>
 </g>
 <g id="node16" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="434.5,-180 211.5,-180 211.5,-144 434.5,-144 434.5,-180"/>
-<text text-anchor="start" x="266.5" y="-164.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Ray sums on faces</text>
-<text text-anchor="start" x="221.5" y="-154" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">RayFaceSums, rad_vet_closure_faces.cpp</text>
-</g>
-<g id="edge19" class="edge">
-<path fill="none" stroke="#4a6674" d="M323,-215.7C323,-207.14 323,-196.66 323,-187.3"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="325.45,-187.1 323,-180.1 320.55,-187.1 325.45,-187.1"/>
-<text text-anchor="middle" x="347.5" y="-195.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;curved </text>
-</g>
-<g id="edge23" class="edge">
-<path fill="none" stroke="#4a6674" d="M369.16,-215.97C392.31,-206.64 420.37,-194.11 444,-180 466.29,-166.69 467.43,-156.82 490,-144 513.51,-130.64 541.05,-119.26 565.24,-110.51"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="566.2,-112.76 571.97,-108.11 564.56,-108.15 566.2,-112.76"/>
-<text text-anchor="middle" x="631" y="-159.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;Cartesian, face sums in the sweep: for this solve </text>
-</g>
-<g id="node19" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="440.5,-36 213.5,-36 213.5,0 440.5,0 440.5,-36"/>
-<text text-anchor="start" x="223.5" y="-20.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Moments kept for the next closure</text>
-<text text-anchor="start" x="231.5" y="-10" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureAfterSolve, rad_vet_closure.cpp</text>
-</g>
-<g id="edge24" class="edge">
-<path fill="none" stroke="#4a6674" d="M211.35,-220.35C130.82,-206.25 42.53,-177.39 81,-120 109.91,-76.87 160.9,-52.15 208.98,-37.98"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="209.68,-40.32 215.74,-36.05 208.34,-35.61 209.68,-40.32"/>
-<text text-anchor="middle" x="200" y="-123.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;Cartesian: accepted backward&#45;Euler step </text>
+<polygon fill="#eef4f7" stroke="#31586b" points="322,-54 172,-54 172,0 322,0 322,-54"/>
+<text text-anchor="start" x="182" y="-40.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Moments for the next</text>
+<text text-anchor="start" x="225.5" y="-28.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">closure</text>
+<text text-anchor="start" x="201.5" y="-18" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureAfterSolve,</text>
+<text text-anchor="start" x="198" y="-8" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_closure.cpp</text>
 </g>
 <g id="edge20" class="edge">
-<path fill="none" stroke="#4a6674" d="M339.65,-143.74C349.14,-135.05 361.75,-125.26 375,-120 430.98,-97.76 450.17,-115 510,-108 512.6,-107.7 515.23,-107.38 517.88,-107.05"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="518.31,-109.47 524.95,-106.17 517.7,-104.61 518.31,-109.47"/>
-<text text-anchor="middle" x="417" y="-123.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;for this solve </text>
+<path fill="none" stroke="#4a6674" d="M190.19,-169.76C190.11,-148.79 191.91,-116.17 202,-90 206.04,-79.52 212.32,-69.2 218.92,-60.08"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="221.03,-61.34 223.28,-54.27 217.11,-58.4 221.03,-61.34"/>
+<text text-anchor="middle" x="291" y="-109.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;accepted backward&#45;Euler step </text>
 </g>
-<g id="edge22" class="edge">
-<path fill="none" stroke="#4a6674" d="M323.48,-143.87C324.19,-118.82 325.51,-72.05 326.31,-43.41"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="328.77,-43.26 326.52,-36.19 323.87,-43.12 328.77,-43.26"/>
-<text text-anchor="middle" x="415" y="-87.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;accepted backward&#45;Euler step </text>
+<g id="node15" class="node">
+<polygon fill="#eef4f7" stroke="#31586b" points="556.5,-54 397.5,-54 397.5,0 556.5,0 556.5,-54"/>
+<text text-anchor="start" x="407.5" y="-40.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Face coefficients of the</text>
+<text text-anchor="start" x="461.5" y="-28.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">solve</text>
+<text text-anchor="start" x="435.5" y="-18" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">FaceCoefficients,</text>
+<text text-anchor="start" x="425" y="-8" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">rad_vet_facecoef.cpp</text>
 </g>
-<g id="node18" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="726,-36 528,-36 528,0 726,0 726,-36"/>
-<text text-anchor="start" x="540" y="-20.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Face coefficients of the solve</text>
-<text text-anchor="start" x="538" y="-10" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">FaceCoefficients, rad_vet_solver.cpp</text>
+<g id="edge19" class="edge">
+<path fill="none" stroke="#4a6674" d="M477,-89.63C477,-80.98 477,-70.79 477,-61.21"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="479.45,-61.04 477,-54.04 474.55,-61.04 479.45,-61.04"/>
 </g>
 <g id="edge21" class="edge">
-<path fill="none" stroke="#4a6674" d="M627,-71.7C627,-63.14 627,-52.66 627,-43.3"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="629.45,-43.1 627,-36.1 624.55,-43.1 629.45,-43.1"/>
-</g>
-<g id="edge25" class="edge">
-<path fill="none" stroke="#4a6674" d="M554,-71.97C509.54,-61.59 452.69,-48.33 407.02,-37.67"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="407.45,-35.25 400.07,-36.05 406.33,-40.03 407.45,-35.25"/>
-<text text-anchor="middle" x="521.5" y="-51.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 2 </text>
+<path fill="none" stroke="#4a6674" d="M418.66,-89.95C390.58,-79.81 356.48,-67.51 326.1,-56.54"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="326.69,-54.15 319.27,-54.08 325.03,-58.76 326.69,-54.15"/>
+<text text-anchor="middle" x="408.5" y="-69.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 2 </text>
 </g>
 </g>
 </svg>

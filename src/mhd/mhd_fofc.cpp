@@ -50,6 +50,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
   auto &size = pmy_pack->pmb->mb_size;
 
   auto &bcc0_ = bcc0;
+  auto &bcv_ = bcv;   // (MHD::TangentField: what the x2 and x3 sweeps read)
   auto &e3x1_ = e3x1;
   auto &e2x1_ = e2x1;
   auto &e1x2_ = e1x2;
@@ -218,24 +219,28 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         //     coordinate widths mb_size.dx2/dx3, which on this grid are the raw
         //     panel-angle deltas and are wrong by a factor ~r).  What is NEGLECTED is
         //     the variation of each edge length along the transverse angle -- the
-        //     analogue of the sin(theta) weighting in the spherical-polar branch -- and
-        //     the O(cos_cell) cross term of the non-orthogonal tangent pair.  Both are
-        //     corrections to a term that is itself one stage's change in B.
+        //     analogue of the sin(theta) weighting in the spherical-polar branch, a
+        //     correction to a term that is itself one stage's change in B;
+        //   * the curl gives the change of the FACE-NORMAL pair (B.n_xi, B.n_eta), which
+        //     is put into bcc's orthonormal pair as the stored field is (b2old above).
         const Real rc = x1v_fofc_(m,i);
         const Real rfl = x1f_fofc_(m,i), rfr = x1f_fofc_(m,i+1);
         const Real dtordr = beta_dt/(rc*(rfr - rfl));
-        bcctest_(m,IBY,k,j,i) += dtordr*(rfr*e3x1_(m,k,j,i+1) - rfl*e3x1_(m,k,j,i));
-        bcctest_(m,IBZ,k,j,i) -= dtordr*(rfr*e2x1_(m,k,j,i+1) - rfl*e2x1_(m,k,j,i));
+        const Real sn = scs_fofc_(m,k,j);   // (a radial face: dx2 dx3 sin)
+        Real d2 = dtordr*(rfr*e3x1_(m,k,j,i+1) - rfl*e3x1_(m,k,j,i));
+        Real d3 = -dtordr*(rfr*e2x1_(m,k,j,i+1) - rfl*e2x1_(m,k,j,i));
         if (multi_d && !drop2) {
           const Real dtod2 = beta_dt/dx2_fofc_(m,k,j,i);
-          bcctest_(m,IBX,k,j,i) -= dtod2*(e3x2_(m,k,j+1,i) - e3x2_(m,k,j,i));
-          bcctest_(m,IBZ,k,j,i) += dtod2*(e1x2_(m,k,j+1,i) - e1x2_(m,k,j,i));
+          bcctest_(m,IBX,k,j,i) -= dtod2*(e3x2_(m,k,j+1,i) - e3x2_(m,k,j,i))/sn;
+          d3 += dtod2*(e1x2_(m,k,j+1,i) - e1x2_(m,k,j,i));
         }
         if (three_d && !drop3) {
           const Real dtod3 = beta_dt/dx3_fofc_(m,k,j,i);
-          bcctest_(m,IBX,k,j,i) += dtod3*(e2x3_(m,k+1,j,i) - e2x3_(m,k,j,i));
-          bcctest_(m,IBY,k,j,i) -= dtod3*(e1x3_(m,k+1,j,i) - e1x3_(m,k,j,i));
+          bcctest_(m,IBX,k,j,i) += dtod3*(e2x3_(m,k+1,j,i) - e2x3_(m,k,j,i))/sn;
+          d2 -= dtod3*(e1x3_(m,k+1,j,i) - e1x3_(m,k,j,i));
         }
+        bcctest_(m,IBY,k,j,i) += (d2 + ccs_fofc_(m,k,j)*d3)/sn;
+        bcctest_(m,IBZ,k,j,i) += d3;
       } else {
       bcctest_(m,IBY,k,j,i) += dtodx1*(e3x1_(m,k,j,i+1) - e3x1_(m,k,j,i));
       bcctest_(m,IBZ,k,j,i) -= dtodx1*(e2x1_(m,k,j,i+1) - e2x1_(m,k,j,i));
@@ -285,6 +290,12 @@ void MHD::FOFC(Driver *pdriver, int stage) {
       auto fofcc_ = fofc;
       auto cosc_ = pmy_pack->pcoord->cos_cell;
       auto wtemp_ = wtemp;
+      // (floor_from_ekin: the real pass's phi_hat, as in Hydro::FOFC)
+      const bool fek_ = eos_.ekin_heat;
+      auto &mbs_ = pmy_pack->pmb->mb_size;
+      auto pnl_ = pmy_pack->pmb->mb_panel.d_view;
+      auto &aidx = pmy_pack->pmesh->mb_indcs;
+      const int js_ = aidx.js, ks_ = aidx.ks, nx2_ = aidx.nx2, nx3_ = aidx.nx3;
       const int ni   = (iu - il + 1);
       const int nji  = (ju - jl + 1)*ni;
       const int nkji = (ku - kl + 1)*nji;
@@ -303,14 +314,22 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         Real m2 = utest_(m,IM2,k,j,i);
         Real m3 = utest_(m,IM3,k,j,i);
         Real etot = utest_(m,IEN,k,j,i);
-        Real v1, v2, v3, eint, pnew, g1new, temp;
-        bool ceil_used, floored;
+        Real v1, v2, v3, eint, pnew, g1new, temp, de, vde;
+        bool ceil_used, floored, tset_used;
+        Real f2 = 0.0, f3 = 0.0;
+        if (fek_) {
+          GnomonicPhiHat(pnl_(m), 0.25*M_PI*CellCenterX(j - js_, nx2_,
+                         mbs_.d_view(m).x2min, mbs_.d_view(m).x2max),
+                         0.25*M_PI*CellCenterX(k - ks_, nx3_, mbs_.d_view(m).x3min,
+                         mbs_.d_view(m).x3max), f2, f3);
+        }
         GnomonicRaiseVelMHDFloors(cosc_(m,k,j), eos_, gen_, vceil_, true,
                                   gen_ ? wtemp_(m,k,j,i) : 0.0, d,
                                   bcctest_(m,IBX,k,j,i), bcctest_(m,IBY,k,j,i),
                                   bcctest_(m,IBZ,k,j,i),
                                   m1, m2, m3, etot, v1, v2, v3, eint, pnew, g1new, temp,
-                                  ceil_used, floored);
+                                  ceil_used, floored, tset_used, de, vde, false, 1.0,
+                                  f2, f3);
         if (ceil_used || floored) {
           fofcc_(m,k,j,i) = true;
           sumf++;
@@ -318,6 +337,8 @@ void MHD::FOFC(Driver *pdriver, int stage) {
       }, Kokkos::Sum<int>(nflag_));
       pmy_pack->pmesh->ecounter.nfofc += nflag_;
     }
+    dual.Retest(pmy_pack, utest_, bcctest_, fofc, wtemp, peos->eos_data,
+                il, iu, jl, ju, kl, ku);
     fofc_flags::Finish(pmy_pack, v3_, pbval_fofc, fofc_x, fofc, fofc_cnt, fofc_rep, w0,
                        peos->eos_data.dfloor, il, iu, jl, ju, kl, ku);
   }
@@ -423,16 +444,14 @@ void MHD::FOFC(Driver *pdriver, int stage) {
     auto ldx2 = [&](const int jj, const int f, MHDPrim1D &q) {
       q.d = wfull(IDN,k,jj,i);
       Real q1 = wfull(IVX,k,jj,i), q2 = wfull(IVY,k,jj,i), q3 = wfull(IVZ,k,jj,i);
-      Real b1 = bcc0_(m,IBX,k,jj,i);
-      Real b2 = bcc0_(m,IBY,k,jj,i), b3 = bcc0_(m,IBZ,k,jj,i);
       if (cs_) {
         const Real cc = gtxi_.cs(m,k,f), ss = gtxi_.sn(m,k,f);
         q3 += cc*q2;  q2 *= ss;
-        b3 = cc*b2 + ss*b3;
       }
       q.vx = q2;  q.vy = q3;  q.vz = q1;
       if (eos.is_ideal) { q.e = wfull(IEN,k,jj,i); }
-      q.by = b3;  q.bz = b1;
+      q.by = bcv_(m,IBZ,k,jj,i);
+      q.bz = bcv_(m,IBX,k,jj,i);
     };
     auto rotflx2 = [&](const int f) {
       if (cs_) {
@@ -452,8 +471,8 @@ void MHD::FOFC(Driver *pdriver, int stage) {
       }
       q.vx = q3;  q.vy = q1;  q.vz = q2;
       if (eos.is_ideal) { q.e = wfull(IEN,kk,j,i); }
-      q.by = bcc0_(m,IBX,kk,j,i);
-      q.bz = bcc0_(m,IBY,kk,j,i);
+      q.by = bcv_(m,IBX,kk,j,i);
+      q.bz = bcv_(m,IBY,kk,j,i);
     };
     auto rotflx3 = [&](const int f) {
       if (cs_) {
@@ -736,16 +755,14 @@ void MHD::FOFC(Driver *pdriver, int stage) {
     auto ldx2 = [&](const int jj, const int f, MHDPrim1D &q) {
       q.d = wfull(IDN,k,jj,i);
       Real q1 = wfull(IVX,k,jj,i), q2 = wfull(IVY,k,jj,i), q3 = wfull(IVZ,k,jj,i);
-      Real b1 = bcc0_(m,IBX,k,jj,i);
-      Real b2 = bcc0_(m,IBY,k,jj,i), b3 = bcc0_(m,IBZ,k,jj,i);
       if (cs_) {
         const Real cc = gtxi_.cs(m,k,f), ss = gtxi_.sn(m,k,f);
         q3 += cc*q2;  q2 *= ss;
-        b3 = cc*b2 + ss*b3;
       }
       q.vx = q2;  q.vy = q3;  q.vz = q1;
       if (eos.is_ideal) { q.e = wfull(IEN,k,jj,i); }
-      q.by = b3;  q.bz = b1;
+      q.by = bcv_(m,IBZ,k,jj,i);
+      q.bz = bcv_(m,IBX,k,jj,i);
     };
     auto rotflx2 = [&](const int f) {
       if (cs_) {
@@ -765,8 +782,8 @@ void MHD::FOFC(Driver *pdriver, int stage) {
       }
       q.vx = q3;  q.vy = q1;  q.vz = q2;
       if (eos.is_ideal) { q.e = wfull(IEN,kk,j,i); }
-      q.by = bcc0_(m,IBX,kk,j,i);
-      q.bz = bcc0_(m,IBY,kk,j,i);
+      q.by = bcv_(m,IBX,kk,j,i);
+      q.bz = bcv_(m,IBY,kk,j,i);
     };
     auto rotflx3 = [&](const int f) {
       if (cs_) {

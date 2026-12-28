@@ -6,6 +6,11 @@
 //! \file rad_vet_newdt.cpp
 //! \brief time step and the radiation inputs of the hydro's signal speed (with their
 //! restart record).
+//!
+//!  called from: driver/driver.cpp, outputs/restart.cpp, mesh/mesh_refinement.cpp
+//!  (NewTimeStep), mhd/mhd_newdt.cpp (NewTimeStep) and others
+//!  calls into: rad_vet_geometry.cpp (MeshBlock0Dx), rays/ray_setup_cart.cpp
+//!  (VetCellMake), rad_vet_opacity.cpp (Opacity)
 
 #include <algorithm>
 #include <cstdlib>
@@ -40,7 +45,7 @@ int RadiationVet::RssRstMode() const {return RssMode() + 16;}
 int RadiationVet::RssMode() const {
   // the Eddington tensor of cln_s, once InitArrays ran
   if (cln_s.extent(0) > 0 && cln_init) return 5;
-  return (vet_sc && VetCellOn()) ? 4 : 0;
+  return (vet_cart && VetCellOn()) ? 4 : 0;
 }
 
 int RadiationVet::RssRstNch(int mode) const {
@@ -102,7 +107,7 @@ void RadiationVet::RssPrime(bool restart) {
     // extended record; the tensor slots only into the same closure
     const int mode = rss_stage_mode, b = mode - 16, nb = RssRstNch(b);
     const bool tens = (b == 5 && RssMode() == 5) ||
-                      (b == 4 && vet_sc && VetCellOn());
+                      (b == 4 && vet_cart && VetCellOn());
     if (tens && b == 4) VetCellMake();   // (the tensor goes there)
     const int nmb = static_cast<int>(rss_stage.extent(0));
     const int nall = static_cast<int>(rss_stage.extent(1));
@@ -127,7 +132,7 @@ void RadiationVet::RssPrime(bool restart) {
     const int mode = rss_stage_mode;
     // the tensor is put back only into the same kind of closure; opac always
     int want = 1;
-    if ((mode == 4 && vet_sc && VetCellOn()) ||
+    if ((mode == 4 && vet_cart && VetCellOn()) ||
         (mode == 5 && RssMode() == 5)) {
       want = RssRstNch(mode);
       if (mode == 4) VetCellMake();   // (the tensor goes there)

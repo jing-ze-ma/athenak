@@ -6,9 +6,15 @@
 //! \file rad_vet_closure_rays.cpp
 //! \brief the closure of a cell (D, h+-, k+, C1) from the moments of the ray sweeps;
 //! the ray cut below which the closure is the diffusion limit.
+//!
+//!  called from: rad_vet_closure.cpp (HrShapes), rays/ray_source.cpp,
+//!  rays/lc_closure.cpp (HrShapes)
+//!  calls into: rad_vet_closure.cpp (PredictState), rays/ray_source.cpp (VetRaySource),
+//!  rad_vet_init.cpp (DevArgs)
 
-#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -23,7 +29,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
-#include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/ray_segment.hpp"
 #include "utils/repro_sum.hpp"
 
 namespace radvet {
@@ -34,7 +40,7 @@ namespace radvet {
 //! of the rays (RayShares); below it the closure is the diffusion limit (ThickI, error
 //! O(R^2), R = |grad S|/(chi S)).  Both follow the state in every build: a rule that
 //! counts builds or shells would make the closure depend on dt.  Never below the setup's
-//! bound cln_rcut_lo (ScHeadCut)
+//! bound cln_rcut_lo (RayHeadCut)
 
 void RadiationVet::RayCut() {
   vray_icut = 0;
@@ -70,17 +76,17 @@ void RadiationVet::RayCut() {
 //! Of all columns: R the largest (1 - t/ray_cut_thick) |grad S|/(chi S) of the shell (0
 //! for t >= ray_cut_thick: the thick cell keeps the thick flux), t the smallest optical
 //! depth of a cell.  E: R of the shell or what reaches it from the others, R e^-tau; the
-//! open top counts as R = 1 (uniform gas too shines out there).
+//! open top, and an open bottom, count as R = 1 (uniform gas too shines out there).
 //! s = q^2, q = (1 - (r/E)^2)/(1 - r^2) in [0, 1], r^2 = ray_cut_r^2/2: no kink where a
 //! shell begins to take rays, the part left out (1 - s) E^2 <= ray_cut_r^2 everywhere,
 //! the rays alone for E >= 1.  Maxima over cells: the same in every layout
-//! ray_cut_err = e > 0: one cell does not hold the whole star's cut down (t9: 305 cells of
-//! evacuated plumes among 5e6, 1e4 optical depths deep).  The limit's error in K/J is .2
-//! R^2 at most, R^2 of the slope of S (dense rays through single cells of an evolved t9,
-//! R .002 to .5; ray_trk's own error there is 4e-4 and more), its curvature and the gas'
-//! motion (cell below).  R of the shell is the area mean <R^4>^(1/4), R^2 <= 10/3 (K/J
-//! from 1/3 to 1), t = - ln <e^-t>, the light that passes the shell.  The part left out
-//! is .2 R^2 (1 - s) < .4 r^2: r^2 = e/.4 keeps the shell's rms error below e
+//! ray_cut_err = e > 0: one cell does not hold the whole star's cut down (some
+//! hundred cells of evacuated plumes among millions, deep in opaque gas).  The limit's
+//! error in K/J is .2 R^2 at most, R^2 of the slope of S (R .002 to .5 in single cells of
+//! an evolved star; ray_lc's own error there is 4e-4 and more), its curvature and the
+//! gas' motion (cell below).  R of the shell is the area mean <R^4>^(1/4), R^2 <= 10/3
+//! (K/J from 1/3 to 1), t = - ln <e^-t>, the light that passes the shell.  The part left
+//! out is .2 R^2 (1 - s) < .4 r^2: r^2 = e/.4 keeps the shell's rms error below e
 
 int RadiationVet::RayShares() {
   Mesh *pm = pmy_pack->pmesh;
@@ -207,11 +213,15 @@ int RadiationVet::RayShares() {
                   MPI_COMM_WORLD);
 #endif
   }
-  // the top is open (no ray cut with a reflecting one): a step of S there, R >= 1
+  // the top is open, or a wall the light of before the step may come back from (S does not
+  // tell): a step of S there, R >= 1
   // (ray_cut_err: the largest error, K/J 1 for 1/3, as the cells' bound above; with R = 1
   // every thin shell below the top kept a part 1 - s ~ 1e-9 ... 1e-5 of the limit)
   const Real rtop = (cln_rcut_err > 0.0) ? std::sqrt(10.0/3.0) : 1.0;
   a[2*nx1 - 2] = std::max(a[2*nx1 - 2], rtop);
+  // an open bottom (a bath, or nothing, comes in) is such a step too: the limit's half
+  // range takes the middle of the end cell for the wall and loses its half depth
+  if (VetBcEmit()) {a[0] = std::max(a[0], rtop);}
   // (between two shells' centres half of each depth; a holds - t)
   auto hop = [&](const int l) {return std::exp(0.5*(a[2*l + 1] + a[2*l + 3]));};
   for (int l = nx1 - 2; l >= 0; --l) {a[2*l] = std::max(a[2*l], a[2*l + 2]*hop(l));}
@@ -235,14 +245,14 @@ int RadiationVet::RayShares() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScHeadCut
-//! \brief before the rays' band and tables are sized (ScInit): with a geometric head
+//! \fn void RadiationVet::RayHeadCut
+//! \brief before the rays' band and tables are sized (RaySetup): with a geometric head
 //! (mesh/x1_head_*) the cut's lower bound cln_rcut_lo = its cells + ray_cut_pad, if every
 //! shell below it takes no rays (RayShares) in the current state and a restart file's cut
 //! is not below it; else 0 (every shell sized) and a warning.  A restart takes its file's
 //! bound
 
-void RadiationVet::ScHeadCut() {
+void RadiationVet::RayHeadCut() {
   Mesh *pm = pmy_pack->pmesh;
   cln_rcut_lo = 0;
   const int nh = pm->X1HeadCells();

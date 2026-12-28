@@ -12,10 +12,10 @@
 //! rhs)/(g dt).  Without a valid K1 (first step, restart without the slope, failed stage)
 //! the step is backward Euler and stores K1 = (Y - rhs)/dt.
 //!
-//!  called from: rad_vet_gas.cpp, rays/sc_directions.cpp, rays/sc_source.cpp,
-//!    driver/driver.cpp
-//!  calls into: rad_vet_advect.cpp, rad_vet_fct.cpp, rad_vet_gas.cpp, rad_vet_ledger.cpp,
-//!    rad_vet_opacity.cpp
+//!  called from: driver/driver.cpp, rad_vet_closure.cpp (StageScratch),
+//!  rad_vet_advect.cpp (Time2Active), rad_vet_gas.cpp (Time2GasTime) and others
+//!  calls into: rad_vet_fct.cpp, rad_vet_tasks.cpp, rad_vet_ledger.cpp,
+//!  rad_vet_opacity.cpp (EmagBuild) and others
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +30,7 @@
 #include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
+#include "diffusion/resistivity.hpp"
 #include "driver/driver.hpp"
 #include "eos/eos.hpp"
 #include "hydro/hydro.hpp"
@@ -137,7 +138,7 @@ bool RadiationVet::Time2Stage(Driver *pdrive, const int stage) {
 //! (the first iterate).  Where they do not fit: their own allocations
 
 void RadiationVet::StageScratch(const bool hs) {
-  const bool ok = cln_extrap && cln_init && !cln_insteady &&
+  const bool ok = cln_init && !cln_insteady &&
                   (hs ? (cln_have_c && cln_tm <= pmy_pack->pmesh->time) : !cln_have_c);
   const HistArr5D &b = hs ? cln_mo : cln_mc;
   const size_t room = ok ? b.span()*sizeof(HistReal)/sizeof(Real) : 0;
@@ -184,7 +185,9 @@ void RadiationVet::StageScratch(const bool hs) {
 //! the primitives only (u0 restored: no energy created).
 //! <mhd>: the solve takes B^n + g (B* - B^n) through |B|^2/2 (emag0); d of B is 0, so
 //! the gas and the flux state have B* and the stage-2 CT takes its EMFs from the flux
-//! state (Heun weights).  b0 is not touched.
+//! state (Heun weights).  b0 is not touched.  With the diffusion in super-steps the flux
+//! state, at t^{n+1}, has twice the heat they hold back (Resistivity::StepHeat): the
+//! Heun mean of the two states' then is the opening half's.
 
 void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   if (!coupling || !fl_on || (which > 1 && t2_gt != which - 1)) return;
@@ -201,13 +204,23 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   if (t2hs.extent_int(0) != nmb || t2hs.extent_int(1) != nv) {
     t2hs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, nv, n3, n2, n1);
   }
-  if (which == 1) StageScratch(true);
+  if (which == 1) {
+    StageScratch(true);
+    cln_stwok = false;
+    StageWorkStart();
+  }
+  // (stage 1's own compression, over dt as K2: in the flux state only, never booked)
+  const bool stw = cln_stwok;
+  auto stq = cln_stw;
   auto hs_ = t2hs;
   auto phc = fl.phicc0;
   auto em_ = emag0;
   auto ccl = pmy_pack->pcoord->cos_cell;
   const bool etg = fl.use_etotgrav, csk = cs_geom, mh = fl.mhd;
   const Real g = kT2G;
+  const bool sts = mh && fl.pm->presist != nullptr && fl.pm->presist->use_rkg_sts;
+  auto ht = sts ? fl.pm->presist->rkg_heat : DvceArray4D<Real>();
+  auto ow = sts ? fl.pm->presist->rkg_owed : DvceArray4D<Real>();
   if (which == 1 && mh) {
     EmagBuild(g);   // the solve's field: S's
     emag_hold = true;
@@ -229,7 +242,7 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
       const Real es = u1_(m,IEN,k,j,i) + g*(hs_(m,IEN,k,j,i) - u1_(m,IEN,k,j,i)) -
                       CsKeMom(s[0], s[1], s[2], cc)/dd -
                       (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
-      xs = (1.0/g - 1.0)*(eg - es);
+      xs = (1.0/g - 1.0)*(eg - es) + (stw ? stq(m,k,j,i)/g : 0.0);
     }
     if (which == 3) {
       const Real c = csk ? ccl(m,k,j) : 0.0, r = u0_(m,IDN,k,j,i);
@@ -241,6 +254,7 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
       xs = hs_(m,IEN,k,j,i);
       hs_(m,IEN,k,j,i) = k1 - k0 + ((eb > 0.0) ? ((xs < 0.0) ? xs*eb/(eb - xs) : xs) :
                                     0.0);
+      if (sts) hs_(m,IEN,k,j,i) += 2.0*(1.0 - 2.0*g)*(ht(m,k,j,i) - ow(m,k,j,i));
     }
     for (int n = 0; n < nv; ++n) {
       const Real un = u1_(m,n,k,j,i), us = hs_(m,n,k,j,i), u = u0_(m,n,k,j,i);

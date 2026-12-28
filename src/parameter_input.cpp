@@ -207,8 +207,9 @@ InputBlock* ParameterInput::GetPtrToBlock(std::string name) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void VetAlias(std::string &block, std::string &name, std::string &value)
-//! \brief the names of the radiation module before its m1 -> vet rename, read as the new
-//! names: <rad_m1>, <outputN>/variable = m1 | m1_* (production decks still name them)
+//! \brief older names of the radiation module, read as the new ones: <rad_m1>,
+//! <outputN>/variable = m1 | m1_* (production decks still name them), and
+//! <rad_vet>/ray_trk*, dbg_trk_* (older decks and restart files), now ray_lc*, dbg_lc_*
 
 static void VetAlias(std::string &block, std::string &name, std::string &value) {
   auto swap = [](std::string &s, const std::string &a, const std::string &b) {
@@ -218,6 +219,34 @@ static void VetAlias(std::string &block, std::string &name, std::string &value) 
   if (block.compare(0, 6, "output") == 0 && name == "variable") {
     if (value == "m1") value = "vet";
     swap(value, "m1_", "vet_");
+  }
+  if (block == "rad_vet") {
+    swap(name, "ray_trk", "ray_lc");
+    swap(name, "dbg_trk_", "dbg_lc_");
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void VetNamedTwice(const std::string &name, const bool old)
+//! \brief an input or restart file that names a <rad_vet> key by its older and by its new
+//! name: stop; by the older one alone: a note, once
+
+static void VetNamedTwice(const std::string &name, const bool old,
+                          std::map<std::string, bool> &seen) {   // NOLINT
+  if (old && global_variable::my_rank == 0 &&
+      std::none_of(seen.begin(), seen.end(),
+                   [](const std::pair<const std::string, bool> &s) {return s.second;})) {
+    std::cout << "### NOTE: <rad_vet>/ray_trk*, dbg_trk_* are read as ray_lc*, dbg_lc_*"
+              << std::endl;
+  }
+  auto it = seen.find(name);
+  if (it == seen.end()) {
+    seen[name] = old;
+  } else if (it->second != old) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<rad_vet>/" << name << " and its older name both named"
+              << std::endl;
+    std::exit(EXIT_FAILURE);
   }
 }
 
@@ -234,6 +263,7 @@ void ParameterInput::LoadFromStream(std::istream &is) {
   std::size_t first_char, last_char;
   InputBlock *pib{};
   int line_num{-1}, blocks_found{0};
+  std::map<std::string, bool> vet_seen;   // (VetNamedTwice)
 
   while (is.good()) {
     std::getline(is, line);
@@ -283,7 +313,11 @@ void ParameterInput::LoadFromStream(std::istream &is) {
     }
     // parse line and add name/value/comment strings (if found) to current block name
     ParseLine(line, param_name, param_value, param_comment);
+    const std::string as_named = param_name;
     VetAlias(block_name, param_name, param_value);
+    if (block_name == "rad_vet") {
+      VetNamedTwice(param_name, param_name != as_named, vet_seen);
+    }
     AddParameter(pib, param_name, param_value, param_comment);
     pib->GetPtrToLine(param_name)->origin = kOriginFile;  // MarkAllAsRestart re-tags
   }

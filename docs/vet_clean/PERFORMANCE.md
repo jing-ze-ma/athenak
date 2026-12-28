@@ -2,9 +2,12 @@
 
 ## **57 days of a blue supergiant in 6.0 hours on one node of 4 H200**
 
-16.8 million cells, 29,657 cycles, 4 MPI ranks on 4 NVIDIA H200 GPUs.
+16.8 million cells, 29,657 cycles, 4 MPI ranks on 4 NVIDIA H200 GPUs. An earlier version of the code, with another
+ray method.
 
 ## 1. Wall times of the star runs, one node of 4 H200
+
+*These runs used an earlier version of the code with another ray method; the solver is the same.*
 
 | star | mass and type | resolution | model time | **wall time** | status | seconds per cycle, early / late |
 |---|---|---|---|---|---|---|
@@ -20,13 +23,15 @@
 - Early / late: the mean of the first / last 1000 cycles (M20 BSG: cycles 50-1050 and
   28650-29650; a run of two segments: the first of the first, the last of the last segment).
 - The runs used builds older than the version described here, with another ray method (not the lines of
-  [TRACKS.md](TRACKS.md)) and on other grids (no layers or attached cells): do not read these times as those of
+  [LC.md](LC.md)) and on other grids (no layers or attached cells): do not read these times as those of
   the present production decks. The newer solver kernels alone save 9.8 % of the time per step (one
   GH200, one MeshBlock of t9l62, the same results bit for bit).
 - The runs used development builds made before the release; M35 MMS, M35 ZAMS and M56 LBV (radiative IC) changed
   the build once, at a restart. The cost profiles of section 3 used the release.
 
 ## 2. Speed-up over Athena++ on CPUs
+
+*Measured with an earlier ray method (section 1).*
 
 | star | mass and type | model time | Athena++ on CPUs | reference of the Athena++ run | AthenaK-VET, one node of 4 H200 | **speed-up in wall time** | **speed-up in node-hours** |
 |---|---|---|---|---|---|---|---|
@@ -62,10 +67,12 @@ This is not like for like:
 
 ## 3. Where the time goes
 
+*Measured with an earlier ray method (section 1).*
+
 ![Module cost of four star runs](performance/cost_pie.png)
 
 *Share of the wall time per cycle of four star runs on one node of 4 H200, by module: hydro (hydro,
-gravity, EOS, history), rays (ray sweep, ring, closure from the rays), rad-vet (the implicit
+gravity, EOS, history), rays (the earlier ray method and its closure), rad-vet (the implicit
 radiation and gas-radiation solve with its halo exchange) and others. Outer arcs: calculation (solid),
 communication (hatched), GPU idle without MPI and unattributed (white). Vector form:
 [cost_pie.svg](performance/cost_pie.svg).*
@@ -133,19 +140,22 @@ How the parts were assigned (M20 BSG, M35 MMS, M35 ZAMS: the NVIDIA profiler, re
 
 ## 4. Memory per GPU, time per step and file size
 
-The whole t9l62 star on 4 H200 (8 MeshBlocks), 12 steps of a fresh start without `face_in`. The peak
+Memory and time a step with the present lines: [STARS.md](STARS.md), section 6.
+
+*Measured with an earlier ray method (section 1).*
+
+The whole t9l62 star on 4 H200 (8 MeshBlocks), 12 steps of a fresh start. The peak
 is in MiB (98467 MiB = 96.2 GiB):
 
-| build | `rays_td_old`, `dt_retry_host` | s per step | peak per GPU [MiB] |
+| build | old light, checkpoint of a retried step | s per step | peak per GPU [MiB] |
 |---|---|---|---|
-| double, before the recent speed and memory work | host, true | 2.66 | 107873 |
-| double | host, true | 2.26 (-15 %) | 104381 |
-| `Athena_VET_RAY_FLOAT=ON` | host, true | 2.27 | 85007 |
-| `Athena_VET_RAY_FLOAT=ON` (the launch setting) | device, false | 2.23 (-16 %) | 98467 |
+| double, before speed and memory work | host, host | 2.66 | 107873 |
+| double | host, host | 2.26 (-15 %) | 104381 |
+| `Athena_VET_RAY_FLOAT=ON` | host, host | 2.27 | 85007 |
+| `Athena_VET_RAY_FLOAT=ON` | GPU, GPU | 2.23 (-16 %) | 98467 |
 
 One run each; differences of 2 % are near the noise. One MeshBlock of the star on one GH200, with
-`rays_td_old = host` and `time/dt_retry_host = true`,
-after the same number of steps and at the same time per step:
+both in the host's memory, after the same number of steps and at the same time per step:
 
 | build | GPU memory [MiB] |
 |---|---|
@@ -158,6 +168,8 @@ precision: [SCHEME.md](SCHEME.md), section 6.
 
 ## 5. Layered mesh, 4 A100
 
+*Measured with an earlier ray method (section 1).*
+
 A layered spherical-polar wedge (`<mesh>/layer_f`; KEYS.md) on the M20 BSG radial
 grid, the inner and outer x1 layers at half the lateral resolution (0.625 x the cells of the
 uniform mesh; 64 x 64 lateral MeshBlocks), against the uniform mesh with 4 MeshBlocks, one per GPU:
@@ -168,8 +180,8 @@ Measured on A100 only. The layer exchanges go through MPI: their same-node IPC p
 deadlock with many x1 levels is fixed.
 
 GPU memory: the layered deck's peak is ~23.5 GB per GPU on 4 x A100 (was ~34 GB). It fits on
-2 x A100-40 with `rad_vet/vet_gd_halo_ipc = false` and `time/dt_retry_host = true` (~1.4 GB headroom,
-bitwise to 4 GPUs; the two keys cost ~2.8 % at 4 GPUs).
+2 x A100-40 with `time/dt_retry_host = true` and without direct copies between the GPUs' memories (~1.4 GB
+headroom, bitwise to 4 GPUs; the two cost ~2.8 % at 4 GPUs).
 
 CPU vs GPU: the M20 BSG at 256 x 128 x 128 on one A100 runs as fast as 8.3 CPU nodes
 (Intel Xeon 8360Y, ~600 cores), with 95 % parallel efficiency from one to two CPU nodes. The CPU and

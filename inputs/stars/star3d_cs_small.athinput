@@ -179,6 +179,9 @@ star_seed_rng = 1234
 star_seed_lmin = 16
 star_seed_lmax = 32
 mlt_relax_time = 1.5e4
+# growth (the default) leaves out the opacity's rise with T: it does not hold for a red
+# supergiant, whose photosphere grows several times faster than it says
+mlt_ramp_shape = cosine
 # the values the start-up decides (a restart with -i takes them from the deck)
 star_sponge_form      = lawson
 

@@ -53,7 +53,8 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
       ++nfm1;
       om = 1.0e-6;
     }
-    hfm(i) = (fm > 0.0) ? fr*fm/om : 0.0;
+    // (fm < 0: motions beyond the zone's edge carry heat inward)
+    hfm(i) = (fm != 0.0) ? fr*fm/om : 0.0;
     star_fmf_[i] = (fm > 0.0) ? fm : 0.0;
     if (fm > fmax) {
       fmax = fm;
@@ -81,9 +82,9 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
       int n; Real w;
       StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
       const Real fm = (1.0 - w)*hM[n] + w*hM[n+1];
-      Real s = (tp > 0.0) ? fm/tp : ((fm > 0.0) ? 1.0 : 0.0);
-      s = (s < 0.0) ? 0.0 : ((s > 1.0) ? 1.0 : s);
-      star_tap_[i] = (hfm(i) > 0.0) ? s : 0.0;
+      Real s = (tp > 0.0) ? fm/tp : ((fm > 0.0) ? 1.0 : ((fm < 0.0) ? -1.0 : 0.0));
+      s = (s < -1.0) ? -1.0 : ((s > 1.0) ? 1.0 : s);
+      star_tap_[i] = (hfm(i) != 0.0) ? s : 0.0;   // (its sign: the column's flux)
     }
   }
   // the RADIATION takes the deposit (<rad_vet>/esrc, added to the implicit solve's old
@@ -150,7 +151,7 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
   Kokkos::realloc(star_fsub_, nfc);
   Kokkos::deep_copy(star_fsub_, star_fm_);
   if (star_mtc_) Kokkos::realloc(star_tgp_, nfc);
-  Kokkos::realloc(star_shs_, nfc, 7);
+  Kokkos::realloc(star_shs_, nfc, 6);
   Kokkos::realloc(star_lcp_, nfc);
   star_ad_tl_ = pm->time;
   star_ad_cyc_ = -1;
@@ -237,13 +238,13 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
 //----------------------------------------------------------------------------------------
 //! \fn void StarAdaptiveUpdate()
 //! \brief the adaptive shell-mean deficit closure (star_ad_) over the step just done: the
-//! target from its comoving luminosity (RadiationVet::StepLum, what its solves moved, less
-//! the light the gas carried: f0x1 alone is the lab-frame flux of the last solve, whose
-//! face velocity is not one of t^{n+1}, FaceSlip) and from L_conv,res of the shell sums
-//! (deterministic: one thread per radial index, serial over the columns; MPI sum), the
-//! mean of the step's two ends; then the relaxation F_sub += (1 - exp(-(t - t_last)/tau))
-//! (target - F_sub), clip >= 0.  No step behind it (a fresh start, a restart file without
-//! its L_rad): F_sub and its clock wait for one
+//! target from its comoving luminosity (RadiationVet::StepLum, what its solves moved,
+//! less the light the gas carried: f0x1 alone is the lab-frame flux of the last solve,
+//! whose face velocity is not one of t^{n+1}, FaceSlip) and from L_conv,res of the shell
+//! sums (deterministic: one thread per radial index, serial over the columns; MPI sum),
+//! the mean of the step's two ends; then the relaxation F_sub += (1 - exp(-(t -
+//! t_last)/tau)) (target - F_sub), clip >= 0.  No step behind it (a fresh start, a
+//! restart file without its L_rad): F_sub and its clock wait for one
 void StarAdaptiveUpdate(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
@@ -268,7 +269,7 @@ void StarAdaptiveUpdate(Mesh *pm) {
   const bool dead = pm->layout_invariant;
   if (!dead) {
   par_for("star_ad_shell", DevExeSpace(), is, ieb+1, KOKKOS_LAMBDA(const int i) {
-    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0, s5 = 0.0, s6 = 0.0;
+    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0, s5 = 0.0;
     for (int m=0; m<nmb; ++m) {
       for (int k=ks; k<=ke; ++k) {
         for (int j=js; j<=je; ++j) {
@@ -276,20 +277,20 @@ void StarAdaptiveUpdate(Mesh *pm) {
           if (i <= ieb) {
             const Real vol = volume(m,k,j,i);
             const Real d = w0(m,IDN,k,j,i), e = w0(m,IEN,k,j,i);
-            const Real h = e + eos.Pressure(d, e);
             const Real v = w0(m,IVX,k,j,i), er = ur(m,radvet::VET_E,k,j,i);
+            const Real h = e + eos.Pressure(d, e) + (4.0/3.0)*er +
+                           0.5*d*(v*v + SQR(w0(m,IVY,k,j,i)) + SQR(w0(m,IVZ,k,j,i)));
             s1 += vol;
-            s2 += vol*v;
-            s3 += vol*h;
-            s4 += vol*er;
+            s2 += vol*d;
+            s3 += vol*d*v;
+            s4 += vol*h;
             s5 += vol*v*h;
-            s6 += vol*v*er;
           }
         }
       }
     }
     sh(i,0) = s0; sh(i,1) = s1; sh(i,2) = s2; sh(i,3) = s3;
-    sh(i,4) = s4; sh(i,5) = s5; sh(i,6) = s6;
+    sh(i,4) = s4; sh(i,5) = s5;
   });
   }
   auto hsh = Kokkos::create_mirror_view(HostMemSpace(), sh);
@@ -298,7 +299,7 @@ void StarAdaptiveUpdate(Mesh *pm) {
   if (pm->layout_invariant) {
     // the same per-cell terms, summed order-independently over all ranks
     std::vector<Real> rs;
-    repro::ShellSums("star_ad_shell_r", 7, nfc, nmb, ks, ke, js, je, is, ie + 1,
+    repro::ShellSums("star_ad_shell_r", 6, nfc, nmb, ks, ke, js, je, is, ie + 1,
                      KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
                                    const int g) {
       const int i = g - nx1b*x1r(m);
@@ -308,27 +309,25 @@ void StarAdaptiveUpdate(Mesh *pm) {
       const Real vol = volume(m,k,j,i);
       if (q == 1) {return vol;}
       const Real d = w0(m,IDN,k,j,i), e = w0(m,IEN,k,j,i);
-      const Real h = e + eos.Pressure(d, e);
-      const Real v = w0(m,IVX,k,j,i), er = ur(m,radvet::VET_E,k,j,i);
-      if (q == 2) {return vol*v;}
-      if (q == 3) {return vol*h;}
-      if (q == 4) {return vol*er;}
-      if (q == 5) {return vol*v*h;}
-      return vol*v*er;
+      const Real v = w0(m,IVX,k,j,i);
+      if (q == 2) {return vol*d;}
+      if (q == 3) {return vol*d*v;}
+      const Real h = e + eos.Pressure(d, e) + (4.0/3.0)*ur(m,radvet::VET_E,k,j,i) +
+                     0.5*d*(v*v + SQR(w0(m,IVY,k,j,i)) + SQR(w0(m,IVZ,k,j,i)));
+      return (q == 4) ? vol*h : vol*v*h;
     }, rs);
     for (int i=is; i<=ie+1; ++i) {
-      for (int q=0; q<7; ++q) {hsh(i,q) = rs[static_cast<size_t>(q)*nfc + i];}
+      for (int q=0; q<6; ++q) {hsh(i,q) = rs[static_cast<size_t>(q)*nfc + i];}
     }
   } else {
-    stardrive::DetSum(&hsh(is,0), 7*(ie + 2 - is));   // rank-ordered (restart-exact)
+    stardrive::DetSum(&hsh(is,0), 6*(ie + 2 - is));   // rank-ordered (restart-exact)
   }
   // luminosities of the wedge (the units of the history's L_in = F_in A(r_in))
   std::vector<Real> lc(nfc, 0.0), tgt(nfc, 0.0);
   for (int i=is; i<=ie; ++i) {
-    const Real sv = hsh(i,1);
-    const Real vm = hsh(i,2)/sv;
-    const Real fc = (hsh(i,5)/sv - vm*hsh(i,3)/sv)
-                    + (4.0/3.0)*(hsh(i,6)/sv - vm*hsh(i,4)/sv);
+    // (rising gas is lighter than sinking gas: the shell's volume mean of v is > 0 with
+    // no mass moved, so the mean motion is that of the mass)
+    const Real fc = (hsh(i,5) - hsh(i,3)/hsh(i,2)*hsh(i,4))/hsh(i,1);
     lc[i] = fc*0.5*(hsh(i,0) + hsh(i+1,0));
   }
   if (pvet->StepLumOk()) {
@@ -343,7 +342,9 @@ void StarAdaptiveUpdate(Mesh *pm) {
     const Real lcf = (i > is && i <= ie) ? 0.5*(lc[i-1] + lc[i]) : 0.0;
     if (step) {
       const Real def = lin - star_lrd_[i] - 0.5*(hc(i) + lcf);
-      tgt[i] = star_tap_[i]*((def > 0.0) ? def : 0.0)/hsh(i,0);
+      // (a deficit of the other sign than the column's flux is not the closure's)
+      tgt[i] = ((star_tap_[i] < 0.0) ? -star_tap_[i]*((def < 0.0) ? def : 0.0) :
+                star_tap_[i]*((def > 0.0) ? def : 0.0))/hsh(i,0);
     } else {
       tgt[i] = hf(i);
     }
@@ -361,7 +362,7 @@ void StarAdaptiveUpdate(Mesh *pm) {
   star_lsub_ = 0.0;
   for (int i=0; i<nfc; ++i) {
     Real f = hf(i) + a*(tgt[i] - hf(i));
-    hf(i) = (f > 0.0) ? f : 0.0;
+    hf(i) = (star_tap_[i] < 0.0) ? ((f < 0.0) ? f : 0.0) : ((f > 0.0) ? f : 0.0);
     star_lsub_ = std::max(star_lsub_, hf(i)*star_r2o_[i]);
   }
   Kokkos::deep_copy(star_fsub_, hf);
@@ -473,10 +474,9 @@ static const StarMltScales &StarMltAutoScales(ParameterInput *pin, Mesh *pm,
   sc.vm = std::cbrt(al*nad*fc/(4.0*d));
   sc.tc = al*hp/sc.vm;
   sc.ok = std::isfinite(sc.tc) && sc.tc > 0.0;
-  const Real sd = pin->DoesParameterExist("problem","star_seed") ?
-                  fabs(pin->GetReal("problem","star_seed")) : 0.0;
-  const bool srad = pin->DoesParameterExist("problem","star_seed_rad") &&
-                    pin->GetBoolean("problem","star_seed_rad");
+  const StarSeed &sdk = StarSeedKeys(pin, pm, col);
+  const Real sd = fabs(sdk.amp);
+  const bool srad = sdk.rad;
   const Real fg = srad ? 1.0 : d*t*cvg/rtcv;
   const Real sgi = (c2.sg[i] > 0.0) ? c2.sg[i] : c2.smax;
   sc.vs = g*(cht/chr)*sd*fg/sgi;
@@ -500,11 +500,18 @@ static const StarMltScales &StarMltAutoScales(ParameterInput *pin, Mesh *pm,
 //! \brief problem/mlt_ramp_start, mlt_ramp_time.
 //! Both keys default to auto.  A number is used as given, mlt_ramp_start = -1 = no ramp.
 //! auto on a FRESH start (mlt_flux_frozen only, else no ramp): start = 0, time = the
-//! convective saturation time t_sat = mlt_ramp_nefold/(mlt_ramp_sigma_frac sigma_max)
-//! (defaults 10.5 = ln(v_MLT/v_seed) and 0.61 = sigma_eff/sigma_max of a red
-//! supergiant), sigma_max from the IC column (StarN2Compute); the mass-weighted median
-//! 1/sigma (StarN2Median) is printed.  Computed once and kept in the restart file
-//! (kStarRmpTag).  A restart with auto and no stored numbers: no ramp.
+//! convective saturation time t_sat.  problem/mlt_ramp_shape:
+//!   growth (default): t_sat = when convection that grows from the seed carries the
+//!   column's F_MLT, by the column's linear equations (StarOnset); the gas's flux then
+//!   grows as exp(g t), and the frozen flux is what it leaves:
+//!   w = 1 - exp(g (t - t_sat)).  Nothing grows (no seed, no unstable wave): FATAL, the
+//!   flux would never be handed over;
+//!   cosine: w = 0.5 (1 + cos(pi t/t_sat)), t_sat = mlt_ramp_nefold/(mlt_ramp_sigma_frac
+//!   sigma_max) (defaults ln(v_MLT/v_seed) or 10.5, and 0.61 = sigma_eff/sigma_max of a
+//!   red supergiant), sigma_max from the IC column (StarN2Compute).
+//! The mass-weighted median 1/sigma (StarN2Median) is printed.  Computed once and kept in
+//! the restart file (kStarRmpTag, kStarRgrTag); a named start or time takes the cosine.
+//! A restart with auto and no stored numbers: no ramp.
 
 void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
                   std::vector<char> &pgen_rststate, StarColumn &col) {
@@ -524,6 +531,8 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
   }
   Real rls = 0.0;
   const bool hrl = restart && StarStripTrailer(pgen_rststate, kStarRlxTag, 1, &rls);
+  if (restart) StarStripTrailer(pgen_rststate, kStarRgrTag, 1, &star_mrg_);
+  if (!(sa && ta)) star_mrg_ = 0.0;
   const bool on = !(!sa && star_mrs_ < 0.0);   // an explicit negative start: no ramp
   if ((sa || ta) && on) {
     std::string how;
@@ -542,7 +551,21 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
       how = "mlt_flux_frozen = false: NO ramp";
     } else {
       StarN2Compute(pmbp, eos, ar);
-      if (star_n2_.smax > 0.0) {
+      const std::string shp = pin->GetOrAddString("problem","mlt_ramp_shape","growth");
+      if (shp != "growth" && shp != "cosine") {
+        StarFatal("problem/mlt_ramp_shape must be growth or cosine", __FILE__, __LINE__);
+      }
+      if (star_n2_.smax > 0.0 && shp == "growth" && sa && ta) {
+        star_mrs_ = 0.0;
+        if (!StarOnset(pin, pm, col, star_mrt_, star_mrg_)) {
+          StarFatal("mlt_ramp_time = auto: no convection grows from the seed in this "
+                    "column (star_seed, star_seed_band); name mlt_ramp_time or "
+                    "mlt_ramp_start = -1 (the flux stays)", __FILE__, __LINE__);
+        }
+        StarN2Median(pmbp, eos, ar);
+        star_mr_store_ = true;
+        how = "the growth of the seed in the IC column";
+      } else if (star_n2_.smax > 0.0) {
         // mlt_ramp_nefold: auto (default) = ln(v_MLT/v_seed) at the max F_MLT/F row
         // (StarMltAutoScales; 10.5 where it cannot be formed), or a number
         const std::string nes = pin->GetOrAddString("problem","mlt_ramp_nefold","auto");

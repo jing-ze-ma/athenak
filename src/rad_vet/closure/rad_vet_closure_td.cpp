@@ -6,6 +6,11 @@
 //! \file rad_vet_closure_td.cpp
 //! \brief the time-dependent ray state: I^n made at the first sweep, kept at an accepted
 //! step, the SDIRK2 stage vector, its restart channels (HrTd*).
+//!
+//!  called from: rad_vet_closure.cpp, rad_vet_closure_trace.cpp, rad_vet_passes.cpp,
+//!  driver/dt_retry.cpp (JudgeEndGas) and others
+//!  calls into: rays/lc_lag.cpp, rad_vet_closure.cpp, rays/ray_source.cpp,
+//!  rad_vet_closure_trace.cpp (RayBuild) and others
 
 #include <math.h>
 
@@ -39,10 +44,10 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdStart
 //! \brief before a ray build: the backward-Euler step weights. The old light (vgd_tds) is
-//! made once, by TrkTdInit
+//! made once, by LcTdInit
 
 void RadiationVet::HrTdStart() {
-  // the old light is made at the first build, once the ray cut is known (ScBuild)
+  // the old light is made at the first build, once the ray cut is known (RayCompute)
   if (!vgd_tds.is_allocated()) {
     vgd_tdf = vgd_tdrh.extent_int(0) == 0;
   }
@@ -55,13 +60,13 @@ void RadiationVet::HrTdStart() {
 //! \fn void RadiationVet::HrTdRedo
 //! \brief a redo of a restart's first step (dt_retry, stage fallback): the checkpoints
 //! precede its load, so I^{n-1}'s flags (vgd_tdook, vgd_tdot; vgd_tdo is
-//! kept) are the file's again (TrkTdInit): else the redo ran without the one build's BDF2
+//! kept) are the file's again (LcTdInit): else the redo ran without the one build's BDF2
 //! history (cs moving gas, a retried first step: restart 3e5). Without light in the file:
-//! the discarded try's I^0 goes, so that the redo's first build makes it again and takes the
-//! same closure (kept, the build would read I^0's moments instead)
+//! the discarded try's I^0 goes, so that the redo's first build makes it again and takes
+//! the same closure (kept, the build would read I^0's moments instead)
 
 void RadiationVet::HrTdRedo() {
-  if (trk_old != 0 && cln_poisonon) {TrkTdPoison();}
+  if (lc_old != 0 && cln_poisonon) {LcTdPoison();}
   if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
     vgd_tds = RayArr5D();
     vgd_tdp = RayArr5D();
@@ -78,6 +83,7 @@ void RadiationVet::HrTdRedo() {
 //! the rays' backward-Euler (or SDIRK2 stage-2) step from I^n; vgd_tds is then I^{n+1}
 
 void RadiationVet::HrTdAccept() {
+  if (cln_loc) return;   // (no rays)
   if (cln_redo_n == -2) {cln_redo_n = -1; return;}   // ClosureRedo made this step's sweep
   Mesh *pm = pmy_pack->pmesh;
   // hrflux_rays_td_sdirk2: stage 2 from this step's stage-1 vector, else backward Euler;
@@ -110,9 +116,9 @@ void RadiationVet::HrTdAccept() {
     cln_havec = false;
   } else if (sd) {
     vgd_tdnm = true;   // the next stage closure rewrites cln_s (ClosureExtrap)
-    trk_s2 = tv && vgd_tds2;
+    lc_s2 = tv && vgd_tds2;
     RayBuild();
-    trk_s2 = false;
+    lc_s2 = false;
     vgd_tdnm = false;
     if (tv) {vgd_tdp = RayArr5D();}
     cln_havec = false;
@@ -121,7 +127,7 @@ void RadiationVet::HrTdAccept() {
     CellsWithoutRays();
   }
   if (cln_raybad) RadVetFatal("the rays of an accepted step are not finite");
-  TrkThin();
+  LcThin();
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
@@ -131,13 +137,13 @@ void RadiationVet::HrTdAccept() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::JudgeEndGas
-//! \brief before a step is accepted (DtRetry::Failed): gas that ends it at |v|/c >= 1/2 fails
-//! it, as gas that starts a solve there fails the solve (ScPost).  The rays' O(v/c) source
-//! would end the run on it (HrTdAccept, the next step's first solve), where no smaller dt can
-//! follow any more
+//! \brief before a step is accepted (DtRetry::Failed): gas that ends it at |v|/c >= 1/2
+//! fails it, as gas that starts a solve there fails the solve (RaySourceCheck).  The
+//! rays' O(v/c) source would end the run on it (HrTdAccept, the next step's first solve),
+//! where no smaller dt can follow any more
 
 void RadiationVet::JudgeEndGas() {
-  if (dtr_fail || !cln_feedback || !vray_ready) return;
+  if (dtr_fail || !cln_feedback || !(vray_ready || cln_loc)) return;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int ni = id.nx1, nji = id.nx2*ni, nkji = id.nx3*nji, is = id.is, js = id.js;
   const int ks = id.ks;
@@ -177,7 +183,8 @@ bool RadiationVet::HrTdStage2Ok() const {
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::HrTdLateReady
 //! \brief the one build, stage 1: no sweep. Its closure is ClosureExtrap's line
-//! through two t^{n+1} sets (cln_used1), and the BDF2 history I^{n-1} is valid and earlier
+//! through two t^{n+1} sets (cln_used1), and the BDF2 history I^{n-1} is valid and
+//! earlier
 
 bool RadiationVet::HrTdLateReady() const {
   return vgd_tds2 && cln_used1 && vgd_tdook && vgd_tdot < pmy_pack->pmesh->time &&
@@ -192,11 +199,11 @@ bool RadiationVet::HrTdLateReady() const {
 
 void RadiationVet::HrTdLatePrep() {
   if (vgd_tds.is_allocated() || !HrTdFileFits()) return;
-  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
+  if (!vgd_on && vgd_slab < 0) RaySlabSelect();
   if (!vray_ready) VetRayInit();
   // the file's ray cut (RayCut has not run yet)
   if (cln_rcut_on && cln_init && cln_rcut >= 0) {vray_icut = cln_rcut;}
-  TrkTdInit();
+  LcTdInit();
 }
 
 //----------------------------------------------------------------------------------------
@@ -223,7 +230,7 @@ void RadiationVet::HrTdBdfVec() {
   const Real w = pm->dt/(pm->time - vgd_tdot);
   const Real a0 = (1.0 + 2.0*w)/(1.0 + w);
   const Real b1 = (1.0 + w)/a0, b2 = w*w/((1.0 + w)*a0);
-  TrkTdVec(true, -b2, b1);
+  LcTdVec(true, -b2, b1);
   vgd_tdq = a0/(c_light*pm->dt);
   vgd_tdst[0] = pm->time;
   vgd_tdst[1] = pm->dt;
@@ -231,17 +238,17 @@ void RadiationVet::HrTdBdfVec() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdKeep
-//! \brief after a walk: a fresh run's static light is I^0, a stage-1 walk leaves the stage
-//! vector, an accepted step's (q > 0) is I^{n+1}
+//! \brief after a walk: a fresh run's static light is I^0, a stage-1 walk leaves the
+//! stage vector, an accepted step's (q > 0) is I^{n+1}
 
 void RadiationVet::HrTdKeep() {
   if (vgd_tdf || cln_insteady) {   // I^0
-    TrkTdCopy();
+    LcTdCopy();
     vgd_tdf = false;
     return;
   }
   if (vgd_tds1) {HrTdStage1Vec(); return;}
-  if (vgd_tdq > 0.0) {TrkTdCopy();}
+  if (vgd_tdq > 0.0) {LcTdCopy();}
 }
 
 //----------------------------------------------------------------------------------------
@@ -256,7 +263,7 @@ void RadiationVet::HrTdStage1Vec() {
   vgd_tds2ok = false;
   if (!vgd_tds2) return;
   const Real g = imex_sdirk2::Gamma();
-  TrkTdVec(false, (1.0 - g)/g, (2.0*g - 1.0)/g);
+  LcTdVec(false, (1.0 - g)/g, (2.0*g - 1.0)/g);
 }
 
 //----------------------------------------------------------------------------------------
@@ -291,7 +298,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
     if (nz >= q0 && nz < q0 + nq) vr(m,nz-q0,k,j,i) = 0.0;
     if (nt >= q0 && nt < q0 + nq) vr(m,nt-q0,k,j,i) = lt;
   });
-  if (trk_old == 0) {return;}
+  if (lc_old == 0) {return;}
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {

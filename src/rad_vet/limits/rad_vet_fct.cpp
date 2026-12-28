@@ -6,6 +6,11 @@
 //! \file rad_vet_fct.cpp
 //! \brief Zalesak-limited face energy fluxes of the stage increment and the write-back
 //! (Time2FaceFct, WbFct), and the face flux memory.
+//!
+//!  called from: rad_vet_imex.cpp, rad_vet_ledger.cpp (Time2FctSlot),
+//!  rad_vet_restart.cpp (FluxMemoryRetry), rad_vet_update.cpp (WbFct)
+//!  calls into: rad_vet_geometry.cpp (MeshBlock0Dx), rad_vet_init.cpp,
+//!  rad_vet_bvals.cpp (GhostFill)
 
 #include <algorithm>
 #include <cmath>
@@ -235,8 +240,8 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
       Time2FctHalo(sb);
       std::swap(sa, sb);
     } else {
-      // (the new R in slot sb first, whose old value of the cell is larger: the first of a
-      // cell's visits finds it there and lists the cell)
+      // (the new R in slot sb first, whose old value of the cell is larger: the first of
+      // a cell's visits finds it there and lists the cell)
       Kokkos::parallel_reduce("cln_wbfl_r", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                               2*nf*nl + (nmb1 + 1)*nsh),
       KOKKOS_LAMBDA(const int t, Real &a) {

@@ -19,7 +19,7 @@ exe = os.path.join(tmp, 'ref')
 subprocess.check_call(['g++', '-O3', '-march=native', '-ffast-math', '-fopenmp', '-o', exe,
                        os.path.join(HERE, 'spots_ref.cpp')])
 for draw in [int(q) for q in sys.argv[2].split(',')] if len(sys.argv) > 2 else range(4):
-    f, atm, sp, at, x, tau, chi, s = G.spots_state(draw)
+    f, atm, sp, at, x, tau, chi, s = G.spots_cells(draw)
     p = os.path.join(tmp, 'in')
     with open(p, 'wb') as h:
         np.array(G.SPN, 'i4').tofile(h)

@@ -215,16 +215,12 @@ KOKKOS_INLINE_FUNCTION Real MinMod(const Real a, const Real b) {
   return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
 }
 // own-grid carry to the seam: value at the seam side of row r0 from rows r0, r1, r2
-// (r1, r2 = one and two rows away from the seam). Mode 3 (used): the one-sided
-// quadratic through the three own rows where they are monotone, else the row value.
-KOKKOS_INLINE_FUNCTION Real OwnCarry(const Real v0, const Real v1, const Real v2,
-                                     const int mode = 0) {
-  if (mode == 1) return v0 + 0.5*(v0 - v1);                          // linear
-  if (mode == 2) return v0 + 0.5*(v0 - v1) + 0.125*(v0 - 2.0*v1 + v2)*3.0;  // quadratic
-  if (mode == 3) {   // quadratic where the three own rows are monotone, else flat
-    return ((v0 - v1)*(v1 - v2) > 0.0) ? (1.875*v0 - 1.25*v1 + 0.375*v2) : v0;
-  }
-  return v0 + 0.5*MinMod(v0 - v1, v1 - v2);
+// (r1, r2 = one and two rows away from the seam): the one-sided quadratic, its step from
+// v0 not larger than either difference of the rows (the MC limiter's bound; 0 at an
+// extremum), so that it is continuous where two rows are equal
+KOKKOS_INLINE_FUNCTION Real OwnCarry(const Real v0, const Real v1, const Real v2) {
+  const Real a = v0 - v1, b = v1 - v2;
+  return v0 + MinMod(0.875*a - 0.375*b, MinMod(a, b));
 }
 // plane normal to t: (u1, u2) with u1 along n's projection
 KOKKOS_INLINE_FUNCTION void PlaneBasis(const Real t[3], const Real n[3], Real u1[3],
@@ -644,14 +640,13 @@ void MHD::CsSeamFaceStates() {
                          false, nomlat, is-1, ie+1);
   cs_seam::CsSeamPLMFill(pmy_pack, wder, nder, nvars, IDPR, eos_.pfloor,
                          *pseamfs, false, nomlat, is-1, ie+1);
-  cs_seam::CsSeamPLMFill(pmy_pack, bcc0, 3, ob, -1, eos_.pfloor, *pseamfs,
+  cs_seam::CsSeamPLMFill(pmy_pack, bcv, 3, ob, -1, eos_.pfloor, *pseamfs,
                          false, nomlat, is-1, ie+1);
   if (wb_all) {   // the edge cells' own WB seam face states (shared code)
     hydro::WbAllCtx c = WbCtx();
     hydro::WbAllSeamFaces(c, *pseamfs, nvars, nder, use_wb_rho, is-1, ie+1);
   }
-  cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, IVY, 0, is-1, ie+1);
-  cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, ob+1, 1, is-1, ie+1);
+  cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, IVY, is-1, ie+1);
   SeamFsExchange();
 }
 
@@ -813,10 +808,9 @@ void MHD::CsVertexEmf3() {
     auto re = [&](const int k, const int j) {
       return w0_(m,IDN,k,j,i)*(has_e_ ? fabs(w0_(m,IEN,k,j,i)) : cs2_);
     };
-    // weight of the LOWER-index side of a face (GS07: the step; emf_smooth: smooth)
+    // weight of the LOWER-index side of a face
     auto wlo = [&](const Real fd, const Real ra, const Real rb) {
-      if (sm_ >= 0.0) return EmfSmoothW(fd, sm_, 0.5*(ra + rb));
-      return (fd > 0.0) ? 1.0 : ((fd < 0.0) ? 0.0 : 0.5);
+      return EmfSmoothW(fd, sm_, 0.5*(ra + rb));
     };
     const Real ea = e1x2_(m,kv,jc,i), eb = e1x3_(m,kc,jv,i), ec = e1cc_(m,kv,jv,i);
     const int jn = jlo ? jv-1 : jv+1, kn = klo ? kv-1 : kv+1;   // the seam ghost cells
@@ -857,8 +851,7 @@ void MHD::CsVertexEmf3() {
     };
     auto pick = [&](const Real fd, const Real ra, const Real rb, const Real a,
                     const Real b) {
-      if (sm_ >= 0.0) return b + EmfSmoothW(fd, sm_, 0.5*(ra + rb))*(a - b);
-      return (fd >= 0.0) ? a : b;
+      return EmfPick(fd, sm_, ra, rb, a, b);
     };
     auto x2 = [&](const int kk, const int jj) {return e1x2_(m,mk(kk),jj,i);};
     auto x3 = [&](const int kk, const int jj) {return e1x3_(m,kk,mj(jj),i);};
@@ -891,7 +884,6 @@ void MHD::CsVertexEmf3() {
 
 void MHD::UctSeamOwnSide() {
   SeamXRecord();   // the four-block seam edges: the neighbour block's seam stores
-  const int ocm = 3;   // own-grid carry: monotone one-sided quadratic (OwnCarry)
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   SeamCtx d;
   d.u1 = uct1; d.u2 = uct2; d.u3 = uct3; d.w = w0;
@@ -938,14 +930,14 @@ void MHD::UctSeamOwnSide() {
       CellV(d, f0, m, K(a,r0), J(a,r0), ii, v0);
       CellV(d, f1, m, K(a,r1), J(a,r1), ii, v1);
       CellV(d, f2, m, K(a,r2), J(a,r2), ii, v2);
-      for (int q=0; q<3; ++q) h[q] = OwnCarry(v0[q], v1[q], v2[q], ocm) - v0[q];
+      for (int q=0; q<3; ++q) h[q] = OwnCarry(v0[q], v1[q], v2[q]) - v0[q];
     };
     auto Bown = [&](const DvceArray4D<Real> &b, const int a, const int ii,
                     const bool fk) {
       // fk: the face index runs along the seam (an along-seam face a), else cell a
       const int kk0 = K(a, r0), jj0 = J(a, r0);
-      if (x2t) return OwnCarry(b(m,kk0,r0,ii), b(m,kk0,r1,ii), b(m,kk0,r2,ii), ocm);
-      return OwnCarry(b(m,r0,jj0,ii), b(m,r1,jj0,ii), b(m,r2,jj0,ii), ocm);
+      if (x2t) return OwnCarry(b(m,kk0,r0,ii), b(m,kk0,r1,ii), b(m,kk0,r2,ii));
+      return OwnCarry(b(m,r0,jj0,ii), b(m,r1,jj0,ii), b(m,r2,jj0,ii));
     };
     const bool vlo = OnPanelEdge(d, m, x2t ? 2 : 0), vhi = OnPanelEdge(d, m, x2t ? 3 : 1);
     // along-seam half slopes of own seam-row cell a (one-sided at a cube-vertex corner)
@@ -1096,8 +1088,8 @@ void MHD::UctSeamOwnSide() {
       TxG(u1, u2, nl, 4, nE, tgE);
       TxG(u1, u2, nl, 4, nS, tgS);
       const Real aE = ua(m,0,kf,jf,i), dlE = ua(m,1,kf,jf,i), drE = ua(m,2,kf,jf,i);
-      Real bE = x2t ? OwnCarry(ba(m,kf,r0,i), ba(m,kf,r1,i), ba(m,kf,r2,i), ocm)
-                    : OwnCarry(ba(m,r0,jf,i), ba(m,r1,jf,i), ba(m,r2,jf,i), ocm);
+      Real bE = x2t ? OwnCarry(ba(m,kf,r0,i), ba(m,kf,r1,i), ba(m,kf,r2,i))
+                    : OwnCarry(ba(m,r0,jf,i), ba(m,r1,jf,i), ba(m,r2,jf,i));
       Real vE[3], h0[3], h1[3];
       FaceV(ua, ff, x2t ? 3 : 2, m, kf, jf, i, vE);
       Hc(fa-1, i, h0); Hc(fa, i, h1);

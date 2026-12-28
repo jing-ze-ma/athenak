@@ -6,19 +6,13 @@
 //! \file rad_vet_update.cpp
 //! \brief the write-back of a stage: E, cell and face fluxes, gas, stage slopes, L_z.
 //!
-//!  called from: rad_vet_tasks.cpp
-//!  calls into: rad_vet.cpp, rad_vet_bvals.cpp, rad_vet_fct.cpp, rad_vet_flux.cpp,
-//!    rad_vet_seam.cpp, rad_vet_init.cpp, rad_vet_ledger.cpp
-//!  The largest kernels compile beside this file (nvcc takes one thread a file):
-//!  rad_vet_update_p1.cpp .. _p3.cpp set VET_WB_PART and include it.  Part 0 only
-//!  declares their two launchers, so one missing from a part's list is a link error.
-
-#ifndef VET_WB_PART
-#define VET_WB_PART 0
-#endif
+//!  called from: rad_vet_tasks.cpp (UpdateState)
+//!  calls into: rad_vet_init.cpp (DevArgs), rad_vet_newton.cpp, rad_vet_reference.cpp,
+//!  rad_vet_layers.cpp and others
 
 #include <cmath>
 #include <cstdio>
+#include <array>
 #include <type_traits>
 
 #include "athena.hpp"
@@ -35,6 +29,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
+#include "rad_vet/solve/rad_vet_update_cell.hpp"
 #include "rad_vet/rad_vet_phase.hpp"
 #include "utils/imex_sdirk2.hpp"
 #include "utils/p_ledger.hpp"
@@ -43,19 +38,6 @@
 
 namespace radvet {
 
-#if VET_WB_PART < 2
-//! \brief the radial component of a vector v in the components of
-//! FaceFrameGasMomentum (spherical polar: v[0]; the cubed sphere: r_hat . v)
-
-KOKKOS_INLINE_FUNCTION
-static Real RadialPart(const SolveArgs &x, const int m, const int k, const int j,
-                       const int i, const Real v[3]) {
-  if (!x.cub) return v[0];
-  return x.g(m,CLG_R,k,j,i)*v[0] + x.g(m,CLG_R+1,k,j,i)*v[1] + x.g(m,CLG_R+2,k,j,i)*v[2];
-}
-#endif
-
-#if VET_WB_PART == 0
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::UpdateState
 //! \brief the new state (WriteBack)
@@ -67,427 +49,6 @@ void RadiationVet::UpdateState(const SolvePass &p) {
   WriteBack();
   SlipOwnTime();
 }
-#endif  // VET_WB_PART
-
-//----------------------------------------------------------------------------------------
-//! \fn void WbCrossFaces
-//! \brief WriteBack's central cross flux of the faces normal to n into v: the inner faces
-//! (args pi, inr) and the blocks' two end planes (args pe), as RhsFacesDir, RhsFacesEnd
-
-struct WbFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
-
-template <int n, typename SI, typename SE>
-void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
-                  const WbFaceGrid &g);
-
-#if VET_WB_PART > 1
-template <int n, typename SI, typename SE>
-void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
-                  const WbFaceGrid &g) {
-  static_assert(SI::inr, "inner faces' args");
-  auto v_ = v;
-  SolveFor("cln_wbxc", g.nmb1, g.ks+(n == 2), g.ke, g.js+(n == 1), g.je, g.is+(n == 0),
-           g.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    FacePre pre;
-    FacePreFill(*pi, n, m, k, j, i, pre);
-    v_(m,n,k,j,i) = FaceFluxBody<n>(*pi, CLW_X, n, m, k, j, i, true, &pre);
-  });
-  const int lo = (n == 0) ? g.is : ((n == 1) ? g.js : g.ks);
-  const int hi = (n == 0) ? g.ie + 1 : ((n == 1) ? g.je + 1 : g.ke + 1);
-  SolveFor("cln_wbxce", g.nmb1, (n == 2) ? 0 : g.ks, (n == 2) ? 1 : g.ke,
-           (n == 1) ? 0 : g.js, (n == 1) ? 1 : g.je, (n == 0) ? 0 : g.is,
-           (n == 0) ? 1 : g.ie,
-  KOKKOS_LAMBDA(const int m, const int k0, const int j0, const int i0) {
-    const int f = ((n == 0) ? i0 : ((n == 1) ? j0 : k0)) ? hi : lo;
-    const int k = (n == 2) ? f : k0, j = (n == 1) ? f : j0, i = (n == 0) ? f : i0;
-    v_(m,n,k,j,i) = FaceFluxBody<n>(*pe, CLW_X, n, m, k, j, i, true);
-  });
-}
-// (WithCase's three cases)
-#define VET_WB_CROSS(n, C) template void WbCrossFaces<n>( \
-    decltype(C::As<2, true>(nullptr)), decltype(C::As<2>(nullptr)), \
-    const DvceArray5D<Real> &, const WbFaceGrid &)
-#if VET_WB_PART == 2
-VET_WB_CROSS(0, AnyCase);
-VET_WB_CROSS(1, AnyCase);
-VET_WB_CROSS(2, AnyCase);
-#else
-VET_WB_CROSS(0, StarCase<false>);
-VET_WB_CROSS(1, StarCase<false>);
-VET_WB_CROSS(2, StarCase<false>);
-VET_WB_CROSS(0, StarCase<true>);
-VET_WB_CROSS(1, StarCase<true>);
-VET_WB_CROSS(2, StarCase<true>);
-#endif
-#undef VET_WB_CROSS
-#endif  // VET_WB_PART > 1
-
-#if VET_WB_PART < 2
-
-//----------------------------------------------------------------------------------------
-//! \struct WbCell
-//! \brief WriteBack's cell (k,j,i): the new E, cell flux and gas, and what the floors pay.
-//! prb, WbFct's probe: no side effects, the cell's E without its face transport, e + qf,
-//! into wfp 3.  SA, SH: the args and those of the momentum state F^H, SolveArgs or
-//! CaseArgs' one case (on the general args each thread's stack held 1.8 KB)
-
-template <typename SA, typename SH, bool prb>
-struct WbCell {
-  const SA *px;
-  const SH *pxh;
-  DvceArray5D<Real> uh, fr, lf, u0_, inc_, kk, wfp, mlb, ekd;
-  DvceArray4D<Real> aref, fmd, wc, es, pdq, pfd, pgd, hnd, lzw, lzq;
-  DvceArray2D<int> mfi;
-  DvceArray3D<Real> ecos;
-  DvceArray1D<Real> pc_;
-  DualArray1D<int>::t_dev epnl;
-  DualArray1D<RegionSize> embs;
-  SlotView psl;
-  EOS_Data eos;
-  Real h, fra, arad_, tgf, pgf, efl;
-  int fref, is, js, ks, en1, en2, en3;
-  bool lvs, lph, lvl, feedback, lzb, lzr, stg_, wsp, wpa, wpn, fm, ml, eso, pdv, ekp,
-      esph, ecub, gcol, hret, dinf, slopes;
-
-  KOKKOS_INLINE_FUNCTION
-  void operator()(const int m, const int k, const int j, const int i) const {
-    const SA &x = *px;   // (in device memory: no per-thread copy)
-    const SH &xh = *pxh;
-    Real e = x.w(m,CLW_X,k,j,i);
-    auto rad = [&](const Real v[3]) {   // a cell vector's x1 part (cs: along r_hat)
-      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
-      if (x.cub) CsFrame(x, m, k, j, i, q);
-      return q[0][0]*v[0] + q[0][1]*v[1] + q[0][2]*v[2];
-    };
-    if (lvs) {
-      Real dr[3], mg[3];
-      CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
-      if (lph) {
-        for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
-      } else {   // (x1 shells: the radial force density, as the feedback write-back's)
-        fr(m,1,k,j,i) = rad(dr)/h;
-      }
-    }
-    Real dm[3] = {0.0, 0.0, 0.0}, dh[3] = {0.0, 0.0, 0.0};
-    Real den = 0.0, wsl = 0.0;
-    if (feedback) {
-      Real mg[3], pg[3], rf[3], dlz = 0.0;
-      CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg);
-      if (lzb && (x.cub || x.sph)) {   // (dlz = -V R (dF/c^2 + dp)_phi)
-        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
-        Real fp = 0.0, dp = 0.0;
-        const Real rc = x.cub ? CsFrame(x, m, k, j, i, q) : x.x1v(m,i)*x.tg(m,2,j);
-        for (int c = 0; c < 3; ++c) {
-          fp += q[2][c]*xh.fcell(m,c,k,j,i);
-          dp += q[2][c]*dm[c];
-        }
-        const Real fo = u0_(m,VET_F3,k,j,i) + (stg_ ? inc_(m,VET_T2_F1+2,k,j,i) : 0.0);
-        dlz = -x.vol(m,k,j,i)*rc*((fp - fo)/(x.c*x.c) + dp);
-      }
-      // (wb_level: the radiation force density the gas gets this solve, along RefForce's
-      // x1 direction; a further radiation force on dm, e.g. FPM's pools, goes above this
-      // line; the L_z bookkeeping below does not enter)
-      if (lvl && lph) {   // (wb_level_bins = phi: the vector)
-        for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dm[n]/h;
-      } else if (lvl) {
-        fr(m,1,k,j,i) = rad(dm)/h;
-      }
-      FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
-      RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
-      for (int n = 0; n < 3; ++n) {   // force_reference
-        if (fref != VET_FREF_NONE) dm[n] -= h*rf[n];
-      }
-      if (lzb && fref == VET_FREF_CLEAN) {   // the reference torque withheld: booked
-        Real q[3][3];
-        const Real r = x.cub ? CsFrame(x, m, k, j, i, q) : x.x1v(m,i)*x.tg(m,2,j);
-        dlz += h*x.vol(m,k,j,i)*r*(x.cub ? q[2][0]*rf[0] + q[2][1]*rf[1] + q[2][2]*rf[2]
-                                         : rf[2]);
-      }
-      if (fm) fmd(m,k,j,i) = RadialPart(x, m, k, j, i, dm);
-      if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
-      const bool mg1 = ml && mfi(m,i) > 1;   // (a merged group: its books, mlb)
-      for (int n = 0; mg1 && n < 3; ++n) dm[n] = x.w(m,CLW_DM+n,k,j,i);
-      if (lzb) lzw(m,k,j,i) = dlz;   // (LzBook)
-      if (lzr) {   // (the torque of its rows' physical x1 faces, HrPi's phi flux with
-        // HrLever's lever, as HrBooks: Lz_rflx)
-        Real rb = 0.0;
-        for (int s = 0; s < 2 && !x.vzero && !x.cub; ++s) {
-          if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
-          rb += (s ? 1.0 : -1.0)*DivW(xh, 0, m, k, j, i, s)*HrLever(xh, 0, 2, m, j, i, s)*
-                HrPi(xh, CLW_X, 0, 2, m, k, j, i, s);
-        }
-        if (x.cub) {   // (the cubed sphere: each physical x1 face's whole torque
-          // (M_f x Pi_f)_z, the rows' lever A_f X_c x Pi_f plus CsTorque's difference
-          // (HrCellFlux), CsTorque about X_c = 0; Pi_f the rows' own, HrPi3)
-          const Real v = CellVolume(x, m, k, j, i);
-          Real tq = 0.0;
-          for (int s = 0; s < 2 && !x.vzero; ++s) {
-            if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
-            Real p[3];
-            HrPi3(xh, CLW_X, 0, m, k, j, i, s, p);
-            tq += (s ? 1.0 : -1.0)*CsTorque(xh, 0, m, k, j, i, s, v, 0.0, 0.0, p[0], p[1],
-                                            nullptr);
-          }
-          lzq(m,k,j,i) = h*tq;
-        } else {
-          lzq(m,k,j,i) = h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
-        }
-      }
-      // the force work at the stage velocity (the E row's W at convergence); wb_arad: wr,
-      // the reference work at the velocity after the kick, which E pays
-      // kg: the kinetic energy the gas gains, (v_old + dm/(2 rho)).dm; den - kg its eint
-      Real wk = 0.0, wr = 0.0, kg = 0.0;
-      for (int n = 0; n < 3; ++n) {
-        wk += (pg[n] + dm[n])*dm[n]/uh(m,IDN,k,j,i);
-        kg += (pg[n] + 0.5*dm[n])*dm[n]/uh(m,IDN,k,j,i);
-        if (wsp && !x.vzero) wr += h*rf[n]*(pg[n] + dm[n])/uh(m,IDN,k,j,i);
-        dh[n] = dm[n];
-      }
-      if (mg1) {
-        wk = mlb(m,0,k,j,i);
-        wr = mlb(m,1,k,j,i);
-        kg = mlb(m,2,k,j,i);
-      }
-      if (x.cub) {   // the hydro's components of dm, from the frame of y
-        Real dy[3] = {dm[0], dm[1], dm[2]};
-        ToHydroFrame(x, m, k, j, i, dy);
-        GasChange(x, m, k, j, i, dy, dh);
-      }
-      if (mg1 && !prb) uh(m,IEN,k,j,i) += mlb(m,5,k,j,i) - mlb(m,6,k,j,i);
-      for (int n = 0; n < 3 && !prb; ++n) uh(m,IM1+n,k,j,i) += dh[n];
-      // gas energy: exactly what the radiation gives up besides its flux divergence, so
-      // total energy changes only by the face fluxes
-      // (CLW_Q, the energy flux's; esrc, an external source of E, is not the gas's)
-      den = -(e - x.w(m,CLW_EO,k,j,i)) - x.w(m,CLW_Q,k,j,i) +
-            (eso ? h*(mg1 ? mlb(m,4,k,j,i) : es(m,k,j,i)) : 0.0);
-      // steady start: the eint of the iterate's T, not the residual of a step h -> inf
-      if (x.vzero) {
-        Real ei, p, chi_rho, chi_t, cv;
-        eos.ThermoAt(uh(m,IDN,k,j,i), x.w(m,CLW_T,k,j,i), ei, p, chi_rho, chi_t, cv);
-        den = ei - x.w(m,CLW_EI,k,j,i);
-      } else {
-        // the gas takes the exchange of the solution at the iterate's T, the beta terms
-        // and W; E the rest (its fluxes): the linear solve's residual goes to E, not eint
-        const Real t = x.w(m,CLW_T,k,j,i);
-        const Real ex = h*x.c*(x.op(m,VET_OP_P,k,j,i)*x.w(m,CLW_GM,k,j,i)*arad_*
-                               SQR(SQR(t)) -
-                               x.op(m,VET_OP_E,k,j,i)*fmax(e, 0.0));
-        // the residual over the row's local diagonal (all of it in a scattering cell,
-        // little where the exchange is stiff).  wpa: E pays fref_wacc; the slope keeps no
-        // payment
-        const Real wp = (wpa && !mg1) ? fra*wc(m,k,j,i) : wr;
-        // the gas eint changes by that of its T root (>= tfloor),
-        // e(rho, T) - eint, not by the exchange (two terms ~E >> eint where r ~ 1):
-        // positive by construction; E takes all the rest.  The floor only here (inside
-        // the Newton passes it caused 2-cycles); a root below it raises the gas to
-        // e(rho, tfloor) with E's energy, counted as implicit_pos_gas
-        Real eg = x.w(m,CLW_EP,k,j,i) - ex;
-        // update_exchange_local: the cell's exchange solved exactly from the transported
-        // E* = X + den - wk - wp at the solve's opacities, G and s = EP: the root
-        // T >= tfloor of (1 + b)(e(rho, T) - eint) + c4 T^4 - b E* - s (b = h c kE,
-        // c4 = h c kP G a), increasing in T, so unique; E = (E* - s + c4 T^4)/(1 + b) > 0
-        // for E* - s > 0 and the gas takes E* - E; the face FCT's probe keeps the
-        // iterate's T
-        const Real es = x.w(m,CLW_X,k,j,i) + den - wk - wp;
-        const Real sp = x.w(m,CLW_EP,k,j,i);
-        const Real lb = x.h*x.c*x.op(m,VET_OP_E,k,j,i);
-        if (!prb) {
-          // (the gas starts from eint + the kick's heat wk - kg = dm.dm/(2 rho), which
-          // the books below give it: eint ends at e(rho, T) of this root)
-          const Real d = uh(m,IDN,k,j,i), e0 = x.w(m,CLW_EI,k,j,i) + wk - kg;
-          const Real c4 = x.h*x.c*x.op(m,VET_OP_P,k,j,i)*x.w(m,CLW_GM,k,j,i)*arad_;
-          auto fx = [&](const Real tt, Real &df) {
-            Real ee, p, chi_rho, chi_t, cv;
-            eos.ThermoAt(d, tt, ee, p, chi_rho, chi_t, cv);
-            df = (1.0 + lb)*d*cv + 4.0*c4*tt*tt*tt;
-            return (1.0 + lb)*(ee - e0) + c4*SQR(SQR(tt)) - lb*es - sp;
-          };
-          Real df, tl = tgf, th = fmax(t, tgf), tr = tgf;
-          const bool flo = !(fx(tl, df) < 0.0);
-          if (!flo) {
-            for (int n = 0; n < 2100 && fx(th, df) < 0.0; ++n) {tl = th; th *= 2.0;}
-            tr = th;
-            Real fr = fx(tr, df);
-            for (int n = 0; n < 200 && fr != 0.0 && th - tl > 4.0e-16*th; ++n) {
-              if (fr > 0.0) {th = tr;} else {tl = tr;}
-              const Real tn = tr - fr/df;
-              tr = (tn > tl && tn < th) ? tn : 0.5*(tl + th);
-              fr = fx(tr, df);
-            }
-          }
-          // a root at tfloor: the exchange at T = tfloor; the gas's rest to e(rho,
-          // tfloor) is implicit_pos_gas's raise, below
-          Real ei, p, chi_rho, chi_t, cv;
-          eos.ThermoAt(d, tr, ei, p, chi_rho, chi_t, cv);
-          eg = flo ? (lb*es + sp - c4*SQR(SQR(tgf)))/(1.0 + lb) : ei - e0;
-        } else {
-          Real ei, p, chi_rho, chi_t, cv;
-          eos.ThermoAt(uh(m,IDN,k,j,i), fmax(t, tgf), ei, p, chi_rho, chi_t, cv);
-          // (the probe as the root: heat kept)
-          eg = ei - x.w(m,CLW_EI,k,j,i) - (wk - kg);
-        }
-        // the work the row took (and q X) but the gas's kinetic energy did not receive
-        // goes to E whole, eint the heating only
-        const Real dw = x.w(m,CLW_XW,k,j,i) - wk - wp +
-                        x.w(m,CLW_PD,k,j,i)*x.w(m,CLW_X,k,j,i);
-        const Real rd = den - eg - wk - wp - dw + dw;
-        // (the closure, reduced below)
-        x.w(m,CLW_PW,k,j,i) = fabs(den - eg - wk - wp)/fmax(fabs(e) +
-            fabs(x.w(m,CLW_EO,k,j,i)) + fabs(x.w(m,CLW_EI,k,j,i)), 1.0e-300);
-        // the cone of the floors: E gives the gas the energy beyond the solve's exchange
-        // (rd < 0: a root at tfloor, or the linear solve's E-row residual) only down to
-        // max(e_floor, |F|/c); what it keeps, rdl - rd, is taken from the radiation of
-        // the cell's radial column (pfd, as implicit_pos_floor_cons), not from the gas
-        // (which pays only what a column of beams cannot):
-        // the gas still gets its root eg (the residual, ~1e-5 E, put on a floor-density
-        // gas of eint ~1e-7 E would wipe it to tfloor in a free-streaming halo).  E keeps
-        // the beam it carries, F untouched, no momentum
-        const Real fcn = mg1 ? mlb(m,3,k,j,i) :
-                         sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
-                              SQR(x.fcell(m,2,k,j,i)))/x.c;
-        const Real rdl = (rd < 0.0) ?
-                         fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
-        e += rdl;
-        // (a remainder at the round-off of the cell's books, gas eint included, stays
-        // with the gas: on a cold E, arad 1e-12, the column cannot cover it;
-        // rdl - rd >= 0)
-        const bool cpy = (rdl - rd) > 1.0e-12*(fabs(den) + fabs(eg) + fabs(wk) +
-            fabs(wp) + fabs(x.w(m,CLW_EI,k,j,i)) + fabs(e) + fabs(x.w(m,CLW_EO,k,j,i)));
-        if (!prb && cpy) {
-          Kokkos::atomic_add(&pc_(VET_POS_CONE), 1.0);
-          SlotAdd(psl, VET_POS_CONE_DE, m, k, j, i, (rdl - rd)*CellVolume(x, m, k, j, i));
-          pfd(m,k,j,i) += (rdl - rd)*CellVolume(x, m, k, j, i);
-        }
-        if (prb) {   // less E's round-off and e_floor: a limited cell stays above it
-          // (in a merged group the member's own h div Phi: WbFct sums the member's own
-          // faces, whose light differs from the group's mean by many E at large c h/dx;
-          // with the mean, a group's E > 0 looked as if it could not pay them)
-          const Real q = wfp(m,3,k,j,i);
-          wfp(m,3,k,j,i) = e + q - efl -
-              1.0e-12*(fabs(e) + fabs(q) + fabs(eg) + fabs(wk) +
-              fabs(wp) + fabs(x.w(m,CLW_X,k,j,i)) + fabs(x.w(m,CLW_EO,k,j,i)));
-          return;
-        }
-        den -= (cpy ? rd : rdl) + wp - (pdv ? pdq(m,k,j,i) : 0.0);   // (cpy: column)
-        wsl = wp;
-        if (wpn) wc(m,k,j,i) = 0.5*(wc(m,k,j,i) - wp);
-        // a gas eint below e_min = max(e(rho, tfloor), 1e-3 x its old eint) is raised to
-        // it with energy from the cell's E above e_floor (gas + E kept; counted)
-        Real ef = 0.0, pr, chi_rho, chi_t, cv;
-        if (eos.tfloor > 0.0) {
-          eos.ThermoAt(uh(m,IDN,k,j,i), eos.tfloor, ef, pr, chi_rho, chi_t, cv);
-        }
-        // from the gas's true eint, the stage start's deficit below 0 included
-        const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
-        const Real emin = fmax(ef, pgf*fmax(ei, 0.0));
-        const Real need = emin - ei - (den - kg);
-        const Real vol = CellVolume(x, m, k, j, i);
-        // the chain: the kinetic energy first under
-        // floor_from_ekin, as the inversion pays its tfloor raise; then E down to
-        // max(e_floor, |F|/c); then the column / the hand-on, below
-        Real un = need;
-        if (ekp && un > 1.0e-12*emin) {   // (PDIVV (A): the kinetic energy, E fixed)
-          Real q[3] = {uh(m,IM1,k,j,i), uh(m,IM2,k,j,i), uh(m,IM3,k,j,i)}, dq[3];
-          const Real pay = EkinFloorPay(esph, ecub, epnl(m), embs.d_view(m),
-                                        ecub ? ecos(m,k,j) : 0.0, i - is, j - js, k - ks,
-                                        en1, en2, en3, uh(m,IDN,k,j,i), un, q, dq);
-          if (pay > 0.0) {
-            for (int b = 0; b < 3; ++b) {   // (a state change, as the inversion's: not
-              uh(m,IM1+b,k,j,i) = q[b];     // in the slopes; FLOORMOM's stage weight)
-              ekd(m,b,k,j,i) = dq[b];
-            }
-            kg -= pay;
-            un -= pay;
-            Kokkos::atomic_add(&pc_(VET_POS_EKIN), 1.0);
-            SlotAdd(psl, VET_POS_EKIN_DE, m, k, j, i, pay*vol);
-          }
-        }
-        const Real take = fmin(un, e - fmax(efl, fcn));   // (E's beam kept)
-        const bool tk = take > 1.0e-12*emin;   // beyond eint's round-off at e_min
-        if (tk) {
-          den += take;
-          e -= take;
-          un -= take;
-          Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
-          SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, take*vol);
-        }
-        // implicit_pos_gas_cons: what E (and floor_from_ekin's kinetic energy) could not
-        // cover, from the column (floor_pay = rad_column), below; else handed to the
-        // inversion's tfloor raise
-        if (un > 1.0e-12*emin && gcol) pgd(m,k,j,i) = un*vol;
-        if (un > 1.0e-12*emin && !gcol && !hret) hnd(m,k,j,i) = 1.0;
-      }
-      uh(m,IEN,k,j,i) += den;
-      x.w(m,CLW_JV,k,j,i) = den - kg;   // its change of the gas eint (cln_neint)
-    }
-    // implicit_pos_floor: an E at or below e_floor is raised to it with the energy of
-    // the cell's gas above e_min; what the gas cannot cover is taken from the radiation
-    // of the cell's column (implicit_pos_floor_cons, below), else counted as created.  A
-    // non-finite E (a diverged iterate) is never raised: the check below rejects it
-    if (dinf && !prb && m == 0 && k == ks && j == js && i == is) e = -INFINITY;
-    if (e <= efl && Kokkos::isfinite(e)) {
-      const Real vol = CellVolume(x, m, k, j, i);
-      const bool gas = feedback && !x.vzero;
-      Real take = 0.0;
-      if (gas) {
-        Real ef = 0.0, pr, chi_rho, chi_t, cv;
-        if (eos.tfloor > 0.0) {
-          eos.ThermoAt(uh(m,IDN,k,j,i), eos.tfloor, ef, pr, chi_rho, chi_t, cv);
-        }
-        const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
-        const Real en = ei + x.w(m,CLW_JV,k,j,i);
-        // (the gas keeps its eint: the raise is the column's)
-        const Real emin = fmax(fmax(ef, pgf*fmax(ei, 0.0)), fmax(en, 0.0));
-        take = fmin(efl - e, fmax(en - emin, 0.0));
-        den -= take;
-        uh(m,IEN,k,j,i) -= take;
-        x.w(m,CLW_JV,k,j,i) -= take;
-        SlotAdd(psl, VET_POS_FLR_DE, m, k, j, i, take*vol);
-      }
-      pfd(m,k,j,i) += (efl - e - take)*vol;
-      e = efl;
-      Kokkos::atomic_add(&pc_(VET_POS_FLR), 1.0);
-    }
-    if (slopes) {
-      kk(m,VET_T2_E,k,j,i) = (e + wsl - x.w(m,CLW_EO,k,j,i))/h;
-      for (int n = 0; n < 3; ++n) kk(m,VET_T2_M1+n,k,j,i) = dh[n]/h;
-      kk(m,VET_T2_EN,k,j,i) = den/h;
-    }
-    u0_(m,VET_E,k,j,i) = e;
-    Real hv[3];   // the cell flux: the cell F rows' (frame of y on the cubed sphere)
-    for (int d = 0; d < 3; ++d) hv[d] = x.fcell(m,d,k,j,i);
-    ToHydroFrame(x, m, k, j, i, hv);
-    for (int d = 0; d < 3; ++d) u0_(m,VET_F1+d,k,j,i) = hv[d];
-  }
-};
-
-//! \brief WbCell's launch over the cells (the kernels compile in part 1)
-template <typename SA, typename SH, bool prb>
-void WbCellRun(const WbCell<SA, SH, prb> &f, const int nmb1, const int ke, const int je,
-               const int ie);
-
-#if VET_WB_PART == 1
-template <typename SA, typename SH, bool prb>
-void WbCellRun(const WbCell<SA, SH, prb> &f, const int nmb1, const int ke, const int je,
-               const int ie) {
-  SolveFor(prb ? "cln_wbprb" : "cln_wbcell", nmb1, f.ks, ke, f.js, je, f.is, ie, f);
-}
-// (WithCase's three cases)
-#define VET_WB_CELL(C, prb) template void WbCellRun(const WbCell< \
-    std::remove_const_t<std::remove_pointer_t<decltype(C::As(nullptr))>>, \
-    std::remove_const_t<std::remove_pointer_t<decltype(C::As<1>(nullptr))>>, prb> &, \
-    const int, const int, const int, const int)
-VET_WB_CELL(AnyCase, false);
-VET_WB_CELL(AnyCase, true);
-VET_WB_CELL(StarCase<false>, false);
-VET_WB_CELL(StarCase<false>, true);
-VET_WB_CELL(StarCase<true>, false);
-VET_WB_CELL(StarCase<true>, true);
-#undef VET_WB_CELL
-#endif
-#endif  // VET_WB_PART < 2
-
-#if VET_WB_PART == 0
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::WriteBack
@@ -545,7 +106,7 @@ void RadiationVet::WriteBack() {
   if (pho && x.xq >= 0) {
     xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
                                          cln_w.s.extent_int(3), cln_w.s.extent_int(4));
-    const WbFaceGrid g{nmb1, ks, ke, js, je, is, ie};
+    const FaceGrid g{nmb1, ks, ke, js, je, is, ie};
     WithCase(x, [&](auto c) {   // (V = 2: x without the donor split, as xc)
       const auto *pi = c.template As<2, true>(pxc);
       const auto *pe = c.template As<2>(pxc);
@@ -553,8 +114,12 @@ void RadiationVet::WriteBack() {
       if (x.nf > 1) WbCrossFaces<1>(pi, pe, xcv, g);
       if (x.nf > 2) WbCrossFaces<2>(pi, pe, xcv, g);
     });
+    // (a coarser cell's face at a layer's edge: its sub-faces' mean, as the flux that moves E)
+    if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(xcv, 0, 1);
   }
   // clean_wb_fct: each face's Phi for WbFct, components 0..2 of cln_wbfp
+  const bool stw = StageWorkOn();   // (CLW_EI less it: the gas's own old eint)
+  auto stq = cln_stw;
   const bool wf = feedback && !x.vzero;
   const DvceArray5D<Real> wfp = !wf ? DvceArray5D<Real>() :
       ScratchView<DvceArray5D<Real>>("cln_wbfp", nmb1 + 1, 4, u0.extent_int(2),
@@ -612,9 +177,12 @@ void RadiationVet::WriteBack() {
     par_for("cln_wbbnd", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
     KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
       const int i = s ? ie + 1 : is;
-      la(m,s,k,j) = !IsBoundaryFace(x, 0, m, k, j, i) ? 0.0 :
-                    la(m,stg ? 2+s : s,k,j) + h*ar(m,k,j,i)*(phr ? x.fc[0](m,CLF_PT,k,j,i) :
-                                                   FaceFlux(x, CLW_X, 0, m, k, j, i, true));
+      la(m,s,k,j) = !IsBoundaryFace(x, 0, m, k, j, i)
+                           ? 0.0
+                           : la(m,stg ? 2+s : s,k,j) +
+                                 h*ar(m,k,j,i)*
+                                     (phr ? x.fc[0](m,CLF_PT,k,j,i)
+                                          : FaceFlux(x, CLW_X, 0, m, k, j, i, true));
     });
   }
   // the cell F rows and the face energy flux (lateral sums of X: above)
@@ -771,10 +339,6 @@ void RadiationVet::WriteBack() {
   if (dinf) cln_dbginf = -1;
   auto inc_ = t2inc;
   const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
-  // implicit pdv: the gas also takes the pressure work of its row, -h div P (CLW_EI
-  // holds the old eint + it)
-  const bool pdv = cln_pdv && feedback && !x.vzero;
-  auto pdq = cln_pdq;
   cln_wbrej = 0;
   auto cells = [&](const auto *p, const auto *ph, auto pr) {
     using SA = std::decay_t<decltype(*p)>;
@@ -795,7 +359,6 @@ void RadiationVet::WriteBack() {
     f.fmd = fmd;
     f.wc = wc;
     f.es = es;
-    f.pdq = pdq;
     f.pfd = pfd;
     f.pgd = pgd;
     f.hnd = hnd;
@@ -825,6 +388,8 @@ void RadiationVet::WriteBack() {
     f.lph = lph;
     f.lvl = lvl;
     f.feedback = feedback;
+    f.stw = stw;
+    f.stq = stq;
     f.lzb = lzb;
     f.lzr = lzr;
     f.stg_ = stg_;
@@ -834,7 +399,6 @@ void RadiationVet::WriteBack() {
     f.fm = fm;
     f.ml = ml;
     f.eso = eso;
-    f.pdv = pdv;
     f.ekp = ekp;
     f.esph = esph;
     f.ecub = ecub;
@@ -1077,7 +641,7 @@ void RadiationVet::WriteBack() {
       if (eos.tfloor > 0.0) {
         eos.ThermoAt(uh(m,IDN,k,j,i), eos.tfloor, ef, pr, chi_rho, chi_t, cv);
       }
-      const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
+      const Real ei = x.w(m,CLW_EI,k,j,i) - (stw ? stq(m,k,j,i) : 0.0);
       const Real ex = ei + x.w(m,CLW_JV,k,j,i) - fmax(ef, pgf*fmax(ei, 0.0));
       const Real dg = fmin(du/vol(i), fmax(ex, 0.0));
       uh(m,IEN,k,j,i) -= dg;
@@ -1150,7 +714,7 @@ void RadiationVet::WriteBack() {
     // (a raise the chain handed to the inversion: not the solve's failure, counted)
     const bool hd = low && hnd(m,k,j,i) > 0.0;
     if (hd) Kokkos::atomic_add(&pc_(VET_POS_EOS), 1.0);
-    const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
+    const Real ei = x.w(m,CLW_EI,k,j,i) - (stw ? stq(m,k,j,i) : 0.0);
     if ((low && !hd && !(x.w(m,CLW_JV,k,j,i) >= 0.0) && ei > ef + tz) ||
         (low && !hd && ei < 0.0) ||
         u0_(m,VET_E,k,j,i) < 0.0 || !fin) n += 1.0;
@@ -1158,208 +722,5 @@ void RadiationVet::WriteBack() {
   SumOverRanks(&nb, 1);
   cln_neint = static_cast<int>(nb);
 }
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::LayerMatch
-//! \brief layered mesh: slot n of the x1 faces at a coarse layer interface := the mean
-//! of the fine sub-faces' (spherical polar: area-weighted; mesh_layers.cpp); no-op
-//! otherwise
-
-void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
-  Mesh *pm = pmy_pack->pmesh;
-  if (!pm->layered) return;
-  if (n < CLF_NS) {
-    pm->play->FixFlux(f.s, n, 1);
-  } else {
-    pm->play->FixFlux(f.o, n - CLF_NS, 1);
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::LayerBook
-//! \brief dbg_lay_book: own(m,0,k,j,i) at i = is, ie + 1 the rays' energy flux through
-//! the MeshBlock's end faces from its own side's sums; prints the largest difference
-//! between a coarse interface face's and the area mean of its fine sub-faces', over the
-//! largest flux.  A coarse face without an own sum (NaN: below the ray cut) is left out;
-//! nothing printed if none has one
-
-void RadiationVet::LayerBook(const DvceArray5D<Real> &own) {
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int is = id.is, ie = id.ie, js = id.js, ks = id.ks, n2 = id.nx2, n3 = id.nx3;
-  const int nmb = pmy_pack->nmb_thispack;
-  auto ro = pmy_pack->pmesh->play->Roles();
-  DvceArray5D<Real> mean("lay_book", own.extent(0), 1, own.extent(2), own.extent(3),
-                         own.extent(4));
-  Kokkos::deep_copy(mean, own);
-  pmy_pack->pmesh->play->FixFlux(mean, 0, 1);
-  Real d = 0.0, f = 0.0, n = 0.0;
-  Kokkos::parallel_reduce("lay_book_max", Kokkos::RangePolicy<DevExeSpace>(0,
-                          2*nmb*n3*n2),
-  KOKKOS_LAMBDA(const int t, Real &a, Real &b, Real &c) {
-    const int s = t/(n3*n2), j = js + t % n2, k = ks + (t/n2) % n3, m = s/2;
-    if (ro(s,0) != 2) {return;}
-    const int i = (s % 2) ? ie + 1 : is;
-    const Real u = own(m,0,k,j,i), v = mean(m,0,k,j,i);
-    if (Kokkos::isnan(u)) {return;}
-    a = fmax(a, Kokkos::isfinite(u - v) ? fabs(u - v) : INFINITY);
-    b = fmax(b, fabs(v));
-    c += 1.0;
-  }, Kokkos::Max<Real>(d), Kokkos::Max<Real>(f), Kokkos::Sum<Real>(n));
-  d = GlobalReduce(d, true);
-  f = GlobalReduce(f, true);
-  n = GlobalReduce(n, false);
-  if (global_variable::my_rank == 0 && n > 0.0) {
-    std::printf("LAYBOOK cycle %d coarse face's own sum vs fine mean, %.0f faces: max "
-                "change %.6e max |FX| %.6e rel %.6e\n", pmy_pack->pmesh->ncycle, n, d, f,
-                (f > 0.0) ? d/f : 0.0);
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::LayerRowBook
-//! \brief dbg_lay_book: the solution's energy flux through the layer interfaces summed on
-//! the coarse sides against the fine sides, each with its own face areas
-
-void RadiationVet::LayerRowBook(const FaceVars &fc) {
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int is = id.is, ie = id.ie, js = id.js, ks = id.ks, n2 = id.nx2, n3 = id.nx3;
-  const int nmb = pmy_pack->nmb_thispack;
-  auto ro = pmy_pack->pmesh->play->Roles();
-  auto a1 = pmy_pack->pcoord->area.x1f;
-  auto s_ = fc.s;
-  Real v[3] = {0.0, 0.0, 0.0};
-  Kokkos::parallel_reduce("lay_rowbook", Kokkos::RangePolicy<DevExeSpace>(0, 2*nmb*n3*n2),
-  KOKKOS_LAMBDA(const int t, Real &a, Real &b, Real &c) {
-    const int s = t/(n3*n2), j = js + t % n2, k = ks + (t/n2) % n3, m = s/2;
-    const int i = (s % 2) ? ie + 1 : is, r = ro(s,0);
-    if (r == 0) {return;}
-    const Real q = a1(m,k,j,i)*s_(m,CLF_N,k,j,i);
-    if (r == 2) {a += q;} else {b += q;}
-    c += fabs(q);
-  }, Kokkos::Sum<Real>(v[0]), Kokkos::Sum<Real>(v[1]), Kokkos::Sum<Real>(v[2]));
-  for (Real &q : v) {q = GlobalReduce(q, false);}
-  if (global_variable::my_rank == 0 && v[2] > 0.0) {
-    std::printf("LAYROW cycle %d the rows' energy flux, coarse sides %.12e fine sides "
-                "%.12e rel %.3e\n", pmy_pack->pmesh->ncycle, v[0], v[1],
-                fabs(v[0] - v[1])/(0.5*v[2]));
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::LayerShare
-//! \brief layered mesh, after the F solve: a coarse interface face's momentum term
-//! (CLF_PT) such that the coarse cell takes what its fine sub-faces leave: each
-//! sub-face's T (V_f + V_g)/2 less the fine cell's share (FaceShare; V_g its ghost, the
-//! coarse cell's part over it), summed by LayerBV::FixFlux as sum R/V_g (its weights are
-//! the ghosts' volume fractions), so the radial momentum telescopes as p_ledger books it
-
-void RadiationVet::LayerShare(const SolveArgs &x) {
-  Mesh *pm = pmy_pack->pmesh;
-  auto &id = pm->mb_indcs;
-  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
-  const int nmb1 = pmy_pack->nmb_thispack - 1;
-  auto ro = pm->play->Roles();
-  auto &f = cln_fc1.s;
-  auto r = ScratchView<DvceArray5D<Real>>("cln_lsh", nmb1 + 1, 1, f.extent_int(2),
-                                          f.extent_int(3), f.extent_int(4));
-  // every face's T = (F - G)/c^2 + h (div(D E) - N1) of the solution over its Phi, which
-  // the write-back is done with (FaceMomentumChange's x.fa)
-  for (int d = 0; d < x.nf; ++d) {
-    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
-    auto ft = x.fc[d];
-    par_for("cln_lsht", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      if (IsBoundaryFace(x, d, m, k, j, i)) return;
-      ft(m,CLF_PT,k,j,i) = (ft(m,CLF_N,k,j,i) - ft(m,CLF_G,k,j,i))/(x.c*x.c) +
-                           x.h*FaceStressCall(x, CLW_X, d, m, k, j, i, true) -
-                           x.h*ft(m,CLF_N+1,k,j,i);
-    });
-  }
-  auto fc = x.fc[0];
-  for (int c = 1; c <= 2; ++c) {   // (1: the finer sides' remainders, 2: the coarser)
-    par_for("cln_lsh", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
-    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
-      if (ro(2*m + s,0) != c) return;
-      const int i = s ? ie + 1 : is, ic = s ? ie : is, ig = s ? ie + 1 : is - 1;
-      const Real w = FaceShare(x, 0, m, k, j, ic, s), t = fc(m,CLF_PT,k,j,i);
-      const Real v = CellVolume(x, m, k, j, ic), vg = CellVolume(x, m, k, j, ig);
-      if (c == 1) {
-        r(m,0,k,j,i) = t*(0.5*(v + vg) - w*v)/vg;
-      } else {
-        fc(m,CLF_PT,k,j,i) = (w > 0.0) ? r(m,0,k,j,i)/w : 0.0;
-      }
-    });
-    if (c == 1) pm->play->FixFlux(r, 0, 1);
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::VerdictState
-//! \brief what the new state means: gas eint below its floor (a failed stage, dt_retry or
-//! a warning); K1 and the reference force of an accepted solve
-
-void RadiationVet::VerdictState(const SolvePass &p) {
-  // a write-back that leaves gas eint < 0 is rejected like a failed solve (stage redone
-  // by backward Euler, a backward-Euler step by dt_retry)
-  if (cln_feedback && cln_neint > 0 && !p.t2stage && dtr_on) {
-    if (!dtr_fail) {
-      dtr_why = 4;   // reason eint<=0
-      dtr_resid = cln_neint;
-    }
-    dtr_fail = true;
-  }
-  if (cln_feedback && cln_neint > 0 && !p.t2stage && !dtr_on &&
-      global_variable::my_rank == 0) {
-    std::printf("CLEAN WARNING cycle %d t2s %d: backward-Euler step accepted with %d "
-                "cells of gas eint below 0 / its floor, E < 0 or not finite (no "
-                "dt_retry)\n", pmy_pack->pmesh->ncycle, t2_solve, cln_neint);
-  }
-  if (cln_wbrej > 0 && !p.t2stage) RejectStep();   // (a stage: t2_fail)
-  if (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2) {
-    // (an E < 0 that the write-back's floor raised does not fail the stage: counted)
-    t2_fail = (p.nit < 0) || (cln_feedback && cln_neint > 0) || cln_wbrej > 0;
-    if (cln_lzbook && cln_feedback && t2_solve == VET_T2S_STAGE2 && !t2_fail) {
-      LzBook(0.0, false);   // the accepted stage 2's L_z, pending until here
-    }
-  }
-  // K1 = f(U^n) for the next predictor and time error: from an accepted backward-Euler
-  // or stage-2 solve; a failed one leaves none (BE redo and auto-BE steps keep the last)
-  if (t2_solve == VET_T2S_BESTORE || t2_solve == VET_T2S_STAGE2) {
-    cln_k1ok = (p.nit >= 0) && !dtr_fail && !(t2_solve == VET_T2S_STAGE2 && t2_fail);
-  }
-  // force_reference = clean: the reference is the force of the converged, accepted first
-  // coupled solve (each iterate recaptures it; a failed one is redone)
-  if (force_ref == VET_FREF_CLEAN && cln_feedback && !cln_vzero && p.nit >= 0 &&
-      p.nneg == 0 && !(p.t2stage && t2_fail) && !dtr_fail) {
-    cln_fref_set = true;
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RejectStep
-//! \brief a rejected state (cln_wbrej) fails the cycle: dt_retry takes it again
-
-void RadiationVet::RejectStep() {
-  if (!dtr_on) {
-    RadVetFatal("a rejected step (CLEAN WARNING ... rejected) needs <time>/dt_retry; "
-                "mesh refinement has none: restart with a smaller dt there");
-  }
-  if (!dtr_fail) {
-    dtr_why = cln_wbrej;
-    dtr_resid = cln_wbres;
-  }
-  dtr_fail = true;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::DbgReject
-//! \brief dbg_reject (test): true once, in its cycle, at the check `at` of its solve
-
-bool RadiationVet::DbgReject(const int at) {
-  const bool r = cln_dbgrej == pmy_pack->pmesh->ncycle && at + t2_solve == 2;
-  if (r) cln_dbgrej = -1;
-  return r;
-}
-#endif  // VET_WB_PART == 0
 
 }  // namespace radvet
