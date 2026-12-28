@@ -12,3 +12,7 @@ AthenaK build tree (here <build> = a configured/built directory such as ../../bu
 test_pin_real_roundtrip: a Real recorded into the parameter list by GetOrAddReal() or
 SetReal() must survive a ParameterDump() -> LoadFromStream() round trip bit-exactly,
 because that is what a restart does with the input embedded in the restart file.
+
+test_grad_ad_rad: nabla_ad of gas + radiation (pgen_eos::GradAdRad) against an isentrope
+integrated from T ds = du + P dv, at four gas shares of the pressure.  Built as above with
+test_grad_ad_rad.cpp alone as the source.

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "pgen/star_vet.hpp"
+#include "pgen/pgen_eos_utils.hpp"
 
 namespace star {
 
@@ -374,7 +375,7 @@ void StarAdaptiveUpdate(Mesh *pm) {
 //! for mlt_relax_time = auto and mlt_ramp_nefold = auto, computed once (fresh start):
 //!   F_c = the frozen F_MLT of the row's two faces (mean); max F_MLT/F < 1e-3: none
 //!   (the callers fall back to 1500 s and 10.5),
-//!   nabla_ad = P chi_T/(rho T c_p) of gas + radiation,
+//!   nabla_ad = P chi_T/(chi_rho rho T c_p) of gas + radiation,
 //!   rho T c_p = rho T c_v + P chi_T^2/chi_rho, l = alpha H_p, H_p = P/(rho g),
 //!   v_MLT = (alpha nabla_ad F_c/(4 rho))^(1/3) (MLT: F_c = 4 rho c_p T v^3/(g delta l)),
 //!   turnover t_c = l/v_MLT;
@@ -465,10 +466,10 @@ static const StarMltScales &StarMltAutoScales(ParameterInput *pin, Mesh *pm,
   const Real d = c2.dd[i], t = c2.tt[i], g = c2.gg[i];
   Real eg, pg, crg, ctg, cvg;
   eos.ThermoAt(d, t, eg, pg, crg, ctg, cvg);
-  const Real pr = ar*SQR(SQR(t))/3.0, p = pg + pr;
-  const Real chr = pg*crg/p, cht = (pg*ctg + 4.0*pr)/p;
-  const Real rtcv = d*t*cvg + 12.0*pr, rtcp = rtcv + p*cht*cht/chr;
-  const Real nad = p*cht/rtcp, hp = p/(d*g), fc = fcell(i);
+  Real p, chr, cht, rtcv;
+  const Real nad = pgen_eos::GradAdRad(d, t, pg, crg, ctg, cvg, ar*SQR(SQR(t))/3.0, p,
+                                       chr, cht, rtcv);
+  const Real hp = p/(d*g), fc = fcell(i);
   sc.i = i;
   sc.alpha = al;
   sc.vm = std::cbrt(al*nad*fc/(4.0*d));

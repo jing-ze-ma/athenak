@@ -123,6 +123,23 @@ Real GradAd(const EOS_Data &eos, const Real gamma, const Real Rgas, const Real p
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real GradAdRad
+//! \brief (dln T/dln P)_s of gas (pressure pg, its chi_rho, chi_T, c_v) + radiation of
+//! pressure pr at one temperature: P delta/(rho T c_p), delta = chi_T/chi_rho, rho T c_p
+//! = rho T c_v + P chi_T^2/chi_rho, all of both (1/4 where radiation has the pressure).
+//! Also both's P, chi_rho, chi_T and rho T c_v.
+KOKKOS_INLINE_FUNCTION
+Real GradAdRad(const Real d, const Real t, const Real pg, const Real crg, const Real ctg,
+               const Real cvg, const Real pr, Real &p, Real &chr, Real &cht, Real &rtcv) {
+  p = pg + pr;
+  chr = pg*crg/p;
+  cht = (pg*ctg + 4.0*pr)/p;
+  rtcv = d*t*cvg + 12.0*pr;
+  const Real rtcp = rtcv + p*cht*cht/chr;
+  return p*cht/(chr*rtcp);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real EintFromDensT
 //! \brief internal energy density from density and a KELVIN temperature, for atmospheres
 //! specified by a temperature profile rather than a pressure one.
