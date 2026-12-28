@@ -1334,7 +1334,7 @@
   }
  },
  "wb_ext": {
-  "_about": "gas at rest where the effective gravity changes sign (wb_ext_ref = false: off)",
+  "_about": "gas at rest where the effective gravity changes sign (off: no hydrostatic background)",
   "max": {
    "iso": 1e-11,
    "keep": 1e-11,

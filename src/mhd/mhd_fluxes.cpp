@@ -369,7 +369,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
     if (use_wellbalance_dynamic_ && use_wb_x1_) {
       if (wb_all_) {   // x1 through the shared routine (w = 1)
         hydro::WbAllPLM(member, use_wb_rho_, 1, m, k, j, il-1, iu, w0_, wbq0_,
-                        wbw_, wl, wr, eos_.wb_face_dev);
+                        wbw_, eos_.wb_cellmean, wl, wr, eos_.wb_face_dev);
       } else {
       WbLocalPiecewiseLinearX1(member, eos_, wb_option_, use_wb_rho_,
           m, k, j, il-1, iu, w0_, phiwbcc_, phiwb_x1f_, wbq0_, wl, wr);
@@ -421,7 +421,8 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
                                      pwb_, pfacewb_x1f,
                                     wder_, dl, dr);
       } else if (wb_all_) {
-        hydro::WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_, dl, dr,
+        hydro::WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_,
+                           eos_.wb_cellmean, dl, dr,
                              eos_.wb_face_dev);
       } else if (use_wellbalance_dynamic_ && use_wb_x1_) {
         WbPiecewiseLinearDerX1(member, eos_, wb_option_,
@@ -495,7 +496,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
         const BoundaryFlag bix1 = mb_bcs.d_view(m,BoundaryFace::inner_x1);
         const BoundaryFlag box1 = mb_bcs.d_view(m,BoundaryFace::outer_x1);
         // the wall cells' one-sided WB deviation (reconstruct/wb_wall.hpp)
-        if (wwb_) {
+        if (wwb_ && !eos_.wb_cellmean) {   // (else: BuildWBCache)
           auto inr = [&](const int i) {
             return !curv1_ || (!(wb_rmax_ > 0.0 && x1v_(m,i) > wb_rmax_) &&
                                !(phiwbcc_(m,k,j,i) > wb_phimax_));
@@ -736,7 +737,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           GridPiecewiseLinearX2(member, m, k, j, is-1, ie+1, b0_, x2v_, x2f_, bl_jp1, br);
           if (wb_all_) {
             hydro::WbAllBlendGrid(member, use_wb_rho_, 2, false, m, k, j, is-1, ie+1, w0_,
-                                  x2v_, x2f_, wbq2_, wbw_, wl_jp1, wr);
+                                  x2v_, x2f_, wbq2_, wbw_, eos_.wb_cellmean, wl_jp1, wr);
           }
         } else {
         // Reconstruct qR[j] and qL[j+1], for both W and Bcc
@@ -763,7 +764,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
         }
         if (wb_all_) {   // the WB deviation blended into the plain faces
           hydro::WbAllBlendUni(member, use_wb_rho_, 2, false, m, k, j, is-1, ie+1, w0_,
-                               wbq2_, wbw_, wl_jp1, wr);
+                               wbq2_, wbw_, eos_.wb_cellmean, wl_jp1, wr);
         }
         }
 
@@ -801,10 +802,11 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           if (wb_all_) {
             if (use_spherical_polar) {
               hydro::WbAllBlendGrid(member, false, 2, true, m, k, j, is-1, ie+1, wder_,
-                                    x2v_, x2f_, wbq2_, wbw_, dl_jp1, dr);
+                                    x2v_, x2f_, wbq2_, wbw_,
+                                    eos_.wb_cellmean, dl_jp1, dr);
             } else {
               hydro::WbAllBlendUni(member, false, 2, true, m, k, j, is-1, ie+1, wder_,
-                                   wbq2_, wbw_, dl_jp1, dr);
+                                   wbq2_, wbw_, eos_.wb_cellmean, dl_jp1, dr);
             }
           }
           par_for_inner(member, is-1, ie+1, [&](const int i) {
@@ -1083,7 +1085,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           GridPiecewiseLinearX3(member, m, k, j, is-1, ie+1, b0_, x3v_, x3f_, bl_kp1, br);
           if (wb_all_) {
             hydro::WbAllBlendGrid(member, use_wb_rho_, 3, false, m, k, j, is-1, ie+1, w0_,
-                                  x3v_, x3f_, wbq3_, wbw_, wl_kp1, wr);
+                                  x3v_, x3f_, wbq3_, wbw_, eos_.wb_cellmean, wl_kp1, wr);
           }
         } else {
         // Reconstruct qR[k] and qL[k+1], for both W and Bcc
@@ -1110,7 +1112,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
         }
         if (wb_all_) {
           hydro::WbAllBlendUni(member, use_wb_rho_, 3, false, m, k, j, is-1, ie+1, w0_,
-                               wbq3_, wbw_, wl_kp1, wr);
+                               wbq3_, wbw_, eos_.wb_cellmean, wl_kp1, wr);
         }
         }
 
@@ -1147,10 +1149,11 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           if (wb_all_) {
             if (use_spherical_polar) {
               hydro::WbAllBlendGrid(member, false, 3, true, m, k, j, is-1, ie+1, wder_,
-                                    x3v_, x3f_, wbq3_, wbw_, dl_kp1, dr);
+                                    x3v_, x3f_, wbq3_, wbw_,
+                                    eos_.wb_cellmean, dl_kp1, dr);
             } else {
               hydro::WbAllBlendUni(member, false, 3, true, m, k, j, is-1, ie+1, wder_,
-                                   wbq3_, wbw_, dl_kp1, dr);
+                                   wbq3_, wbw_, eos_.wb_cellmean, dl_kp1, dr);
             }
           }
           par_for_inner(member, is-1, ie+1, [&](const int i) {

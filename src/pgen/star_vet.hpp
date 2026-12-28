@@ -297,6 +297,17 @@ std::pair<Real, Real> StarSecant(Real x0, const F &res, const Real tol = 1.0e-15
   return std::make_pair(x1, fb);
 }
 
+//! the rounds of a walked march (StarBalance, StarIcPost, StarIcEquil) end when rho moves
+//! by less than kStarWalkEnd; it is said loudly when the last one still moved it by more
+//! than kStarWalkTol, the residual a march accepts in a cell
+constexpr Real kStarWalkEnd = 1.0e-13, kStarWalkTol = 1.0e-10;
+inline void StarWalkSettled(const char *who, const Real ch) {
+  if (ch <= kStarWalkTol || global_variable::my_rank != 0) return;
+  std::cout << "### WARNING star_vet: " << who << ": the balanced rho still changes by "
+            << ch << " in the last round: the start is not at rest to round-off"
+            << std::endl;
+}
+
 //! hydrostatic balance at fixed T t on the fine grid, outward from node n0 (d[n0] kept):
 //! P(d_{n+1}) + dr/2 d_{n+1} g_{n+1} = P(d_n) - dr/2 d_n g_n, g(n) the net inward
 //! acceleration, x0(n) the first log d_{n+1}. From the first node without a root above
@@ -719,8 +730,13 @@ void StarPhiReport(MeshBlockPack *pmbp, const std::vector<Real> &aref0,
                    const std::vector<Real> &cum);
 void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Real> &bd,
                    const std::vector<Real> &be, const std::vector<Real> &tc,
-                   const std::vector<Real> &pc, const std::vector<Real> &pf, const int i,
-                   const Real di, Real &pimh, Real &piph);
+                   const std::vector<Real> &pc, const std::vector<Real> &pf,
+                   const std::vector<Real> &x1f, const std::vector<Real> &x1v,
+                   const std::vector<Real> &ps, const int i, const Real di, Real &pimh,
+                   Real &piph);
+std::vector<Real> StarPushSlope(const std::vector<Real> &p0f, const std::vector<Real> &pf,
+                                const std::vector<Real> &x1f,
+                                const std::vector<Real> &x1v);
 void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar);
 std::vector<StarSeedBand> StarSeedLayers(Mesh *pm, const StarColumn &col, const Real ppw);
 Real StarN2Median(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar);

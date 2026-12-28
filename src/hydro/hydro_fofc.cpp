@@ -26,6 +26,7 @@
 #include "hydro/fofc_etotgrav.hpp"
 #include "bvals/bvals.hpp"
 #include "utils/fofc_flags.hpp"
+#include "hydro/hydro_wball.hpp"
 #include "utils/p_ledger.hpp"
 
 namespace fofc_flags {
@@ -283,6 +284,9 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
   auto &pwc_ = phicc_wb;
   auto &x1c_ = pmy_pack->pcoord->x1v;
   auto bcs_ = pmy_pack->pmb->mb_bcs;
+  // EOS_Data::wb_cellmean: WBCellFirst (utils/wb_cellmean.hpp) in place of the walk, and
+  // along x2, x3 too (wb_dirs = all)
+  const WBFirst wbf_ = MakeWBFirst(*this, pmy_pack);
 
   // Index bounds
   int il = is-1, iu = ie+1, jl = js, ju = je, kl = ks, ku = ke;
@@ -332,6 +336,15 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
       q.d = wbq0_(m,5*WBVar::wb_dens + 1 + 2*s,k,j,ii);
       q.e = wbq0_(m,5*WBVar::wb_eint + 1 + 2*s,k,j,ii);
       p = wbq0_(m,5*WBVar::wb_pres + 1 + 2*s,k,j,ii);
+    };
+    // the two states of the x1 face f; returns an addition to the momentum flux
+    auto wbf1 = [&](const int f, HydPrim1D &ql, Real &pl, HydPrim1D &qr,
+                    Real &pr) -> Real {
+      if (wbf_.on) return wbf_.States(eos, w0_, wder_, 1, m, k, j, f, ql,
+                                       pl, qr, pr);
+      wbx1(f-1, 1, ql, pl);
+      wbx1(f, 0, qr, pr);
+      return 0.0;
     };
     auto rotflx1 = [&](const int f) {
       if (cs_) {
@@ -423,8 +436,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
       ldx1(i, wi);
       Real pim1 = 0.0, pi = 0.0;   // (general EOS: the pressures; WB: the walk's)
       if (eos.IsGeneral()) {pim1 = wder_(m,IDPR,k,j,i-1); pi = wder_(m,IDPR,k,j,i);}
-      wbx1(i-1, 1, wim1, pim1);
-      wbx1(i, 0, wi, pi);
+      const Real dpf = wbf1(i, wim1, pim1, wi, pi);
 
       // compute new 1st-order LLF flux
       HydCons1D flux;
@@ -454,7 +466,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
 
       // store 1st-order fluxes
       flx1(m,IDN,k,j,i) = flux.d;
-      flx1(m,IM1,k,j,i) = flux.mx;
+      flx1(m,IM1,k,j,i) = flux.mx + dpf;
       flx1(m,IM2,k,j,i) = flux.my;
       flx1(m,IM3,k,j,i) = flux.mz;
       if (eos.is_ideal) {flx1(m,IEN,k,j,i) = flux.e;}
@@ -474,8 +486,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
       ldx1(i, wil);
       Real pil = 0.0, pip1 = 0.0;
       if (eos.IsGeneral()) {pil = wder_(m,IDPR,k,j,i); pip1 = wder_(m,IDPR,k,j,i+1);}
-      wbx1(i, 1, wil, pil);
-      wbx1(i+1, 0, wip1, pip1);
+      const Real dpf = wbf1(i+1, wil, pil, wip1, pip1);
 
       // compute new 1st-order LLF flux
       if (is_gr) {
@@ -504,7 +515,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
 
       // store 1st-order fluxes
       flx1(m,IDN,k,j,i+1) = flux.d;
-      flx1(m,IM1,k,j,i+1) = flux.mx;
+      flx1(m,IM1,k,j,i+1) = flux.mx + dpf;
       flx1(m,IM2,k,j,i+1) = flux.my;
       flx1(m,IM3,k,j,i+1) = flux.mz;
       if (eos.is_ideal) {flx1(m,IEN,k,j,i+1) = flux.e;}
@@ -526,6 +537,10 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
         // load right state, permutting components of vectors
         HydPrim1D wj;
         ldx2(j, j, wj);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j-1,i); pr = wder_(m,IDPR,k,j,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 2, m, k, j, i, wjm1, pl,
+                                     wj, pr);
 
         // compute new first-order flux
         if (is_gr) {
@@ -545,8 +560,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
           SingleStateLLF_SRHyd(wjm1, wj, eos, flux);
         } else {
           if (eos.IsGeneral()) {
-            SingleStateLLF_GenHyd(wjm1, wj,
-                wder_(m,IDPR,k,j-1,i), wder_(m,IDPR,k,j,i),
+            SingleStateLLF_GenHyd(wjm1, wj, pl, pr,
                 wder_(m,IDG1,k,j-1,i), wder_(m,IDG1,k,j,i), flux);
           } else {
             SingleStateLLF_Hyd(wjm1, wj, eos, flux);
@@ -555,7 +569,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices
         flx2(m,IDN,k,j,i) = flux.d;
-        flx2(m,IM2,k,j,i) = flux.mx;
+        flx2(m,IM2,k,j,i) = flux.mx + dpf;
         flx2(m,IM3,k,j,i) = flux.my;
         flx2(m,IM1,k,j,i) = flux.mz;
         if (eos.is_ideal) {flx2(m,IEN,k,j,i) = flux.e;}
@@ -577,6 +591,10 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
         // the wj built above for face j
         HydPrim1D wjl;
         ldx2(j, j+1, wjl);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j,i); pr = wder_(m,IDPR,k,j+1,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 2, m, k, j+1, i, wjl, pl,
+                                     wjp1, pr);
 
         // compute new first-order flux
         if (is_gr) {
@@ -596,8 +614,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
           SingleStateLLF_SRHyd(wjl, wjp1, eos, flux);
         } else {
           if (eos.IsGeneral()) {
-            SingleStateLLF_GenHyd(wjl, wjp1,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k,j+1,i),
+            SingleStateLLF_GenHyd(wjl, wjp1, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k,j+1,i), flux);
           } else {
             SingleStateLLF_Hyd(wjl, wjp1, eos, flux);
@@ -606,7 +623,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices
         flx2(m,IDN,k,j+1,i) = flux.d;
-        flx2(m,IM2,k,j+1,i) = flux.mx;
+        flx2(m,IM2,k,j+1,i) = flux.mx + dpf;
         flx2(m,IM3,k,j+1,i) = flux.my;
         flx2(m,IM1,k,j+1,i) = flux.mz;
         if (eos.is_ideal) {flx2(m,IEN,k,j+1,i) = flux.e;}
@@ -629,6 +646,10 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
         // load right state, permutting components of vectors
         HydPrim1D wk;
         ldx3(k, k, wk);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k-1,j,i); pr = wder_(m,IDPR,k,j,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 3, m, k, j, i, wkm1, pl,
+                                     wk, pr);
 
         // compute new first-order flux
         if (is_gr) {
@@ -648,8 +669,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
           SingleStateLLF_SRHyd(wkm1, wk, eos, flux);
         } else {
           if (eos.IsGeneral()) {
-            SingleStateLLF_GenHyd(wkm1, wk,
-                wder_(m,IDPR,k-1,j,i), wder_(m,IDPR,k,j,i),
+            SingleStateLLF_GenHyd(wkm1, wk, pl, pr,
                 wder_(m,IDG1,k-1,j,i), wder_(m,IDG1,k,j,i), flux);
           } else {
             SingleStateLLF_Hyd(wkm1, wk, eos, flux);
@@ -658,7 +678,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices
         flx3(m,IDN,k,j,i) = flux.d;
-        flx3(m,IM3,k,j,i) = flux.mx;
+        flx3(m,IM3,k,j,i) = flux.mx + dpf;
         flx3(m,IM1,k,j,i) = flux.my;
         flx3(m,IM2,k,j,i) = flux.mz;
         if (eos.is_ideal) {flx3(m,IEN,k,j,i) = flux.e;}
@@ -679,6 +699,10 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
         // the LEFT state at face k+1 is cell k rotated with the face-(k+1) trig
         HydPrim1D wkl;
         ldx3(k, k+1, wkl);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j,i); pr = wder_(m,IDPR,k+1,j,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 3, m, k+1, j, i, wkl, pl,
+                                     wkp1, pr);
 
         // compute new first-order flux
         if (is_gr) {
@@ -698,8 +722,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
           SingleStateLLF_SRHyd(wkl, wkp1, eos, flux);
         } else {
           if (eos.IsGeneral()) {
-            SingleStateLLF_GenHyd(wkl, wkp1,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k+1,j,i),
+            SingleStateLLF_GenHyd(wkl, wkp1, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k+1,j,i), flux);
           } else {
             SingleStateLLF_Hyd(wkl, wkp1, eos, flux);
@@ -708,7 +731,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices
         flx3(m,IDN,k+1,j,i) = flux.d;
-        flx3(m,IM3,k+1,j,i) = flux.mx;
+        flx3(m,IM3,k+1,j,i) = flux.mx + dpf;
         flx3(m,IM1,k+1,j,i) = flux.my;
         flx3(m,IM2,k+1,j,i) = flux.mz;
         if (eos.is_ideal) {flx3(m,IEN,k+1,j,i) = flux.e;}

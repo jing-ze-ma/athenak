@@ -64,6 +64,7 @@
 
 #include "athena.hpp"
 #include "eos/eos.hpp"
+#include "utils/wb_cellmean.hpp"
 
 //----------------------------------------------------------------------------------------
 //! \struct WBState
@@ -467,37 +468,6 @@ void WBAdvance(const EOS_Data &eos, const int wb_opt, const Real d_c, const Real
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real WBPolySlopes
-//! \brief the POLYTROPIC background's dT/dPhi on each side of the anchor, a_m (inner
-//! walk) and a_p (outer walk); returns the blend weight w.  Where Phi is monotone across
-//! the stencil and each face lies inside its chord (w = 1), both take the CENTRED chord
-//! (i-1, i+1), second order at the anchor.  Where Phi_eff is non-monotone (super-
-//! Eddington) that chord can span ~0, so each side takes its OWN chord, (i-1, i) and
-//! (i, i+1), which ends at the neighbour's temperature (w = 0).  Between, a smooth blend:
-//! w = smoothstep of the worst of the face positions in their chords (4 r (1 - r), 1 at
-//! the midpoint) and the stencil's monotonicity (2 s_m s_p/(s_m^2 + s_p^2), 1 for equal
-//! spans): 1 above 0.5, 0 below 0.1.  Zero on a side that spans no potential (a
-//! tangential sweep), which reduces that side to isothermal.
-
-KOKKOS_INLINE_FUNCTION
-Real WBPolySlopes(const Real phi_im1, const Real phi_imh, const Real phi_i,
-                  const Real phi_iph, const Real phi_ip1, const Real t_m, const Real t_i,
-                  const Real t_p, Real &a_m, Real &a_p) {
-  const Real sm = phi_i - phi_im1, sp = phi_ip1 - phi_i;
-  const Real fm = phi_i - phi_imh, fp = phi_iph - phi_i;
-  const Real gm = (sm != 0.0) ? 4.0*fm*(sm - fm)/(sm*sm) : ((fm == 0.0) ? 1.0 : -1.0);
-  const Real gp = (sp != 0.0) ? 4.0*fp*(sp - fp)/(sp*sp) : ((fp == 0.0) ? 1.0 : -1.0);
-  const Real cs = (sm*sm + sp*sp > 0.0) ? 2.0*sm*sp/(sm*sm + sp*sp) : 1.0;
-  const Real x = (fmin(fmin(gm, gp), cs) - 0.1)/0.4;
-  const Real w = (x >= 1.0) ? 1.0 : ((x <= 0.0) ? 0.0 : x*x*(3.0 - 2.0*x));
-  const Real dphis = phi_ip1 - phi_im1;   // the centred chord
-  const Real ac = (dphis != 0.0) ? (t_p - t_m)/dphis : 0.0;
-  a_m = (w == 1.0) ? ac : w*ac + (1.0 - w)*((sm != 0.0) ? (t_i - t_m)/sm : 0.0);
-  a_p = (w == 1.0) ? ac : w*ac + (1.0 - w)*((sp != 0.0) ? (t_p - t_i)/sp : 0.0);
-  return w;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void WBBackgroundStencil
 //! \brief background states at the five points the deviation reconstruction needs:
 //! the two neighbouring cell centres, the two interfaces, and the anchor cell itself.
@@ -513,7 +483,7 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
                          WBState &q0_im1, WBState &q0_imh, WBState &q0_i,
                          WBState &q0_iph, WBState &q0_ip1,
                          const Real t_im1c = -1.0, const Real t_ic = -1.0,
-                         const Real t_ip1c = -1.0, const Real *thermo_i = nullptr) {
+                         const Real t_ip1c = -1.0, const WBWidths g = WBWidths()) {
   // t_*c: the cached temperatures of the three cells (WBT), or -1 to solve.
   // The four advanced points get their pressure from the temperature WBAdvance() hands
   // back, not from a fresh root find: the states have only just been constructed and
@@ -528,92 +498,24 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
   // this, each of those bracketed from scratch, which on the dhj outer boundary meant
   // dozens of cold-start root finds per ghost cell per stage.
   Real t_i = (t_ic > 0.0) ? t_ic : eos.Temperature(rho_i, e_i);
-  Real dum_cv;
-
   int wb_opt = WBOptionNumber(eos, wb_option, rho_im1, e_im1, rho_ip1, e_ip1, rho_i, e_i,
                               t_i, t_im1c, t_ip1c);
-  // the local polytrope's gradient dT/dPhi per side, WBPolySlopes().  Two more
-  // inversions, seeded by the anchor's temperature.
-  Real a_m = 0.0, a_p = 0.0, t_m = t_i, t_p = t_i, wc = 1.0;
-  if (wb_opt == 3 && (phi_im1 != phi_i || phi_ip1 != phi_i)) {
-    t_m = (t_im1c > 0.0) ? t_im1c : eos.Temperature(rho_im1, e_im1, t_i);
-    t_p = (t_ip1c > 0.0) ? t_ip1c : eos.Temperature(rho_ip1, e_ip1, t_i);
-    wc = WBPolySlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, t_m, t_i, t_p, a_m, a_p);
-  }
-
   q0_i.d = rho_i;
   q0_i.e = e_i;
 
-  if (wb_opt == 3) {
-    // POLYTROPIC FAST PATH: five table evaluations per stencil, one per state.  T(Phi) is
-    // prescribed (ln T linear in Phi with the stencil's gradient a), so every state's
-    // (d,T) is known once its density is; the density steps use the coefficient
-    //     k = -(d + a p chi_T)/(p chi_rho)
-    // from the evaluation at each segment's end, which also delivers that state's e and
-    // p: anchor (p_i and the anchor coefficient), two interfaces, two neighbours.  A
-    // third of the midpoint version's table traffic at the same order (see `seg`).
-    // thermo_i: the anchor's p, chi_rho, chi_T already evaluated at t_i
-    Real ei_t, p_i, chir, chit;
-    if (thermo_i != nullptr) {
-      p_i = thermo_i[0]; chir = thermo_i[1]; chit = thermo_i[2];
-    } else {
-      eos.ThermoAt(rho_i, t_i, ei_t, p_i, chir, chit, dum_cv);
-    }
-    q0_i.p = p_i;
-    // one segment: predictor with the start coefficient k0, ONE table evaluation at the
-    // predicted end point (its e, p and chi's), trapezoidal corrector on ln d with the
-    // end coefficient, and e, p moved to the corrected density with the evaluated
-    // chi_rho (p ~ d^chi_rho at fixed T) and e ~ d (exact for a gamma law, O(dphi^2)
-    // otherwise on a correction that is itself O(dphi^2)).  The end evaluation's chi's
-    // seed the next segment.  Second order per segment, five evaluations per stencil.
-    // T STAYS IN THE CHORD'S BRACKET [min, max](T_i, T_nb), widened by (1 -/+ w/2) with
-    // the blend weight: where Phi_eff has an extremum between the centres the face lies
-    // outside the chord's Phi span and the walk would leave it (to T <= 0 or inf: the
-    // HG envelope); clamped, the segment's slope is the one that reaches the bracket
-    // edge.  An end within (1 - w) 1e-12 of T_nb is T_nb (round-off of the per-side
-    // walk).  Unclamped (the centred chord, w = 1) a is used as is, bit for bit.
-    // k0 is the coefficient at the segment's start, made with the gradient ak; the
-    // segment walks with ae, so k0 is moved to it (rt = chi_T/chi_rho there): where the
-    // chord spans almost no Phi, a dph is many times the bracket, and the density would
-    // run off with a gradient the clamped T does not have
-    auto seg = [&](const Real a, const Real tn, const Real d0, const Real t0,
-                   const Real ks, const Real dph, Real &d1, Real &t1, Real &e1, Real &p1,
-                   Real &k1, Real &ak, Real &rt) {
-      const Real tw = t0 + a*dph;
-      t1 = (fabs(tw - tn) <= (1.0 - wc)*1.0e-12*tn) ? tn : tw;
-      t1 = fmin(fmax(t1, fmin(t_i, tn)*(1.0 - 0.5*wc)),
-                fmax(t_i, tn)*(1.0 + 0.5*wc));
-      const Real ae = (t1 == tw || dph == 0.0) ? a : (t1 - t0)/dph;
-      const Real k0 = (ae == ak) ? ks : ks + ((ak - ae)/t0)*rt;
-      const Real dpred = d0*exp(k0*dph);
-      Real ep, pp, cr, ct;
-      eos.ThermoAt(dpred, t1, ep, pp, cr, ct, dum_cv);
-      const Real kend = -(dpred + (ae/t1)*pp*ct)/(pp*cr);
-      d1 = d0*exp(0.5*(k0 + kend)*dph);
-      // r - 1 is O(dphi^2), so first order in it is enough (and saves a pow)
-      const Real r = d1/dpred;
-      p1 = pp*(1.0 + cr*(r - 1.0));
-      e1 = ep*r;
-      k1 = -(d1 + (ae/t1)*p1*ct)/(p1*cr);
-      ak = ae;
-      rt = ct/cr;
-    };
-    const Real k0m = -(rho_i + (a_m/t_i)*p_i*chit)/(p_i*chir);
-    const Real k0p = -(rho_i + (a_p/t_i)*p_i*chit)/(p_i*chir);
-    Real d1, t1, e1, p1, k1, d2, t2, e2, p2, k2, ak = a_m, rt = chit/chir;
-    seg(a_m, t_m, rho_i, t_i, k0m, phi_imh - phi_i, d1, t1, e1, p1, k1,
-        ak, rt);
-    q0_imh.d = d1; q0_imh.e = e1; q0_imh.p = p1;
-    seg(a_m, t_m, d1, t1, k1, phi_im1 - phi_imh, d2, t2, e2, p2, k2, ak, rt);
-    q0_im1.d = d2; q0_im1.e = e2; q0_im1.p = p2;
-    ak = a_p;
-    rt = chit/chir;
-    seg(a_p, t_p, rho_i, t_i, k0p, phi_iph - phi_i, d1, t1, e1, p1, k1,
-        ak, rt);
-    q0_iph.d = d1; q0_iph.e = e1; q0_iph.p = p1;
-    seg(a_p, t_p, d1, t1, k1, phi_ip1 - phi_iph, d2, t2, e2, p2, k2, ak, rt);
-    q0_ip1.d = d2; q0_ip1.e = e2; q0_ip1.p = p2;
-    WBGuard(q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
+  if (WBCellMean(wb_option)) {   // the profile that holds the cell's mass
+    const Real d3[3] = {rho_im1, rho_i, rho_ip1};
+    const Real t_m = (t_im1c > 0.0) ? t_im1c : eos.Temperature(rho_im1, e_im1, t_i);
+    const Real t_p = (t_ip1c > 0.0) ? t_ip1c : eos.Temperature(rho_ip1, e_ip1, t_i);
+    const Real p3[3] = {eos.Pressure(rho_im1, e_im1, t_m), eos.Pressure(rho_i, e_i, t_i),
+                        eos.Pressure(rho_ip1, e_ip1, t_p)};
+    WBProfile q;
+    WBCellProfile(g, wb_option == WBOption::isothermal, p3[0]/d3[0], p3[1]/d3[1],
+                  p3[2]/d3[2], rho_i, phi_i - phi_imh, phi_iph - phi_i, q);
+    q0_i.p = p3[1];
+    q0_imh.d = q.pl/q.tl; q0_imh.e = q.pl*(e_i/p3[1]); q0_imh.p = q.pl;
+    q0_iph.d = q.pr/q.tr; q0_iph.e = q.pr*(e_i/p3[1]); q0_iph.p = q.pr;
+    q0_im1 = q0_i; q0_ip1 = q0_i;
     return;
   }
   q0_i.p = eos.Pressure(rho_i, e_i, t_i);

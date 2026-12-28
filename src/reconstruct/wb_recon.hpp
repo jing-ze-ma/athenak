@@ -129,6 +129,8 @@ struct WbRecon {
                      m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
 
+              if (eos.wb_cellmean) {ql(n,i+1) = q0_ip1; qr(n,i) = q0_im1; return;}
+
               Real q1_im1, q1_i, q1_ip1;
               WBFaceDev(wbq0, eos.wb_face_dev,
                         (n == (IEN)) ? WBVar::wb_eint : WBVar::wb_dens, m, k, j, i,
@@ -321,6 +323,8 @@ struct WbRecon {
             WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
 
+            if (eos.wb_cellmean) {dl(n,i+1) = q0_ip1; dr(n,i) = q0_im1; return;}
+
             Real q1_im1, q1_i, q1_ip1;
             WBFaceDev(wbq0, eos.wb_face_dev, WBVar::wb_pres, m, k, j, i,
                       qd(m,n,k,j,i-1), qd(m,n,k,j,i), qd(m,n,k,j,i+1),
@@ -413,6 +417,8 @@ struct WbRecon {
               WBReadCache(wbq0, (n == (IEN)) ? WBVar::wb_eint : WBVar::wb_dens,
                      m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
+
+              if (eos.wb_cellmean) {ql(n,i+1) = q0_ip1; qr(n,i) = q0_im1; return;}
 
               Real q1_im1, q1_i, q1_ip1;
               WBFaceDev(wbq0, eos.wb_face_dev,
@@ -580,6 +586,8 @@ struct WbRecon {
             WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i,
                      q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
 
+            if (eos.wb_cellmean) {dl(n,i+1) = q0_ip1; dr(n,i) = q0_im1; return;}
+
             Real q1_im1, q1_i, q1_ip1;
             WBFaceDev(wbq0, eos.wb_face_dev, WBVar::wb_pres, m, k, j, i,
                       qd(m,n,k,j,i-1), qd(m,n,k,j,i), qd(m,n,k,j,i+1),
@@ -678,6 +686,19 @@ struct WbRecon {
       const auto wb_option_ = wb_option;
       int wb_option_num;
       Real igm1 = 1.0/(gamma-1.0);
+      if (WBCellMean(wb_option)) {   // the profile that holds the cell's mass
+        const Real gm1 = gamma - 1.0;
+        WBProfile q;
+        WBCellProfile(WBWidths(), wb_option == WBOption::isothermal, gm1*e_im1/rho_im1,
+                      gm1*e_i/rho_i, gm1*e_ip1/rho_ip1, rho_i, phi_i - phi_imh,
+                      phi_iph - phi_i, q);
+        q0_i = (n == (IEN)) ? e_i : rho_i;
+        q0_imh = (n == (IEN)) ? q.pl*igm1 : q.pl/q.tl;
+        q0_iph = (n == (IEN)) ? q.pr*igm1 : q.pr/q.tr;
+        q0_im1 = q0_i;
+        q0_ip1 = q0_i;
+        return;
+      }
       Real gigm1 = gamma*igm1;
       Real gm1ig = (gamma-1.0)/gamma;
       Real ig = 1.0/gamma;
@@ -703,52 +724,6 @@ struct WbRecon {
             wb_option_num = 2;   // gamma law: the closed-form isentrope is exact
           }
           break;
-        case WBOption::polytropic:
-          {
-            // LOCAL POLYTROPE, closed form for a gamma law, T = p/d = (gamma-1) e/d.
-            // Walked in two segments like the other branches: anchor -> interface, then
-            // interface -> neighbour continuing from the interface state.
-            // T LINEAR in Phi with slope b is the exact polytrope:
-            // d(dT)/dPhi = -d => dln d/dPhi = -(1 + b)/T => d = d_0 (T/T_0)^(-(1+b)/b)
-            // (isothermal, b -> 0: d = d_0 exp(-dPhi/T_0)); e = d T/(gamma-1).
-            // b per side, centred or one-sided by Phi's monotonicity (WBPolySlopes)
-            const Real gm1_ = gamma - 1.0;
-            const Real t_i = gm1_*e_i/rho_i;
-            Real b_m, b_p;
-            WBPolySlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, gm1_*e_im1/rho_im1,
-                         t_i, gm1_*e_ip1/rho_ip1, b_m, b_p);
-            // clamp_dt (<mhd>/wb_clamp_ideal, x1 cache only): BOUND THE TEMPERATURE
-            // EXTRAPOLATION as the general-EOS walk does (wb_background.hpp): limit the
-            // DECREASE of T over a segment to half the starting temperature, so a small
-            // positive t1 cannot overflow pow(t1/t0, -(1+b)/b) across a steep T jump;
-            // the branch degrades toward its isothermal member instead.
-            // Where the clamp does not bite, be IS b bit for bit.
-            auto step = [&](const Real b, const Real d0, const Real t0, const Real dphi,
-                            Real &d1, Real &t1) {
-              const Real be = (clamp_dt && b*dphi < -0.5*t0) ? (-0.5*t0/dphi) : b;
-              t1 = t0 + be*dphi;
-              if (fabs(be) > 1.0e-10 && t1 > 0.0) {
-                d1 = d0*pow(t1/t0, -(1.0 + be)/be);
-              } else {
-                t1 = t0;
-                d1 = d0*exp(-dphi/t0);
-              }
-            };
-            Real d_imh, t_imh, d_iph, t_iph, d_im1, t_im1, d_ip1, t_ip1;
-            step(b_m, rho_i, t_i, phi_imh - phi_i, d_imh, t_imh);
-            step(b_p, rho_i, t_i, phi_iph - phi_i, d_iph, t_iph);
-            step(b_m, d_imh, t_imh, phi_im1 - phi_imh, d_im1, t_im1);
-            step(b_p, d_iph, t_iph, phi_ip1 - phi_iph, d_ip1, t_ip1);
-            if (n == (IEN)) {
-              q0_i = e_i;
-              q0_imh = d_imh*t_imh*igm1; q0_iph = d_iph*t_iph*igm1;
-              q0_im1 = d_im1*t_im1*igm1; q0_ip1 = d_ip1*t_ip1*igm1;
-            } else {
-              q0_i = rho_i;
-              q0_imh = d_imh; q0_iph = d_iph; q0_im1 = d_im1; q0_ip1 = d_ip1;
-            }
-            return;
-          }
         case WBOption::adaptive:
         case WBOption::adaptive_fast:
           {

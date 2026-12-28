@@ -490,6 +490,12 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
                 << "' not implemented for hydro" << std::endl;
       std::exit(EXIT_FAILURE);
     }
+    peos->eos_data.wb_cellmean = WBCellMean(wb_option);
+    if (peos->eos_data.wb_cellmean) {
+      recipe::NoEffect(pin, "hydro", {"wb_guard_ideal", "wb_clamp_ideal", "wb_plm_range",
+                       "wb_plm_smooth", "wb_ext_ref", "wb_ext_keep"},
+                       "with wb_option = " + wb_opt + " (utils/wb_cellmean.hpp)");
+    }
       // <hydro>/wb_dirs = x1 (default) | all (read only when named)
       if (pin->DoesParameterExist("hydro","wb_dirs")) {
         const std::string wd = pin->GetString("hydro","wb_dirs");
@@ -521,7 +527,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
         Kokkos::realloc(wbq2, nmb, 15, c3, c2, c1);
         if (wbg_cnt.extent(0) == 0) Kokkos::realloc(wbg_cnt, 2);
         if (c3 > 1) Kokkos::realloc(wbq3, nmb, 15, c3, c2, c1);
-        Kokkos::realloc(wbw, nmb, 7, c3, c2, c1);
+        Kokkos::realloc(wbw, nmb, 4, c3, c2, c1);
         Kokkos::deep_copy(wbw, 1.0);
         if (global_variable::my_rank == 0) {
           std::cout << "hydro: wb_dirs = all (x2/x3 dynamic well balance)"

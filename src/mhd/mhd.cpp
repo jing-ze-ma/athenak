@@ -595,6 +595,12 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
                   << "' not implemented for mhd" << std::endl;
         std::exit(EXIT_FAILURE);
       }
+      peos->eos_data.wb_cellmean = WBCellMean(wb_option);
+      if (peos->eos_data.wb_cellmean) {
+        recipe::NoEffect(pin, "mhd", {"wb_guard_ideal", "wb_clamp_ideal", "wb_plm_range",
+                         "wb_plm_smooth", "wb_ext_ref", "wb_ext_keep"},
+                         "with wb_option = " + wb_opt + " (utils/wb_cellmean.hpp)");
+      }
         // <mhd>/wb_dirs = x1 (default) | all (read only when named)
         if (pin->DoesParameterExist("mhd","wb_dirs")) {
           const std::string wd = pin->GetString("mhd","wb_dirs");
@@ -622,7 +628,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
           Kokkos::realloc(wbq2, nmbw, 15, c3, c2, c1);
           if (wbg_cnt.extent(0) == 0) Kokkos::realloc(wbg_cnt, 2);
           if (c3 > 1) Kokkos::realloc(wbq3, nmbw, 15, c3, c2, c1);
-          Kokkos::realloc(wbw, nmbw, 7, c3, c2, c1);
+          Kokkos::realloc(wbw, nmbw, 4, c3, c2, c1);
           Kokkos::deep_copy(wbw, 1.0);
           if (global_variable::my_rank == 0) {
             std::cout << "mhd: wb_dirs = all (x2/x3 dynamic well balance)"

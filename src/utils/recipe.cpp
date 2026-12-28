@@ -42,6 +42,15 @@ void CheckRemoved(ParameterInput *pin) {
 
 void Log(const std::string &line) {Lines().push_back(line);}
 
+void NoEffect(ParameterInput *pin, const std::string &block,
+              const std::vector<std::string> &keys, const std::string &why) {
+  for (const auto &k : keys) {
+    if (pin->DoesParameterExist(block, k)) {
+      Log("<" + block + ">/" + k + " has no effect " + why);
+    }
+  }
+}
+
 void Rule(ParameterInput *pin, const std::string &block, const std::string &key,
           const std::string &value) {
   if (!pin->DoesParameterExist(block, key) ||

@@ -12,6 +12,7 @@
 //! in ONE block at start-up (PrintLog, rank 0, after the problem generator).
 
 #include <string>
+#include <vector>
 
 #include "athena.hpp"
 
@@ -21,6 +22,9 @@ namespace recipe {
 bool NewDefaults(ParameterInput *pin);    // a fresh run (not a restart)
 // FATAL if <job>/recipe or a removed key is named
 void CheckRemoved(ParameterInput *pin);
+void NoEffect(ParameterInput *pin, const std::string &block,
+              const std::vector<std::string> &keys, const std::string &why);
+                                         // a line for each key that the deck sets in vain
 void Log(const std::string &line);        // one defaulted key (or why it stayed off)
 // a removed key whose value the code derives: FATAL if named, or stored in a restart
 // file, with a value other than the rule's

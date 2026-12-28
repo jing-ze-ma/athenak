@@ -74,6 +74,9 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     return hpc(m,k0,j0,i);});
   std::vector<Real> cpf = x1rows::Column(pmbp, n1m1 + 2, [&](const int m, const int i) {
     return hpf(m,k0,j0,i);});
+  auto hp0 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ph->phi0->x1f);
+  const std::vector<Real> cp0 = x1rows::Column(pmbp, n1m1 + 2,
+      [&](const int m, const int i) {return hp0(m,k0,j0,i);});
   std::vector<Real> car(n1, 0.0);
   // the column's indices g0 <= g < g1 into every block (cells, or faces: nb = n1m1 + 2)
   auto scat = [&](decltype(hpc) &h, const std::vector<Real> &c, const int nb,
@@ -108,8 +111,10 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     be[i] = ec[i];
   }
   const WBOption wbo = ph->wb_option;
+  std::vector<Real> ps;   // (StarPushSlope of cpf: anew whenever a whole cpf is new)
+  auto slopes = [&]() { ps = StarPushSlope(cp0, cpf, gx1f, gx1v); };
   auto walk = [&](const int i, const Real di, Real &pimh, Real &piph) {
-    StarWalkFaceP(eos, wbo, bd, be, tc, cpc, cpf, i, di, pimh, piph);
+    StarWalkFaceP(eos, wbo, bd, be, tc, cpc, cpf, gx1f, gx1v, ps, i, di, pimh, piph);
   };
   Real rmax = 0.0;
   auto solve = [&](const int i, const Real target) {  // PR_i(d_i) = target
@@ -175,12 +180,25 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
     }
   };
+  Real chw = 0.0;   // the last round's change of rho
   auto march = [&]() {
-    for (int i=ianc; i>=is; --i) {
-      Real pl, pr;
-      walk(i+1, bd[i+1], pl, pr);
-      solve(i, pl);
+    // (repeated: the p/rho of a cell, which its neighbours' profiles take their slope
+    // from, moves a little with its rho at fixed T where the gas ionises)
+    Real ch = 1.0;
+    slopes();
+    for (int it=0; it<40 && ch > kStarWalkEnd; ++it) {
+      ch = 0.0;
+      rmax = 0.0;
+      for (int i=ianc; i>=is; --i) {
+        Real pl, pr;
+        const Real d0 = bd[i];
+        walk(i+1, bd[i+1], pl, pr);
+        solve(i, pl);
+        ch = std::max(ch, fabs(bd[i]/d0 - 1.0));
+      }
+      if (it == 0) scaled();
     }
+    chw = ch;
     for (int it=0; it<8; ++it) {
       scaled();
       Real pl, pr;
@@ -343,6 +361,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
           cpc[i] = cpf[i] + seg(car[i], gx1f[i], gx1v[i]);
         }
         if (bgh) ghost();
+        slopes();
         for (int i=is; i<=ianc; ++i) {
           Real pl, pr, ql, qr;
           walk(i, bd[i], pl, pr);
@@ -467,6 +486,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     for (; !newt && sw<2000 && chg > 1.0e-12 && nstag < 50; ++sw) {
       if (chg < 0.5*cbest) {cbest = chg; nstag = 0;} else {++nstag;}
       chg = 0.0;
+      slopes();
       auto hk = kap(0, std::min(ianc + 2, n1 - 1));
       for (int i=ianc; i>=is; --i) {
         const Real ff = linF(gx1f[i+1]), dl = gx1v[i+1] - gx1v[i];
@@ -660,6 +680,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     march();
     if (outer > 0 && wchg < 1.0e-13) break;
   }
+  StarWalkSettled("star_ic_balance", chw);
   {
     Kokkos::deep_copy(har, pvet->arad_ref);
     for (int n=0; n<NW; ++n) car[is+n] = aw[n];

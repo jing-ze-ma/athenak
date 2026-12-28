@@ -220,19 +220,42 @@ void StarPhiReport(MeshBlockPack *pmbp, const std::vector<Real> &aref0,
   }
 }
 
+//! the slope of a_ref inside every cell, from Phi_0 and Phi_eff at the x1 faces, as the
+//! run takes it (hydro::WbPush)
+std::vector<Real> StarPushSlope(const std::vector<Real> &p0f, const std::vector<Real> &pf,
+                                const std::vector<Real> &x1f,
+                                const std::vector<Real> &x1v) {
+  const int n = static_cast<int>(x1v.size());
+  auto at = [&](const int i) {
+    return ((p0f[i+1] - p0f[i]) - (pf[i+1] - pf[i]))/(x1f[i+1] - x1f[i]);
+  };
+  std::vector<Real> s(n, 0.0);
+  for (int i=1; i<n-1; ++i) {
+    const WBWidths g{x1v[i] - x1f[i], x1f[i+1] - x1v[i], x1v[i] - x1v[i-1],
+                     x1v[i+1] - x1v[i]};
+    s[i] = WBLimited(g, (at(i) - at(i-1))/g.dl, (at(i+1) - at(i))/g.dr);
+  }
+  return s;
+}
+
 //! the WB stencil's pressures at the x1 faces i and i + 1 of the column's cell i at the
-//! trial rho di (its own T; the neighbours' bd, be, tc; Phi_eff pc, pf): the hydrostatic
-//! walk of star_ic_balance, StarIcPost and StarIcEquil
+//! trial rho di (its own T; the neighbours' bd, be, tc; Phi_eff pc, pf; ps:
+//! StarPushSlope): the hydrostatic walk of star_ic_balance, StarIcPost and StarIcEquil
+//! (x1f, x1v: the column's faces and centres)
 void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Real> &bd,
                    const std::vector<Real> &be, const std::vector<Real> &tc,
-                   const std::vector<Real> &pc, const std::vector<Real> &pf, const int i,
-                   const Real di, Real &pimh, Real &piph) {
+                   const std::vector<Real> &pc, const std::vector<Real> &pf,
+                   const std::vector<Real> &x1f, const std::vector<Real> &x1v,
+                   const std::vector<Real> &ps, const int i, const Real di, Real &pimh,
+                   Real &piph) {
   Real ei, p, cr, ct, cv;
   eos.ThermoAt(di, tc[i], ei, p, cr, ct, cv);
   WBState s0, s1, s2, s3, s4;
   WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
                       pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
-                      tc[i-1], tc[i], tc[i+1]);
+                      tc[i-1], tc[i], tc[i+1],
+                      WBWidths{x1v[i] - x1f[i], x1f[i+1] - x1v[i], x1v[i] - x1v[i-1],
+                               x1v[i+1] - x1v[i], ps[i]});
   pimh = s1.p;
   piph = s3.p;
 }
@@ -367,47 +390,62 @@ void StarIcPost(Mesh *pm) {
     Real p, cr, ct, cv;
     eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
   }
-  std::vector<Real> pc, pf;
+  std::vector<Real> pc, pf, ps;   // (ps: of the pass before, as a_ref)
   auto walk = [&](const int i, const Real di, Real &pimh, Real &piph) {
-    StarWalkFaceP(eos, wbo, bd, be, tc, pc, pf, i, di, pimh, piph);
+    StarWalkFaceP(eos, wbo, bd, be, tc, pc, pf, x1f, x1v, ps, i, di, pimh, piph);
   };
   // a_ref of the cells ia..ie: start from the pgen's
   std::vector<Real> a(ie - ia + 1), an(ie - ia + 1);
   for (int i=ia; i<=ie; ++i) a[i - ia] = ar0[i];
   int ilast = ia - 1, npass = 0, iprev = -1;
-  Real rmx = 0.0, chg = 0.0;
+  Real rmx = 0.0, chg = 0.0, chw = 0.0;
   for (int pass=0; pass<60; ++pass) {
     ++npass;
     iprev = ilast;
     StarAtmPhiEff(ia, ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
+    ps = StarPushSlope(p0f, pf, x1f, x1v);
     // outward: PL_i(d_i) = PR_{i-1}(d_{i-1}), from ia; stop where rho reaches the floor
     for (int i=ia; i<=ie+1; ++i) {
       bd[i] = d0[i];
       Real p, cr, ct, cv;
       eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
     }
-    ilast = ia - 1;
-    rmx = 0.0;
-    for (int i=ia; i<=ie; ++i) {
-      Real pl, pr;
-      walk(i-1, bd[i-1], pl, pr);
-      const Real target = pr;
-      auto res = [&](const Real lx) {
-        Real q1, q2;
-        walk(i, exp(lx), q1, q2);
-        return q1/target - 1.0;
-      };
-      const auto r = StarSecant(log(bd[i]), res);
-      if (!std::isfinite(r.first) || !(exp(r.first) > dfl*(1.0 + 1.0e-6)) ||
-          fabs(r.second) > 1.0e-10) {
-        break;
+    // (repeated, as StarBalance: the slope of p/rho)
+    Real ch = 1.0;
+    for (int it=0; it<40 && ch > kStarWalkEnd; ++it) {
+      const int il0 = ilast;
+      ch = 0.0;
+      ilast = ia - 1;
+      rmx = 0.0;
+      for (int i=ia; i<=ie; ++i) {
+        Real pl, pr;
+        walk(i-1, bd[i-1], pl, pr);
+        const Real target = pr;
+        auto res = [&](const Real lx) {
+          Real q1, q2;
+          walk(i, exp(lx), q1, q2);
+          return q1/target - 1.0;
+        };
+        const auto r = StarSecant(log(bd[i]), res);
+        if (!std::isfinite(r.first) || !(exp(r.first) > dfl*(1.0 + 1.0e-6)) ||
+            fabs(r.second) > 1.0e-10) {
+          break;
+        }
+        rmx = std::max(rmx, fabs(r.second));
+        ch = std::max(ch, fabs(exp(r.first)/bd[i] - 1.0));
+        bd[i] = exp(r.first);
+        Real p, cr, ct, cv;
+        eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
+        ilast = i;
       }
-      rmx = std::max(rmx, fabs(r.second));
-      bd[i] = exp(r.first);
-      Real p, cr, ct, cv;
-      eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
-      ilast = i;
+      if (it > 0 && ilast != il0) ch = 1.0;   // (the march's end moved)
+      for (int i=ilast+1; i<=ie; ++i) {
+        bd[i] = d0[i];
+        Real p, cr, ct, cv;
+        eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
+      }
     }
+    chw = ch;
     if (ilast < ia) break;
     // the module's face-mean force at this state (cells ia..ilast; the floor above keeps
     // the pgen's a_ref)
@@ -445,6 +483,7 @@ void StarIcPost(Mesh *pm) {
     if (chg < 1.0e-12 && ilast == iprev) break;
     a = an;
   }
+  StarWalkSettled("star_ic_rad_atm_post", chw);
   // the cells above ilast keep the pgen's a_ref (what a restart rebuilds; a no-op after
   // a converged pass) and Phi_eff follows a
   for (int i=ilast+1; i<=ie; ++i) a[i - ia] = ar0[i];
@@ -764,9 +803,9 @@ void StarIcEquil(Mesh *pm) {
     }
   };
   ghosts();
-  std::vector<Real> pc, pf;
+  std::vector<Real> pc, pf, ps;   // (ps: of the pass before, as a_ref)
   auto walk = [&](const int i, const Real di, Real &pimh, Real &piph) {
-    StarWalkFaceP(eos, wbo, bd, be, tc, pc, pf, i, di, pimh, piph);
+    StarWalkFaceP(eos, wbo, bd, be, tc, pc, pf, x1f, x1v, ps, i, di, pimh, piph);
   };
   // the floor: the cells at the column's floor density are not hydrostatic (sponge)
   auto above = [&](const int i) { return bd[i] > dfl*(1.0 + 1.0e-6); };
@@ -774,6 +813,7 @@ void StarIcEquil(Mesh *pm) {
   // as an acceleration (Delta p / (rho_face dr)) / g, interior faces below the floor
   pc = pc0;
   pf = pf0;
+  ps = StarPushSlope(p0f, pf, x1f, x1v);
   Real rmm = 0.0, rmh = 0.0, rrm = 0.0, rrh = 0.0;
   for (int i=is; i<ie; ++i) {
     if (!above(i) || !above(i+1)) continue;
@@ -1047,7 +1087,7 @@ void StarIcEquil(Mesh *pm) {
   for (int i=is; i<=ie; ++i) a[i - is] = above(i) ? fv[i]/bd[i] : ar0[i];
   std::vector<Real> ap(a);   // a of the previous pass (convergence of the passes)
   int ilast = ie, npass = 0, nstop = 0, istop = -1;   // (nstop: passes stopped early)
-  Real chg = 0.0, rmx = 0.0, rstop = 0.0;
+  Real chg = 0.0, rmx = 0.0, rstop = 0.0, chw = 0.0;   // (chw: rho's change in a pass)
   // Phi_eff of cell i for a trial a_i = f_i/d_i, the face x1f(i) kept: pc[i], pf[i+1],
   // and pc[i+1] shifted with pf[i+1] (only differences enter the walk; the final
   // StarAtmPhiEff rebuilds them).  a_i is solved WITH d_i: lagged by a pass it amplifies
@@ -1074,7 +1114,9 @@ void StarIcEquil(Mesh *pm) {
   for (int pass=0; pass<200; ++pass) {
     ++npass;
     StarAtmPhiEff(is, ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
+    ps = StarPushSlope(p0f, pf, x1f, x1v);
     rmx = 0.0;
+    chw = 0.0;
     ghosts();
     // from the wall cell (its rho kept) to the floor: at fixed f the march is stable only
     // outward, a rho error grows inward like (rho_in/rho_out)^(Gamma/(1 - Gamma))
@@ -1102,6 +1144,7 @@ void StarIcEquil(Mesh *pm) {
         break;
       }
       rmx = std::max(rmx, fabs(r.second));
+      chw = std::max(chw, fabs(exp(r.first)/bd[i] - 1.0));
       bd[i] = exp(r.first);
       setcell(i);
       ilast = i;
@@ -1118,8 +1161,9 @@ void StarIcEquil(Mesh *pm) {
     }
     a = an;
     ap = an;
-    if (chg < 1.0e-14) break;
+    if (chg < 1.0e-14 && chw < kStarWalkEnd) break;
   }
+  StarWalkSettled("star_ic_equil", chw);
   StarAtmPhiEff(is, ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
   // the next round's rho, T and E: this one's, mixed with the last rounds'
   if (mix && rel) {

@@ -228,6 +228,61 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   auto rr = hydro::WbRadRef(pmy_pack);   // (wb_level: the reference radiation force)
   auto gc = wbg_cnt;
   const Real dfl = eos.dfloor;   // (wb_guard: a density-floor cell counted apart)
+  if (WBCellMean(wbo)) {   // utils/wb_cellmean.hpp
+    auto &x1v = pmy_pack->pcoord->x1v;
+    auto &x1f = pmy_pack->pcoord->xx1f;
+    const bool cv = (x1v.extent_int(1) > 1), iso = (wbo == WBOption::isothermal);
+    auto &wd = wder;
+    const Real gm1 = eos.gamma - 1.0;
+    auto &bcs = pmy_pack->pmb->mb_bcs;
+    const bool ones = wall_wb_onesided, wix1 = wall_closed_ix1;
+    const auto push = hydro::MakeWbPush(*this, pmy_pack);
+    radvet::par_for_lb("wbcell", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1-nx,
+                       ie+1+nx,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real fm = phicc(m,k,j,i-1), fmh = phi(m,k,j,i), fph = phi(m,k,j,i+1);
+      Real fp = phicc(m,k,j,i+1);
+      const Real fc = phicc(m,k,j,i);
+      hydro::WbRadPhi(rr, 1, m, k, j, i, fm, fmh, fph, fp);
+      Real d3[3], p3[3];
+      for (int q=0; q<3; ++q) {
+        d3[q] = w0_(m,IDN,k,j,i-1+q);
+        p3[q] = gen ? wd(m,IDPR,k,j,i-1+q) : gm1*w0_(m,IEN,k,j,i-1+q);
+      }
+      WBWidths g = WBCellWidths(cv, x1v, x1f, m, i);
+      g.s = push.Slope(m, k, j, i);
+      if (!WBCellBuild(c, g, iso, m, k, j, i, d3, p3, w0_(m,IEN,k,j,i), fc - fmh,
+                       fph - fc) && i >= is-1 && i <= ie+1) {
+        Kokkos::atomic_add(&gc(d3[1] > 1.01*dfl ? 0 : 1), 1.0);
+      }
+    });
+    radvet::par_for_lb("wbstate", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1, ie+1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      WBNear nb;
+      if (nx == 0) {
+        nb = WBNeighbours(phicc, phi, rr, cv, x1v, x1f, iso, 1, m, k, j, i);
+        nb.s[0] = push.Step(m, k, j, i-1);
+        nb.s[1] = push.Step(m, k, j, i);
+      }
+      Real d3[3], p3[3], e3[3];
+      for (int q=0; q<3; ++q) {
+        d3[q] = w0_(m,IDN,k,j,i-1+q);
+        e3[q] = w0_(m,IEN,k,j,i-1+q);
+        p3[q] = gen ? wd(m,IDPR,k,j,i-1+q) : gm1*e3[q];
+      }
+      // a closed wall's ghosts carry no departure of their own (reconstruct/wb_wall.hpp)
+      int side = 0;
+      if (ones && i == is) {
+        const BoundaryFlag b = bcs.d_view(m, BoundaryFace::inner_x1);
+        if (b == BoundaryFlag::reflect || (wix1 && b == BoundaryFlag::user)) side = -1;
+      }
+      if (ones && i == ie &&
+          bcs.d_view(m, BoundaryFace::outer_x1) == BoundaryFlag::reflect) side = 1;
+      WBCellStates(c, WBCellWidths(cv, x1v, x1f, m, i), m, k, j, i, 0, 0, 1, nx > 0,
+                   d3, p3, e3, nb, side);
+    });
+    return;
+  }
   radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1-nx,
                        ie+1+nx,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

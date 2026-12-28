@@ -57,6 +57,7 @@
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
 #include "pgen/pgen.hpp"
+#include "utils/wb_cellmean.hpp"
 
 namespace {
 struct WbAllV {
@@ -296,6 +297,27 @@ void WbAllFillRange(Mesh *pm, const int il, const int iu, const int jl, const in
     WbAllX(gg, 0, m, k, j, i, x, y, z);
     Real p, d, v1, v2, v3;
     WbAllState(v, WbAllPhi(v, x, y, z), WbAllS(v, x, y, z), p, d);
+    {   // rho and p: means over the cell in x1, Phi linear in each half of it
+      const Real gx[4] = {0.1834346424956498, 0.5255324099163290, 0.7966664774136267,
+                          0.9602898564975363};
+      const Real gw[4] = {0.1813418916891810, 0.1568533229389436, 0.1111905172266872,
+                          0.0506142681451881};
+      const Real fc = WbAllPhi(v, x, y, z), sc = WbAllS(v, x, y, z);
+      const WBWidths w = WBCellWidths(gg.sp || gg.cs, gg.x1v, gg.x1f, m, i);
+      p = 0.0; d = 0.0;
+      for (int h = 0; h < 2; ++h) {
+        Real xf, yf, zf;
+        WbAllX(gg, 1, m, k, j, i + h, xf, yf, zf);
+        const Real ff = WbAllPhi(v, xf, yf, zf), sf = WbAllS(v, xf, yf, zf);
+        const Real wh = (h == 0 ? w.hl : w.hr)/(w.hl + w.hr);
+        for (int q = 0; q < 8; ++q) {
+          const Real t = 0.5*(1.0 + (q < 4 ? gx[q] : -gx[q-4])), wt = wh*gw[q % 4];
+          Real pq, dq;
+          WbAllState(v, fc + t*(ff - fc), sc + t*(sf - sc), pq, dq);
+          p += wt*pq; d += wt*dq;
+        }
+      }
+    }
     WbAllVel(v, x, y, z, v1, v2, v3);
     if (v.flow == 3 && !only_ghosts) {
       const Real s = exp(-SQR(((gg.sp ? x : sqrt(x*x + y*y + z*z)) - v.s0)/v.delta));

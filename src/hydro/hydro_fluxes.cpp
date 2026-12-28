@@ -263,7 +263,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                               phi_wb_x1f_, wbq0_, true, wl, wr, wb_all_, wb_phimax_);
       } else {
     if (wb_all_) {   // x1 through the same routine (w = 1)
-      WbAllPLM(member, use_wb_rho_, 1, m, k, j, il-1, iu, w0_, wbq0_, wbw_, wl, wr,
+      WbAllPLM(member, use_wb_rho_, 1, m, k, j, il-1, iu, w0_, wbq0_, wbw_,
+               eos_.wb_cellmean, wl, wr,
                eos_.wb_face_dev);
     } else if (use_wellbalance_dynamic_ && use_wb_x1_) {
       WbLocalPiecewiseLinearX1(member, eos_, wb_option_, use_wb_rho_,
@@ -310,7 +311,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                                      pwb_, pfacewb_x1f,
                                     wder_, dl, dr);
       } else if (wb_all_) {
-        WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_, dl, dr,
+        WbAllPLMDer(member, 1, m, k, j, il-1, iu, wder_, wbq0_, wbw_,
+                    eos_.wb_cellmean, dl, dr,
                     eos_.wb_face_dev);
       } else if (use_wellbalance_dynamic_ && use_wb_x1_) {
         WbPiecewiseLinearDerX1(member, eos_, wb_option_,
@@ -443,7 +445,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
         // <hydro>/wall_wb_onesided: the wall cells reconstruct their WB
         // deviation one-sided (reconstruct/wb_wall.hpp), then the mirror below
         const BoundaryFlag box1 = mb_bcs.d_view(m,BoundaryFace::outer_x1);
-        if (wwb_) {
+        if (wwb_ && !eos_.wb_cellmean) {   // (else: BuildWBCache)
           auto inr = [&](const int i) {
             return !curv1_ || (!(wb_rmax_ > 0.0 && x1v_(m,i) > wb_rmax_) &&
                                !(phicc_wb_(m,k,j,i) > wb_phimax_));
@@ -642,14 +644,15 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                                   wl_jp1, wr);
             if (wb_all_) {   // the WB deviation blended into the plain faces
               WbAllBlendGrid(member, use_wb_rho_, 2, false, m, k, j, is-1, ie+1, w0_,
-                             x2v_, x2f_, wbq2_, wbw_, wl_jp1, wr);
+                             x2v_, x2f_, wbq2_, wbw_, eos_.wb_cellmean, wl_jp1, wr);
             }
             // (over [is-1, ie+1]: the face work on [il, iu] below takes other threads'
             // entries)
             member.team_barrier();
         } else {
         if (wb_all_) {
-          WbAllPLM(member, use_wb_rho_, 2, m, k, j, il, iu, w0_, wbq2_, wbw_, wl_jp1, wr);
+          WbAllPLM(member, use_wb_rho_, 2, m, k, j, il, iu, w0_, wbq2_, wbw_,
+                   eos_.wb_cellmean, wl_jp1, wr);
         } else {
         // Reconstruct qR[j] and qL[j+1]
         switch (recon_method_) {
@@ -678,14 +681,15 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
             GridPiecewiseLinearX2(member, m, k, j, il, iu, wder_, x2v_, x2f_, dl_jp1, dr);
             if (wb_all_) {
               WbAllBlendGrid(member, false, 2, true, m, k, j, il, iu, wder_, x2v_, x2f_,
-                             wbq2_, wbw_, dl_jp1, dr);
+                             wbq2_, wbw_, eos_.wb_cellmean, dl_jp1, dr);
             }
           } else if (use_wellbalance_static_reconst_perturb_) {
         WbStaticPiecewiseLinearDerX2(member, m, k, j, il, iu,
                                      pwb_, pfacewb_x2f,
                                     wder_, dl_jp1, dr);
       } else if (wb_all_) {
-            WbAllPLMDer(member, 2, m, k, j, il, iu, wder_, wbq2_, wbw_, dl_jp1, dr);
+            WbAllPLMDer(member, 2, m, k, j, il, iu, wder_, wbq2_, wbw_,
+                        eos_.wb_cellmean, dl_jp1, dr);
       } else {
           switch (recon_method_) {
             case ReconstructionMethod::dc:
@@ -984,13 +988,14 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           GridPiecewiseLinearX3(member, m, k, j, is-1, ie+1, w0_, x3v_, x3f_, wl_kp1, wr);
           if (wb_all_) {
             WbAllBlendGrid(member, use_wb_rho_, 3, false, m, k, j, is-1, ie+1, w0_, x3v_,
-                           x3f_, wbq3_, wbw_, wl_kp1, wr);
+                           x3f_, wbq3_, wbw_, eos_.wb_cellmean, wl_kp1, wr);
           }
           // (over [is-1, ie+1]: the face work on [il, iu] below takes other threads'
           // entries)
           member.team_barrier();
         } else if (wb_all_) {
-          WbAllPLM(member, use_wb_rho_, 3, m, k, j, il, iu, w0_, wbq3_, wbw_, wl_kp1, wr);
+          WbAllPLM(member, use_wb_rho_, 3, m, k, j, il, iu, w0_, wbq3_, wbw_,
+                   eos_.wb_cellmean, wl_kp1, wr);
         } else {
         // Reconstruct qR[k] and qL[k+1]
         switch (recon_method_) {
@@ -1018,14 +1023,15 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
             GridPiecewiseLinearX3(member, m, k, j, il, iu, wder_, x3v_, x3f_, dl_kp1, dr);
             if (wb_all_) {
               WbAllBlendGrid(member, false, 3, true, m, k, j, il, iu, wder_, x3v_, x3f_,
-                             wbq3_, wbw_, dl_kp1, dr);
+                             wbq3_, wbw_, eos_.wb_cellmean, dl_kp1, dr);
             }
           } else if (use_wellbalance_static_reconst_perturb_) {
         WbStaticPiecewiseLinearDerX3(member, m, k, j, il, iu,
                                      pwb_, pfacewb_x3f,
                                     wder_, dl_kp1, dr);
       } else if (wb_all_) {
-            WbAllPLMDer(member, 3, m, k, j, il, iu, wder_, wbq3_, wbw_, dl_kp1, dr);
+            WbAllPLMDer(member, 3, m, k, j, il, iu, wder_, wbq3_, wbw_,
+                        eos_.wb_cellmean, dl_kp1, dr);
       } else {
           switch (recon_method_) {
             case ReconstructionMethod::dc:

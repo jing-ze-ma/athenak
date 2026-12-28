@@ -3342,9 +3342,9 @@ def t_wb_ext(c):
     closed wall has its own first-order error), second order.  lin: T goes on changing
     where the potential turns, both turns on a cell face, so a half cell there spans
     almost no potential (a star whose light force crosses gravity): second order too; a
-    walk whose density runs off there moves the gas at 0.2 c_s.  off: wb_ext_ref = false,
-    whose faces drop the background at the extrema, must move; keep: wb_ext_keep = true
-    in its place, at rest.  sense: a bump of the gas,
+    walk whose density runs off there moves the gas at 0.2 c_s.  off: no hydrostatic
+    background at all, must move (0.15 c_s); keep: wb_ext_keep = true for wb_ext_ref, at
+    rest.  sense: a bump of the gas,
     p highest where the background's p is lowest, 4 cycles: the key must change nothing
     (maxdiff)"""
     def vmax(d):
@@ -3355,6 +3355,7 @@ def t_wb_ext(c):
     lin = dict(poly, **{'problem/strat': 'linrho', 'problem/beta': 0.25,
                         'problem/gm': 0.3, 'problem/x0': 0.5*(a + b),
                         'problem/r_ref': 0.5*(a + b), 'problem/soft': (b - a)/np.pi})
+    none = {'hydro/wellbalance_dynamic': 'false', 'hydro/wb_x1': 'false'}
     off = {'hydro/wb_ext_ref': 'false', 'hydro/wb_ext_keep': 'false'}
     keep = {'hydro/wb_ext_ref': 'false', 'hydro/wb_ext_keep': 'true'}
     fine = {'mesh/nx1': 192, 'meshblock/nx1': 96}
@@ -3362,7 +3363,7 @@ def t_wb_ext(c):
             'mesh/ox1_bc': 'user', 'problem/flow': 'pulse', 'problem/bump': 0.1,
             'problem/s0': 1.755, 'problem/delta': 0.05, 'time/nlim': 4}
     d = c.runs([('wb_ripple.athinput', t, o, {}) for t, o in (
-        ('iso', {}), ('off', off), ('poly', poly), ('poly2', dict(poly, **fine)),
+        ('iso', {}), ('off', none), ('poly', poly), ('poly2', dict(poly, **fine)),
         ('bump', bump), ('bump_off', dict(bump, **off)),
         ('lin', lin), ('lin2', dict(lin, **fine)), ('keep', keep))])
     v = [vmax(x) for x in d[:4] + d[6:]]
@@ -5714,17 +5715,18 @@ def t_star_layer(c, g='sp'):
 
 
 def dt_ladder(c, s, hst, zones, out, n=8, ranks=1, tag='', star=False,
-              rst_out='output9'):
-    """n steps of 0.9 of its last dt from the end state of run s, at dt, dt/2, dt/4, dt/8:
-    out gets the mean differences of neighbouring steps over the mean value (err_*) and
-    their orders, of v_r, F_r, E and T in the x1 cells of each zone.  The steps are
-    counted: up to a time, round-off decides whether one more of 1e-11 s follows the last,
-    and F_r at the surface moves by 5.6e-7 over it (more than dt/4 against dt/8)."""
+              rst_out='output9', ks=(3, 2, 1, 0)):
+    """n steps of 0.9 of its last dt from the end state of run s, at dt, dt/2, dt/4, dt/8
+    (dt/2^k for the k of ks, the shortest step first): out gets the mean differences of
+    neighbouring steps over the mean value (err_*) and their orders, of v_r, F_r, E and T
+    in the x1 cells of each zone.  The steps are counted: up to a time, round-off decides
+    whether one more of 1e-11 s follows the last, and F_r at the surface moves by 5.6e-7
+    over it (more than dt/4 against dt/8)."""
     h = vett.read_hst(glob.glob(os.path.join(s, hst))[0])[1]
     dt, rst = 0.9*h[-1, 1], os.path.abspath(vett.glob_rst(s)[-1])
     n0 = vett.read_bin(vett.bins(s, 'vet')[-1])['cycle']
-    ks = (3, 2, 1, 0)   # all at once, the longest first; run s's wall per step sets their
-    # timeouts (n 2^k steps each; 5 x the measured cost + 10 min, at least 3600 s)
+    # all at once, the longest first; run s's wall per step sets their timeouts (n 2^k
+    # steps each; 5 x the measured cost + 10 min, at least 3600 s)
     step = c.walls[s]/n0
     dirs = ['%sdt%d' % (tag, 2**k) for k in ks]
     for d in dirs:
@@ -5739,7 +5741,7 @@ def dt_ladder(c, s, hst, zones, out, n=8, ranks=1, tag='', star=False,
             {'restart': rst, 'ranks': ranks, 'timeout': timeout})
     ds = c.on(c.star if star else c.exe).runs([
         spec(k, d, max(3600, int(5*step*n*2**k) + 600))
-        for k, d in zip(ks, dirs)], at_once=4)   # (dt/8 first)
+        for k, d in zip(ks, dirs)], at_once=4)   # (the shortest step first)
     f = []
     for d in ds[::-1]:
         m, w = [{q: np.stack([g[q] for _, g in vett.read_blocks(vett.bins(d, v)[-1])])
@@ -5780,7 +5782,13 @@ def t_order_star_column(c, g='sp'):
     radiation solve (merge_lat_one): with the older merging v_r was 0.1 to 0.6 there.
     Zones wall, cells 0 - 2, and merge, 12 - 14, just above the change from 4 to 2: E is
     still first order in part (its shell mean, errors 1e-9 and 2e-8), "open" bounds.
-    order_vr_wall is taken over all the halvings together, pairs_vr_wall one by one."""
+    order_vr_wall is taken over all the halvings together, pairs_vr_wall one by one.
+    order_vr_damp and order_F_damp of cs also, down to dt/16.  Reason: the layer is 4 cells
+    of a star with cell noise, so one halving's order there is a noisy number.  With eight
+    seeds of the noise a single halving gave 1.82 to 2.15 (standard deviation 0.05 to 0.10),
+    all the halvings together 1.94 to 2.04 (0.03), mean 1.98; before the balance from cell
+    means 1.86 to 2.09 (0.03 to 0.05) and 1.94 to 2.02 (0.02), mean 1.98.  A first-order
+    damping gives 1.0.  The other zones and E, T are judged to dt/8."""
     o = {'time/nlim': 60, 'output2/dcycle': None,
          'output3/dcycle': None, 'output2/dt': 1.0e30, 'output3/dt': 1.0e30,
          'problem/star_damp_n': 3.0e-5, 'problem/star_damp_gmax': 1,
@@ -5809,8 +5817,17 @@ def t_order_star_column(c, g='sp'):
     if g == 'cs':
         z += (('wall', slice(0, 3)), ('merge', slice(12, 15)))
     dt_ladder(c, s, '*.hydro.hst', z, out, ranks=1 if g == 'sp' else 6, star=True,
-              rst_out='output9' if g == 'sp' else 'output5')
+              rst_out='output9' if g == 'sp' else 'output5',
+              ks=(3, 2, 1, 0) if g == 'sp' else (4, 3, 2, 1, 0))
     if g == 'cs':   # (one halving scatters by +- .1 in the wall's three cells)
+        for q in ('vr_damp', 'F_damp'):
+            e = out['err_' + q]
+            out['pairs_' + q] = out['order_' + q]
+            out['order_' + q] = float(np.log2(e[0]/e[-1])/(len(e) - 1))
+        for q in [q[4:] for q in out if q.startswith('err_')]:   # (the others: to dt/8)
+            if q not in ('vr_damp', 'F_damp'):
+                out['err_' + q] = out['err_' + q][:3]
+                out['order_' + q] = out['order_' + q][:2]
         e = out['err_vr_wall']
         out['pairs_vr_wall'] = out['order_vr_wall']
         out['order_vr_wall'] = float(np.log2(e[0]/e[-1])/(len(e) - 1))

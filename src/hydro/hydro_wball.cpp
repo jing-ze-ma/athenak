@@ -81,7 +81,6 @@ void WbAllBuild(WbAllCtx &c) {
       const Real t = (tc > 0.0) ? tc : eos.Temperature(d, e);
       Real et, p, chir, chit, cv;
       eos.ThermoAt(d, t, et, p, chir, chit, cv);
-      ww(m,4,k,j,i) = p; ww(m,5,k,j,i) = chir; ww(m,6,k,j,i) = chit;
       // the weight's pressure: the same table value as eos.Pressure(d,e,T)
       ww(m,3,k,j,i) = p;
     });
@@ -132,6 +131,10 @@ void WbAllBuild(WbAllCtx &c) {
     }
     const int ias = indcs.is, ies = indcs.ie, jas = indcs.js, jes = indcs.je;
     const int kas = indcs.ks, kes = indcs.ke;
+    const bool cm = eos.wb_cellmean, iso = (wbo == WBOption::isothermal);
+    const bool sp = pmy_pack->pmesh->use_spherical_polar;
+    auto xv = dj ? pmy_pack->pcoord->x2v_rec : pmy_pack->pcoord->x3v;
+    auto xf = dj ? pmy_pack->pcoord->xx2f : pmy_pack->pcoord->xx3f;
     par_for("wball_cache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int km = k - dk, kp = k + dk, jm = j - dj, jp = j + dj;
@@ -143,12 +146,20 @@ void WbAllBuild(WbAllCtx &c) {
       Real fmh = phif(m,k,j,i), fph = phif(m,kp,jp,i);
       const Real fc = phicc(m,k,j,i);
       WbRadPhi(rr, dir, m, k, j, i, fm, fmh, fph, fp);
-      if (gen) {
+      if (cm) {   // utils/wb_cellmean.hpp
+        const Real d3[3] = {dm, dc, dp};
+        const Real p3[3] = {gen ? ww(m,3,km,jm,i) : gm1*em, gen ? ww(m,3,k,j,i) : gm1*ec,
+                            gen ? ww(m,3,kp,jp,i) : gm1*ep};
+        if (!WBCellBuild(c, WBCellWidths(sp, xv, xf, m, dj ? j : k), iso, m, k, j, i, d3,
+                         p3, ec, fc - fmh, fph - fc) && i >= ias && i <= ies &&
+            j >= jas && j <= jes && k >= kas && k <= kes) {
+          Kokkos::atomic_add(&gc(dc > 1.01*eos.dfloor ? 0 : 1), 1.0);
+        }
+      } else if (gen) {
         WBState s_m, s_mh, s_c, s_ph, s_p;
-        const Real th[3] = {ww(m,4,k,j,i), ww(m,5,k,j,i), ww(m,6,k,j,i)};
         WBBackgroundStencil(eos, wbo, dm, dc, dp, em, ec, ep, fm, fmh, fc, fph, fp,
                             s_m, s_mh, s_c, s_ph, s_p, WBT(wt,m,km,jm,i), WBT(wt,m,k,j,i),
-                            WBT(wt,m,kp,jp,i), th);
+                            WBT(wt,m,kp,jp,i));
         c(m,0,k,j,i) = s_m.d; c(m,1,k,j,i) = s_mh.d; c(m,2,k,j,i) = s_c.d;
         c(m,3,k,j,i) = s_ph.d; c(m,4,k,j,i) = s_p.d;
         c(m,5,k,j,i) = s_m.e; c(m,6,k,j,i) = s_mh.e; c(m,7,k,j,i) = s_c.e;
@@ -178,7 +189,7 @@ void WbAllBuild(WbAllCtx &c) {
       // wb_guard (WBSteep): the active cells whose walk it flattened (CLEAN FALLBACK)
       Real q[15];
       for (int n = 0; n < 15; ++n) q[n] = c(m,n,k,j,i);
-      if (WBSteep(q) && i >= ias && i <= ies && j >= jas && j <= jes && k >= kas &&
+      if (!cm && WBSteep(q) && i >= ias && i <= ies && j >= jas && j <= jes && k >= kas &&
           k <= kes) {
         Kokkos::atomic_add(&gc(q[2] > 1.01*eos.dfloor ? 0 : 1), 1.0);
       }
@@ -204,6 +215,26 @@ void WbAllBuild(WbAllCtx &c) {
       }
       ww(m,dir-1,k,j,i) = w;
     });
+    if (!cm) continue;
+    // the states of the cells a sweep takes them from (w > 0; there the neighbours'
+    // profiles are built too)
+    const int nx = (ng > 2) ? 1 : 0;
+    par_for("wball_state", DevExeSpace(), 0, nmb1, kl + dk*nx, ku - dk*nx, jl + dj*nx,
+            ju - dj*nx, il, iu,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      if (!(ww(m,dir-1,k,j,i) > 0.0)) return;
+      const WBNear nb = (nx > 0) ? WBNear() : WBNeighbours(phicc, phif, rr, sp, xv, xf,
+                                                          iso, dir, m, k, j, i);
+      Real d3[3], p3[3], e3[3];
+      for (int q=0; q<3; ++q) {
+        const int kq = k + (q - 1)*dk, jq = j + (q - 1)*dj;
+        d3[q] = w0_(m,IDN,kq,jq,i);
+        e3[q] = w0_(m,IEN,kq,jq,i);
+        p3[q] = gen ? ww(m,3,kq,jq,i) : gm1*e3[q];
+      }
+      WBCellStates(c, WBCellWidths(sp, xv, xf, m, dj ? j : k), m, k, j, i, dk, dj, 0,
+                   nx > 0, d3, p3, e3, nb, 0);
+    });
   }
 }
 
@@ -216,6 +247,11 @@ DvceArray5D<Real> WbRadRef(MeshBlockPack *pp) {
   const radvet::RadiationVet *pr = pp->pradvet;
   return (pr != nullptr && pr->fref_lvl && pr->cln_fref_set) ?
          pr->cln_fref : DvceArray5D<Real>();
+}
+
+bool WbRadRefLevels(MeshBlockPack *pp) {
+  const radvet::RadiationVet *pr = pp->pradvet;
+  return (pr != nullptr && pr->fref_lvl_phi);
 }
 
 //----------------------------------------------------------------------------------------
@@ -469,6 +505,7 @@ void WbAllSeamFaces(WbAllCtx &c, DvceFaceFld5D<Real> &fs, const int nvh, const i
   auto f2 = fs.x2f, f3 = fs.x3f;
   auto q_ = w0, qd_ = wder;
   auto c2 = wbq2, c3 = wbq3, ww = wbw;
+  const bool cm = c.eos.wb_cellmean;
   auto &size = pmy_pack->pmb->mb_size;
   par_for("cs_seamfs_wb2", DevExeSpace(), 0, nmb1, ks, ke, 0, 1, ia, ib,
   KOKKOS_LAMBDA(const int m, const int k, const int sd, const int i) {
@@ -482,12 +519,12 @@ void WbAllSeamFaces(WbAllCtx &c, DvceFaceFld5D<Real> &fs, const int nvh, const i
       if (nv == IDN && !wrho) continue;
       f2(m,nv,k,jf,i) = WbSeamBlend(q_(m,nv,k,jc-1,i), q_(m,nv,k,jc,i), q_(m,nv,k,jc+1,i),
                                     c2, (nv == IEN) ? WBVar::wb_eint : WBVar::wb_dens,
-                                    m, k, jc, i, lo, w, f2(m,nv,k,jf,i));
+                                    m, k, jc, i, lo, w, f2(m,nv,k,jf,i), cm);
     }
     if (nder > 0) {
       f2(m,nvh+IDPR,k,jf,i) = WbSeamBlend(qd_(m,IDPR,k,jc-1,i), qd_(m,IDPR,k,jc,i),
                                           qd_(m,IDPR,k,jc+1,i), c2, WBVar::wb_pres,
-                                          m, k, jc, i, lo, w, f2(m,nvh+IDPR,k,jf,i));
+                                          m, k, jc, i, lo, w, f2(m,nvh+IDPR,k,jf,i), cm);
     }
   });
   par_for("cs_seamfs_wb3", DevExeSpace(), 0, nmb1, 0, 1, js, je, ia, ib,
@@ -502,12 +539,12 @@ void WbAllSeamFaces(WbAllCtx &c, DvceFaceFld5D<Real> &fs, const int nvh, const i
       if (nv == IDN && !wrho) continue;
       f3(m,nv,kf,j,i) = WbSeamBlend(q_(m,nv,kc-1,j,i), q_(m,nv,kc,j,i), q_(m,nv,kc+1,j,i),
                                     c3, (nv == IEN) ? WBVar::wb_eint : WBVar::wb_dens,
-                                    m, kc, j, i, lo, w, f3(m,nv,kf,j,i));
+                                    m, kc, j, i, lo, w, f3(m,nv,kf,j,i), cm);
     }
     if (nder > 0) {
       f3(m,nvh+IDPR,kf,j,i) = WbSeamBlend(qd_(m,IDPR,kc-1,j,i), qd_(m,IDPR,kc,j,i),
                                           qd_(m,IDPR,kc+1,j,i), c3, WBVar::wb_pres,
-                                          m, kc, j, i, lo, w, f3(m,nvh+IDPR,kf,j,i));
+                                          m, kc, j, i, lo, w, f3(m,nvh+IDPR,kf,j,i), cm);
     }
   });
 }

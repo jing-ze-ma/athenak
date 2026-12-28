@@ -109,6 +109,9 @@ struct EOS_Data {
   // (utils/wb_background.hpp, WBFaceDev): with nghost >= 3, where the ghosts reconstructed
   // have neighbours with a background too; else at the centres
   bool wb_face_dev = false;
+  // wb_option = polytropic or isothermal: the cache holds the face states themselves
+  // (utils/wb_cellmean.hpp); the options above concern the other backgrounds only
+  bool wb_cellmean = false;
   // <hydro|mhd>/wb_plm_range: bound the well-balanced x1 faces by the 3-cell data range
   // (reconstruct/wb_plm_blend.hpp)
   bool wb_plm_range = false;

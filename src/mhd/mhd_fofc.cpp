@@ -21,6 +21,7 @@
 #include "bvals/bvals.hpp"
 #include "mhd.hpp"
 #include "hydro/fofc_etotgrav.hpp"
+#include "hydro/hydro_wball.hpp"
 #include "utils/fofc_flags.hpp"
 
 namespace mhd {
@@ -364,6 +365,8 @@ void MHD::FOFC(Driver *pdriver, int stage) {
   // falls through for the passive scalars exactly as the hydro one does.
   auto &w0wb_ = w0wb;
   const bool wbpert_ = use_wellbalance_static_reconst_perturb;
+  // EOS_Data::wb_cellmean: the two x1 states from the cells' hydrostatic profiles
+  const hydro::WBFirst wbf_ = hydro::MakeWBFirst(*this, pmy_pack);
   // <mhd>/fofc_rsolver: see the note in mhd.hpp.
   const bool fofc_hlle_ = fofc_hlle;
   // advect_face = hydro: rhof of a first-order face (LLF: 0, its velocity is the two
@@ -503,6 +506,9 @@ void MHD::FOFC(Driver *pdriver, int stage) {
       // load W_{i} state
       MHDPrim1D wi;
       ldx1(i, wi);
+      Real pl = 0.0, pr = 0.0, dpf = 0.0;
+      if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j,i-1); pr = wder_(m,IDPR,k,j,i);}
+      dpf = wbf_.States(eos, w0_, wder_, 1, m, k, j, i, wim1, pl, wi, pr);
 
       // compute new 1st-order LLF flux at i-face
       {
@@ -526,12 +532,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         } else {
           if (eos.IsGeneral()) {
             if (fofc_hlle_) {
-              SingleStateHLLE_GenMHD(wim1, wi, bxi,
-                wder_(m,IDPR,k,j,i-1), wder_(m,IDPR,k,j,i),
+              SingleStateHLLE_GenMHD(wim1, wi, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i-1), wder_(m,IDG1,k,j,i), flux);
             } else {
-              SingleStateLLF_GenMHD(wim1, wi, bxi,
-                wder_(m,IDPR,k,j,i-1), wder_(m,IDPR,k,j,i),
+              SingleStateLLF_GenMHD(wim1, wi, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i-1), wder_(m,IDG1,k,j,i), flux);
             }
           } else {
@@ -546,7 +550,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // store 1st-order fluxes.
         flx1(m,IDN,k,j,i) = flux.d;
         if (rfon_) {rhof_(m,0,k,j,i) = rhof1(flux, wim1, wi);}
-        flx1(m,IM1,k,j,i) = flux.mx;
+        flx1(m,IM1,k,j,i) = flux.mx + dpf;
         flx1(m,IM2,k,j,i) = flux.my;
         flx1(m,IM3,k,j,i) = flux.mz;
         if (eos.is_ideal) {flx1(m,IEN,k,j,i) = flux.e;}
@@ -569,6 +573,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // load W_{j} state, permutting components of vectors
         MHDPrim1D wj;
         ldx2(j, j, wj);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j-1,i); pr = wder_(m,IDPR,k,j,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 2, m, k, j, i, wjm1, pl,
+                                     wj, pr);
 
         // compute new first-order flux at j-face
         Real bxi = b0_.x2f(m,k,j,i);
@@ -591,12 +599,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         } else {
           if (eos.IsGeneral()) {
             if (fofc_hlle_) {
-              SingleStateHLLE_GenMHD(wjm1, wj, bxi,
-                wder_(m,IDPR,k,j-1,i), wder_(m,IDPR,k,j,i),
+              SingleStateHLLE_GenMHD(wjm1, wj, bxi, pl, pr,
                 wder_(m,IDG1,k,j-1,i), wder_(m,IDG1,k,j,i), flux);
             } else {
-              SingleStateLLF_GenMHD(wjm1, wj, bxi,
-                wder_(m,IDPR,k,j-1,i), wder_(m,IDPR,k,j,i),
+              SingleStateLLF_GenMHD(wjm1, wj, bxi, pl, pr,
                 wder_(m,IDG1,k,j-1,i), wder_(m,IDG1,k,j,i), flux);
             }
           } else {
@@ -611,7 +617,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // store 1st-order fluxes, permutting indices.
         flx2(m,IDN,k,j,i) = flux.d;
         if (rfon_) {rhof_(m,1,k,j,i) = rhof1(flux, wjm1, wj);}
-        flx2(m,IM2,k,j,i) = flux.mx;
+        flx2(m,IM2,k,j,i) = flux.mx + dpf;
         flx2(m,IM3,k,j,i) = flux.my;
         flx2(m,IM1,k,j,i) = flux.mz;
         if (eos.is_ideal) {flx2(m,IEN,k,j,i) = flux.e;}
@@ -634,6 +640,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // load W_{k} state, permutting components of vectors
         MHDPrim1D wk;
         ldx3(k, k, wk);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k-1,j,i); pr = wder_(m,IDPR,k,j,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 3, m, k, j, i, wkm1, pl,
+                                     wk, pr);
 
         // compute new first-order flux at k-face
         Real bxi = b0_.x3f(m,k,j,i);
@@ -656,12 +666,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         } else {
           if (eos.IsGeneral()) {
             if (fofc_hlle_) {
-              SingleStateHLLE_GenMHD(wkm1, wk, bxi,
-                wder_(m,IDPR,k-1,j,i), wder_(m,IDPR,k,j,i),
+              SingleStateHLLE_GenMHD(wkm1, wk, bxi, pl, pr,
                 wder_(m,IDG1,k-1,j,i), wder_(m,IDG1,k,j,i), flux);
             } else {
-              SingleStateLLF_GenMHD(wkm1, wk, bxi,
-                wder_(m,IDPR,k-1,j,i), wder_(m,IDPR,k,j,i),
+              SingleStateLLF_GenMHD(wkm1, wk, bxi, pl, pr,
                 wder_(m,IDG1,k-1,j,i), wder_(m,IDG1,k,j,i), flux);
             }
           } else {
@@ -676,7 +684,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // store 1st-order fluxes, permutting indices.
         flx3(m,IDN,k,j,i) = flux.d;
         if (rfon_) {rhof_(m,2,k,j,i) = rhof1(flux, wkm1, wk);}
-        flx3(m,IM3,k,j,i) = flux.mx;
+        flx3(m,IM3,k,j,i) = flux.mx + dpf;
         flx3(m,IM1,k,j,i) = flux.my;
         flx3(m,IM2,k,j,i) = flux.mz;
         if (eos.is_ideal) {flx3(m,IEN,k,j,i) = flux.e;}
@@ -814,6 +822,9 @@ void MHD::FOFC(Driver *pdriver, int stage) {
       // load W_{i+1} state
       MHDPrim1D wip1;
       ldx1(i+1, wip1);
+      Real pl = 0.0, pr = 0.0, dpf = 0.0;
+      if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j,i); pr = wder_(m,IDPR,k,j,i+1);}
+      dpf = wbf_.States(eos, w0_, wder_, 1, m, k, j, i+1, wi, pl, wip1, pr);
 
       // compute new 1st-order LLF flux at (i+1)-face
       {
@@ -837,12 +848,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         } else {
           if (eos.IsGeneral()) {
             if (fofc_hlle_) {
-              SingleStateHLLE_GenMHD(wi, wip1, bxi,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k,j,i+1),
+              SingleStateHLLE_GenMHD(wi, wip1, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k,j,i+1), flux);
             } else {
-              SingleStateLLF_GenMHD(wi, wip1, bxi,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k,j,i+1),
+              SingleStateLLF_GenMHD(wi, wip1, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k,j,i+1), flux);
             }
           } else {
@@ -857,7 +866,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // store 1st-order fluxes.
         flx1(m,IDN,k,j,i+1) = flux.d;
         if (rfon_) {rhof_(m,0,k,j,i+1) = rhof1(flux, wi, wip1);}
-        flx1(m,IM1,k,j,i+1) = flux.mx;
+        flx1(m,IM1,k,j,i+1) = flux.mx + dpf;
         flx1(m,IM2,k,j,i+1) = flux.my;
         flx1(m,IM3,k,j,i+1) = flux.mz;
         if (eos.is_ideal) {flx1(m,IEN,k,j,i+1) = flux.e;}
@@ -880,6 +889,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // load W_{j+1} state, permutting components of vectors
         MHDPrim1D wjp1;
         ldx2(j+1, j+1, wjp1);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j,i); pr = wder_(m,IDPR,k,j+1,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 2, m, k, j+1, i, wj, pl,
+                                     wjp1, pr);
 
         // compute new first-order flux at (j+1)-face
         Real bxi = b0_.x2f(m,k,j+1,i);
@@ -902,12 +915,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         } else {
           if (eos.IsGeneral()) {
             if (fofc_hlle_) {
-              SingleStateHLLE_GenMHD(wj, wjp1, bxi,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k,j+1,i),
+              SingleStateHLLE_GenMHD(wj, wjp1, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k,j+1,i), flux);
             } else {
-              SingleStateLLF_GenMHD(wj, wjp1, bxi,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k,j+1,i),
+              SingleStateLLF_GenMHD(wj, wjp1, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k,j+1,i), flux);
             }
           } else {
@@ -922,7 +933,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // store 1st-order fluxes, permutting indices.
         flx2(m,IDN,k,j+1,i) = flux.d;
         if (rfon_) {rhof_(m,1,k,j+1,i) = rhof1(flux, wj, wjp1);}
-        flx2(m,IM2,k,j+1,i) = flux.mx;
+        flx2(m,IM2,k,j+1,i) = flux.mx + dpf;
         flx2(m,IM3,k,j+1,i) = flux.my;
         flx2(m,IM1,k,j+1,i) = flux.mz;
         if (eos.is_ideal) {flx2(m,IEN,k,j+1,i) = flux.e;}
@@ -945,6 +956,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // load W_{k+1} state, permutting components of vectors
         MHDPrim1D wkp1;
         ldx3(k+1, k+1, wkp1);
+        Real pl = 0.0, pr = 0.0;
+        if (eos.IsGeneral()) {pl = wder_(m,IDPR,k,j,i); pr = wder_(m,IDPR,k+1,j,i);}
+        const Real dpf = wbf_.States(eos, w0_, wder_, 3, m, k+1, j, i, wk, pl,
+                                     wkp1, pr);
 
         // compute new first-order flux at (k+1)-face
         Real bxi = b0_.x3f(m,k+1,j,i);
@@ -967,12 +982,10 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         } else {
           if (eos.IsGeneral()) {
             if (fofc_hlle_) {
-              SingleStateHLLE_GenMHD(wk, wkp1, bxi,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k+1,j,i),
+              SingleStateHLLE_GenMHD(wk, wkp1, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k+1,j,i), flux);
             } else {
-              SingleStateLLF_GenMHD(wk, wkp1, bxi,
-                wder_(m,IDPR,k,j,i), wder_(m,IDPR,k+1,j,i),
+              SingleStateLLF_GenMHD(wk, wkp1, bxi, pl, pr,
                 wder_(m,IDG1,k,j,i), wder_(m,IDG1,k+1,j,i), flux);
             }
           } else {
@@ -987,7 +1000,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
         // store 1st-order fluxes, permutting indices.
         flx3(m,IDN,k+1,j,i) = flux.d;
         if (rfon_) {rhof_(m,2,k+1,j,i) = rhof1(flux, wk, wkp1);}
-        flx3(m,IM3,k+1,j,i) = flux.mx;
+        flx3(m,IM3,k+1,j,i) = flux.mx + dpf;
         flx3(m,IM1,k+1,j,i) = flux.my;
         flx3(m,IM2,k+1,j,i) = flux.mz;
         if (eos.is_ideal) {flx3(m,IEN,k+1,j,i) = flux.e;}

@@ -73,6 +73,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "pgen/pgen.hpp"
+#include "utils/wb_cellmean.hpp"
 #include "utils/repro_sum.hpp"
 
 void RadVetAmHistory(HistoryData *pdata, Mesh *pm);   // rad_vet_tests2.cpp
@@ -846,6 +847,9 @@ void RhseRelax(Mesh *pm) {
   // (with the x2, x3 ghosts, which the next steady start reads).  Several MeshBlocks
   // along x1: row by row (utils/x1_rows.hpp); a row's first cell continues the walk from
   // the x1-inner ghost, which carries the row below's last rho and its fref(4)
+  const bool cv = pm->use_spherical_polar || pm->use_cubed_sphere;
+  auto p1 = fl.phi0->x1f;
+  auto x1v = pmbp->pcoord->x1v, x1f = pmbp->pcoord->xx1f;
   const int nrow = x1rows::Rows(pm);
   auto row = x1rows::Of(pmbp);
   DvceArray5D<Real> cr;
@@ -861,7 +865,13 @@ void RhseRelax(Mesh *pm) {
     par_for("rhse_relaxp", DevExeSpace(), 0, pmbp->nmb_thispack-1, 0, uh.extent_int(2)-1,
             0, uh.extent_int(3)-1, 0, uh.extent_int(4)-1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real p = pc(m,k,j,i), d = d0*exp(-(p - lo + psi(p))/t0);
+      const Real p = pc(m,k,j,i);
+      Real d = d0*exp(-(p - lo + psi(p))/t0);
+      const Real a = (p + psi(p) - p1(m,k,j,i) - psi(p1(m,k,j,i)))/t0;
+      const Real b = -(p1(m,k,j,i+1) + psi(p1(m,k,j,i+1)) - p - psi(p))/t0;
+      const WBWidths w = WBCellWidths(cv, x1v, x1f, m, i);
+      d *= (w.hl*WBExpMean(a, 1.0, exp(a)) + w.hr*WBExpMean(b, 1.0, exp(b)))/
+           (w.hl + w.hr);   // (the cell's mean)
       uh(m,IDN,k,j,i) = d;
       uh(m,IEN,k,j,i) = (gen ? eos.EnergyFromPressure(d, d*t0) : d*t0/gm1) +
                         (mhd ? em(m,k,j,i) : 0.0);
@@ -877,16 +887,26 @@ void RhseRelax(Mesh *pm) {
         uh(m,IEN,k,j,i) = (gen ? eos.EnergyFromPressure(d, d*t0) : d*t0/gm1) +
                           (mhd ? em(m,k,j,i) : 0.0);
       };
+      // rho is the mean over the cell of the walked column: mean/centre value of cell i
+      auto ratio = [&](const int i) {
+        const WBWidths w = WBCellWidths(cv, x1v, x1f, m, i);
+        const Real a = (pc(m,k,j,i) - p1(m,k,j,i) - fr(m,3,k,j,i))/t0;
+        const Real b = -(p1(m,k,j,i+1) - pc(m,k,j,i) - fr(m,4,k,j,i))/t0;
+        return (w.hl*WBExpMean(a, 1.0, exp(a)) + w.hr*WBExpMean(b, 1.0, exp(b)))/
+               (w.hl + w.hr);
+      };
       if (r > 0) {
-        put(is, cr(m,0,k,j,is-1)*exp(-(pc(m,k,j,is) - pc(m,k,j,is-1) -
-                                       cr(m,1,k,j,is-1) - fr(m,3,k,j,is))/t0));
+        put(is, ratio(is)*cr(m,0,k,j,is-1)*
+                exp(-(pc(m,k,j,is) - pc(m,k,j,is-1) - cr(m,1,k,j,is-1) -
+                      fr(m,3,k,j,is))/t0));
       }
       for (int i = is; i < ie; ++i) {
-        put(i+1, uh(m,IDN,k,j,i)*exp(-(pc(m,k,j,i+1) - pc(m,k,j,i) -
-                                     fr(m,4,k,j,i) - fr(m,3,k,j,i+1))/t0));
+        put(i+1, ratio(i+1)/ratio(i)*uh(m,IDN,k,j,i)*
+                 exp(-(pc(m,k,j,i+1) - pc(m,k,j,i) - fr(m,4,k,j,i) -
+                       fr(m,3,k,j,i+1))/t0));
       }
       if (nrow > 1) {
-        cr(m,0,k,j,ie) = uh(m,IDN,k,j,ie);
+        cr(m,0,k,j,ie) = uh(m,IDN,k,j,ie)/ratio(ie);
         cr(m,1,k,j,ie) = fr(m,4,k,j,ie);
       }
     });
